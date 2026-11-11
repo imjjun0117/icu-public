@@ -84,13 +84,19 @@ test('filter changes reset saved XLog zoom instead of reusing unrelated time sel
     received_at: '2026-01-01T00:00:00Z',
     payload: { started_at: 5_500_000, duration_ms: 80, method: 'GET', path: '/', status: 200 },
   };
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
-    enabled_projects: 1,
-    eligible_instances: 1,
-    connected_instances: 1,
-    summary: { count: 1, errors: 0, average_ms: 80, p95_ms: 80 },
-    items: Array.from({ length: 1000 }, (_, index) => ({ ...item, id: 1000 - index })),
-  });
+  vi.spyOn(DefaultService, 'getXlog').mockImplementation(
+    ({ page }) =>
+      Promise.resolve({
+        enabled_projects: 1,
+        eligible_instances: 1,
+        connected_instances: 1,
+        summary: { count: 1000, errors: 0, average_ms: 80, p95_ms: 80 },
+        items: Array.from({ length: page === undefined ? 1000 : 20 }, (_, index) => ({
+          ...item,
+          id: 1000 - index,
+        })),
+      }) as ReturnType<typeof DefaultService.getXlog>,
+  );
   const client = new QueryClient();
   const renderOverview = (filters: {
     project: string;
@@ -128,8 +134,14 @@ test('filter changes reset saved XLog zoom instead of reusing unrelated time sel
     await waitFor(() => expect(chartProps.mock.lastCall?.[0].zoom).toBeUndefined());
   }
   act(() => chartProps.mock.lastCall?.[0].onZoomChange({ start: 5_400_000, end: 5_700_000 }));
-  fireEvent.click(screen.getByRole('button', { name: '이전 기록' }));
-  await waitFor(() => expect(chartProps.mock.lastCall?.[0].zoom).toBeUndefined());
+  fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '2 페이지' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    ),
+  );
+  expect(chartProps.mock.lastCall?.[0].zoom).toEqual({ start: 5_400_000, end: 5_700_000 });
 });
 
 test('overview uses central records, preserves scope links and opens a selected request', async () => {
@@ -172,9 +184,9 @@ test('overview uses central records, preserves scope links and opens a selected 
     '/xlog?project=sample&instance=prod&errorsOnly=true',
   );
   expect(
-    screen.getByRole('table', { name: 'XLog 요청 목록' }).closest('.ant-pro-table'),
+    screen.getByRole('table', { name: 'XLog 요청 목록' }).closest('.ui-surface'),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'GET /sample' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'GET /sample' }));
   const detail = await screen.findByRole('dialog', { name: '요청 정보' });
   expect(detail.closest('.ant-modal')).toBeInTheDocument();
   expect(detail.querySelector('.ant-pro-descriptions')).toBeInTheDocument();
@@ -198,12 +210,12 @@ test('detailed view separates KPI, chart, and requests into individual card surf
   );
   for (const label of ['XLog 요청 요약', 'XLog 요청 응답시간 분포', 'XLog 요청 목록']) {
     const region = await screen.findByRole('region', { name: label });
-    expect(region).toHaveClass('ant-card');
-    expect(region.parentElement?.closest('.ant-card')).toBeNull();
+    expect(region).toHaveClass('ui-surface');
+    expect(region.parentElement?.closest('.ui-surface')).toBeNull();
   }
 });
 
-test('compact dashboard XLog has only its containing card', async () => {
+test('compact dashboard XLog uses a shared surface without nested Ant cards', async () => {
   vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
     enabled_projects: 0,
     eligible_instances: 0,
@@ -219,7 +231,8 @@ test('compact dashboard XLog has only its containing card', async () => {
     </QueryClientProvider>,
   );
   await screen.findByRole('region', { name: 'XLog 그래프' });
-  expect(container.querySelectorAll('.ant-card')).toHaveLength(1);
+  expect(container.querySelectorAll('.ui-surface')).toHaveLength(1);
+  expect(container.querySelectorAll('.ant-card')).toHaveLength(0);
 });
 
 test('request list and selected detail show the same Korean local time in 24-hour notation', async () => {
@@ -264,7 +277,7 @@ test('request list and selected detail show the same Korean local time in 24-hou
   expect(modalTime).not.toHaveTextContent(/AM|PM|오전|오후/i);
 });
 
-test('detailed XLog shows the observed earliest and latest returned request times, not query bounds', async () => {
+test('detailed XLog keeps the returned request times in the list and chart', async () => {
   const times = [
     new Date(2026, 9, 1, 20, 35, 5).getTime(),
     new Date(2026, 9, 1, 19, 15, 0).getTime(),
@@ -299,9 +312,12 @@ test('detailed XLog shows the observed earliest and latest returned request time
     </QueryClientProvider>,
   );
   const list = await screen.findByRole('region', { name: 'XLog 요청 목록' });
-  const range = within(list).getByText(/표시된 요청 시각/);
-  expect(range).toHaveTextContent(/19:15:00.*20:50:00/);
-  expect(range).not.toHaveTextContent('20:35:05');
+  await waitFor(() => expect(within(list).getAllByRole('row')).toHaveLength(4));
+  expect(list).toHaveTextContent('19:15:00');
+  expect(list).toHaveTextContent('20:50:00');
+  expect(
+    chartProps.mock.lastCall?.[0].items.map((item: XlogItem) => item.payload.started_at),
+  ).toEqual(times);
 });
 
 test('detailed XLog separates summary, scatter and request list with the requested range', async () => {
@@ -322,7 +338,11 @@ test('detailed XLog separates summary, scatter and request list with the request
   expect(await screen.findByRole('region', { name: 'XLog 요청 요약' })).toBeVisible();
   expect(screen.getByRole('region', { name: 'XLog 요청 응답시간 분포' })).toBeVisible();
   expect(screen.getByRole('region', { name: 'XLog 요청 목록' })).toBeVisible();
-  expect(screen.getByText(/최근 15분의 보관 중인 수집 데이터 기준/)).toBeVisible();
+  expect(
+    screen.getByText(
+      '수집된 요청이 없습니다. 인스턴스의 웹소켓 연결 상태와 조회 기간을 확인하세요.',
+    ),
+  ).toBeVisible();
   expect(screen.queryByText(/표시된 요청 시각/)).not.toBeInTheDocument();
 });
 
@@ -388,7 +408,13 @@ test('request list pages by 20 and stays within bounds when records shrink', asy
     summary: { count: 45, errors: 0, average_ms: 123, p95_ms: 123 },
     items,
   };
-  const read = vi.spyOn(DefaultService, 'getXlog').mockResolvedValue(data);
+  const read = vi.spyOn(DefaultService, 'getXlog').mockImplementation(
+    ({ page, size = 20 }) =>
+      Promise.resolve({
+        ...data,
+        items: page === undefined ? data.items : data.items.slice(page * size, (page + 1) * size),
+      }) as ReturnType<typeof DefaultService.getXlog>,
+  );
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -401,30 +427,34 @@ test('request list pages by 20 and stays within bounds when records shrink', asy
   await screen.findByRole('button', { name: 'GET /request-0' });
   expect(screen.getAllByRole('button', { name: /^GET / })).toHaveLength(20);
   expect(screen.getByRole('button', { name: '이전 페이지' })).toBeDisabled();
-  expect(screen.getByText('1 / 3 페이지')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '1 페이지' })).toHaveAttribute('aria-current', 'page');
 
   fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
   expect(screen.getAllByRole('button', { name: /^GET / })).toHaveLength(20);
-  expect(screen.getByRole('button', { name: 'GET /request-20' })).toBeInTheDocument();
+  await screen.findByRole('button', { name: 'GET /request-20' });
   expect(screen.queryByRole('button', { name: 'GET /request-0' })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
-  expect(screen.getAllByRole('button', { name: /^GET / })).toHaveLength(5);
-  expect(screen.getByText('3 / 3 페이지')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /^GET / })).toHaveLength(5));
+  expect(screen.getByRole('button', { name: '3 페이지' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('button', { name: '다음 페이지' })).toBeDisabled();
 
   fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
-  expect(screen.getByRole('button', { name: 'GET /request-20' })).toBeInTheDocument();
-  expect(read).toHaveBeenCalledTimes(1);
+  await screen.findByRole('button', { name: 'GET /request-20' });
+  expect(read).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 }));
 
+  data.items = items.slice(0, 5);
+  data.summary.count = 5;
   act(() => {
-    client.setQueryData(['xlog', 'sample', 'prod', 60, '', false, 0], {
-      ...data,
-      items: items.slice(0, 5),
-    });
+    void client.invalidateQueries({ queryKey: ['xlog-list'] });
   });
-  await waitFor(() => expect(screen.getByText('1 / 1 페이지')).toBeInTheDocument());
-  expect(screen.getAllByRole('button', { name: /^GET / })).toHaveLength(5);
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '1 페이지' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    ),
+  );
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /^GET / })).toHaveLength(5));
   expect(screen.getByRole('button', { name: '이전 페이지' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '다음 페이지' })).toBeDisabled();
   expect(screen.getByRole('img', { name: 'XLog 요청 응답시간 분포 차트' })).toBeInTheDocument();

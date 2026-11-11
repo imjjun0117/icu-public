@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
+import { selectOption } from '../test-select';
 import ServerCollectionPage from './ServerCollectionPage';
 
 vi.mock('../api', () => ({
@@ -47,6 +48,6 @@ test('normal collection list includes a server with API failure and excludes a c
   expect(
     screen.getByRole('table', { name: '서버 수집 현황' }).closest('.ant-pro-table'),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '전체 서버 보기' }));
+  await selectOption(screen.getByRole('combobox', { name: '수집 상태 필터' }), '전체 수집 상태');
   expect(await screen.findByRole('link', { name: '수집 중단 서버' })).toBeVisible();
 });

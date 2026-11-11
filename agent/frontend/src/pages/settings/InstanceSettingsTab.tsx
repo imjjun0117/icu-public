@@ -1,19 +1,8 @@
+import { Button, Dialog, Form, Input, Select } from '../../components/ui';
 // 인스턴스 연결 정보와 수집 주기 관리 화면
 import { ProTable, type ProColumns } from '@ant-design/pro-components';
-import {
-  Alert,
-  Button,
-  Descriptions,
-  Flex,
-  Form,
-  Grid,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Tag,
-  theme,
-} from 'antd';
+import { Alert, Card, Flex, Grid, Modal, Space, Tag } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import type { Instance, InstanceUpdate, InstanceWrite } from '../../generated';
@@ -45,6 +34,7 @@ import { usePermissions } from '../../components/PermissionContext';
 import TransportPanel from '../../components/TransportPanel';
 import { DefaultService, TransportMode } from '../../generated';
 import { useProjectScope } from '../../components/ProjectScope';
+import StatusLabel from '../../components/StatusLabel';
 
 const INSTANCE_FIELDS = [
   { title: '표시명', render: (item: Instance) => item.display_name },
@@ -72,11 +62,11 @@ const INSTANCE_FIELDS = [
 ];
 
 export default function InstanceSettingsTab() {
-  const { token } = theme.useToken();
   const compact = Grid.useBreakpoint().md === false;
   const { project: scopedProject } = useProjectScope();
   const { canWrite, isAdmin } = usePermissions();
   const [projectId, setProjectId] = useState(scopedProject);
+  const [statusFilter, setStatusFilter] = useState('');
   const [value, setValue] = useState<InstanceWrite>(emptyInstance());
   const [validation, setValidation] = useState<string>();
   const projects = useQuery({ queryKey: ['projects'], queryFn: getProjects });
@@ -97,6 +87,13 @@ export default function InstanceSettingsTab() {
     queryFn: () => getInstances(projectId),
     enabled: Boolean(projectId),
   });
+  const visibleInstances = useMemo(
+    () =>
+      (query.data?.items ?? []).filter(
+        (item) => !statusFilter || item.enabled === (statusFilter === 'true'),
+      ),
+    [query.data?.items, statusFilter],
+  );
   const [creating, setCreating] = useState(false);
   const create = useInvalidateMutation(
     () => createInstance(projectId, value),
@@ -124,18 +121,18 @@ export default function InstanceSettingsTab() {
   return (
     <>
       <Flex
+        className="monitor-settings-toolbar"
         wrap
         gap="middle"
         align="end"
         role="group"
         aria-label="인스턴스 등록 작업"
-        style={{ marginBottom: token.marginLG }}
       >
         <Form.Item
           label="소속 프로젝트"
           htmlFor="instance-project-id"
           layout="vertical"
-          style={{ minWidth: 0, flex: '1 1 240px', marginBottom: 0 }}
+          style={{ width: 240, marginBottom: 0 }}
         >
           <Select
             id="instance-project-id"
@@ -159,11 +156,37 @@ export default function InstanceSettingsTab() {
             }))}
           />
         </Form.Item>
-        <Button type="primary" onClick={openCreate} disabled={!projectId || !canWrite}>
-          등록
+        <Form.Item label="수집 상태" layout="vertical">
+          <Select
+            id="settings-instance-status-filter"
+            aria-label="인스턴스 수집 상태 필터"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: '', label: '전체 상태' },
+              { value: 'true', label: '사용' },
+              { value: 'false', label: '중지' },
+            ]}
+          />
+        </Form.Item>
+        <Button className="settings-search" onClick={() => void query.refetch()}>
+          검색
+        </Button>
+        <Button
+          type="primary"
+          icon={<PlusOutlined aria-hidden="true" />}
+          onClick={openCreate}
+          disabled={!projectId || !canWrite}
+        >
+          인스턴스 등록
         </Button>
       </Flex>
+      <p className="monitor-settings-count">
+        {projectId || '프로젝트 선택'} · 인스턴스 {query.data?.items.length ?? 0}개{' · 수집 정상 '}
+        {(query.data?.items ?? []).filter((item) => item.enabled && item.status === 'UP').length}개
+      </p>
       <SettingsDialog
+        wide
         id="create-instance"
         title="인스턴스 등록"
         submitLabel="등록"
@@ -219,6 +242,7 @@ export default function InstanceSettingsTab() {
         </LabeledField>
         <SecretInput
           id="instance-token"
+          label="등록용 토큰"
           value={value.token}
           placeholder="32 UTF-8 bytes 이상의 등록용 토큰"
           onChange={(token) => setValue({ ...value, token })}
@@ -252,74 +276,92 @@ export default function InstanceSettingsTab() {
           help="중지하면 폴링을 멈추지만 기존 수집 데이터는 유지합니다."
           onChange={(enabled) => setValue({ ...value, enabled })}
         />
+        <p className="monitor-form-note">
+          선택 프로젝트에 등록합니다. 토큰은 저장 후 다시 표시하지 않습니다.
+        </p>
       </SettingsDialog>
       <QueryContent query={query} empty={(query.data?.items.length ?? 0) === 0}>
-        <ProTable<Instance>
-          aria-label="인스턴스 설정"
-          rowKey="instance_id"
-          dataSource={query.data?.items ?? []}
-          columns={
-            compact
-              ? [
-                  {
-                    title: '인스턴스',
-                    render: (_, item) => (
-                      <div style={{ overflowWrap: 'anywhere' }}>
-                        <strong>{item.instance_id}</strong>
-                        <Descriptions
-                          size="small"
-                          layout="vertical"
-                          column={2}
-                          style={{ marginBlock: token.marginSM }}
-                          styles={{ content: { overflowWrap: 'anywhere' } }}
-                          items={INSTANCE_FIELDS.map((field) => ({
-                            key: field.title,
-                            label: field.title,
-                            span: 'span' in field ? field.span : 1,
-                            children: field.render(item),
-                          }))}
-                        />
-                        <InstanceRow
-                          key={item.instance_id}
-                          projectId={projectId}
-                          instance={item}
-                          canWrite={canWrite}
-                          isAdmin={isAdmin}
-                        />
-                      </div>
-                    ),
-                  },
-                ]
-              : ([
-                  { title: '인스턴스', dataIndex: 'instance_id' },
-                  ...INSTANCE_FIELDS.map(
-                    (field): ProColumns<Instance> => ({
-                      title: field.title,
-                      render: (_, item) => field.render(item),
-                    }),
+        {compact ? (
+          <div className="monitor-mobile-instance-list" aria-label="인스턴스 설정">
+            {visibleInstances.map((item) => (
+              <Card key={item.instance_id} size="small" className="monitor-mobile-instance-card">
+                <div className="monitor-mobile-instance-title">
+                  <strong>{item.instance_id}</strong>
+                  <Tag color={item.enabled ? 'purple' : 'default'}>
+                    {item.enabled ? '사용' : '중지'}
+                  </Tag>
+                </div>
+                <p>
+                  {item.display_name} · {item.environment || '환경 미지정'}
+                </p>
+                <p>{item.agent_base_url || 'URL 미지정'}</p>
+                <p>
+                  폴링 {item.poll_interval_seconds ?? '—'}초 · API 자동 점검{' '}
+                  {item.api_checks_enabled ? '사용' : '사용 안 함'}
+                </p>
+                <div className="monitor-mobile-instance-note">
+                  모바일에서는 연결 관리·수정을 할 수 없습니다.
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <ProTable<Instance>
+            className="settings-list-table"
+            aria-label="인스턴스 설정"
+            rowKey="instance_id"
+            dataSource={visibleInstances}
+            columns={(
+              [
+                { title: '인스턴스', dataIndex: 'instance_id' },
+                ...INSTANCE_FIELDS.filter((field) => field.title !== 'API 자동 점검').map(
+                  (field): ProColumns<Instance> => ({
+                    title: field.title === '폴링 간격(초)' ? '폴링' : field.title,
+                    render: (_, item) =>
+                      field.title === '폴링 간격(초)' ? (
+                        `${item.poll_interval_seconds}초`
+                      ) : field.title === '수집 상태' ? (
+                        item.enabled ? (
+                          <StatusLabel status={item.status} plain />
+                        ) : (
+                          <span className="settings-status" data-enabled={false}>
+                            중지
+                          </span>
+                        )
+                      ) : (
+                        field.render(item)
+                      ),
+                  }),
+                ),
+                {
+                  title: '작업',
+                  valueType: 'option',
+                  render: (_, item) => (
+                    <InstanceRow
+                      key={item.instance_id}
+                      projectId={projectId}
+                      instance={item}
+                      canWrite={canWrite}
+                      isAdmin={isAdmin}
+                    />
                   ),
-                  {
-                    title: '작업',
-                    valueType: 'option',
-                    render: (_, item) => (
-                      <InstanceRow
-                        key={item.instance_id}
-                        projectId={projectId}
-                        instance={item}
-                        canWrite={canWrite}
-                        isAdmin={isAdmin}
-                      />
-                    ),
-                  },
-                ] as ProColumns<Instance>[])
-          }
-          search={false}
-          options={false}
-          pagination={false}
-          tableLayout={compact ? 'fixed' : undefined}
-          scroll={compact ? undefined : { x: 'max-content' }}
-        />
+                },
+              ] as ProColumns<Instance>[]
+            ).map((column, index) => ({
+              ...column,
+              width: `${[145, 176, 102, 268, 75, 110, 276][index] / 11.52}%`,
+            }))}
+            search={false}
+            options={false}
+            pagination={false}
+            tableLayout="fixed"
+            scroll={compact ? undefined : { x: 1152 }}
+          />
+        )}
       </QueryContent>
+      <p className="settings-list-note">
+        연결 시작·종료는 즉시 적용 · 설정 변경은 수정 창에서 저장
+      </p>
     </>
   );
 }
@@ -465,25 +507,38 @@ function InstanceRow({
         )}
         <Modal
           title={`인스턴스 ${instance.instance_id} 연결 관리`}
+          className="monitor-form-modal connection-management-modal"
+          width={560}
           open={managingConnection}
+          keyboard={!connectionChanging}
+          closable={{ disabled: connectionChanging }}
           destroyOnHidden
-          onCancel={() => setManagingConnection(false)}
+          onCancel={() => {
+            if (!connectionChanging) {
+              setManagingConnection(false);
+            }
+          }}
           footer={
-            <Button aria-label="연결 관리 닫기" onClick={() => setManagingConnection(false)}>
+            <Button
+              disabled={connectionChanging}
+              aria-label="연결 관리 닫기"
+              onClick={() => setManagingConnection(false)}
+            >
               닫기
             </Button>
           }
         >
           {managingConnection && (
-            <Space orientation="vertical" style={{ width: '100%' }}>
+            <div className="connection-management-body">
               <TransportPanel
                 projectId={projectId}
                 instanceId={instance.instance_id}
                 compact
+                embedded
                 isDisabled={mobileReadonly}
               />
               <span className="field-help">
-                연결 확인은 현재 통신만 검사합니다. 웹소켓 수집을 재개하려면 연결 시작을 누르세요.
+                연결 확인은 Collector 접속 상태를 검사하며 수집 설정을 변경하지 않습니다.
               </span>
               <Button
                 loading={connectionTest.isPending}
@@ -501,10 +556,12 @@ function InstanceRow({
                 ) : (
                   <Alert type="success" title="연결 테스트에 성공했습니다." />
                 ))}
-            </Space>
+            </div>
           )}
         </Modal>
         <SettingsDialog
+          wide
+          width={944}
           id={`edit-instance-${instance.instance_id}`}
           title="인스턴스 수정"
           submitLabel="저장"
@@ -517,8 +574,22 @@ function InstanceRow({
           validation={validation}
           failed={save.isError}
           error={save.error}
+          footerNote={
+            <>
+              <span className="instance-edit-wide-note">
+                수집 중지 시 기존 데이터 유지 · 연결 제어는 즉시 적용
+              </span>
+              <span className="instance-edit-compact-note">변경 내용은 저장 후 적용됩니다.</span>
+            </>
+          }
         >
-          <LabeledField id={`instance-${instance.instance_id}-id`} label="인스턴스 ID">
+          <h3 className="monitor-form-section instance-edit-basics">01 · 기본 정보</h3>
+          <LabeledField
+            className="instance-edit-id"
+            id={`instance-${instance.instance_id}-id`}
+            label="인스턴스 ID"
+            help="수정할 수 없는 고유 ID입니다."
+          >
             <Input
               id={`instance-${instance.instance_id}-id`}
               aria-label="인스턴스 ID"
@@ -526,7 +597,11 @@ function InstanceRow({
               readOnly
             />
           </LabeledField>
-          <LabeledField id={`instance-${instance.instance_id}-display-name`} label="표시명">
+          <LabeledField
+            className="instance-edit-name"
+            id={`instance-${instance.instance_id}-display-name`}
+            label="표시명"
+          >
             <Input
               id={`instance-${instance.instance_id}-display-name`}
               aria-label={`인스턴스 ${instance.instance_id} 표시명`}
@@ -535,7 +610,11 @@ function InstanceRow({
               onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
             />
           </LabeledField>
-          <LabeledField id={`instance-${instance.instance_id}-environment`} label="환경">
+          <LabeledField
+            className="instance-edit-environment"
+            id={`instance-${instance.instance_id}-environment`}
+            label="환경"
+          >
             <Input
               id={`instance-${instance.instance_id}-environment`}
               aria-label={`인스턴스 ${instance.instance_id} 환경`}
@@ -545,6 +624,7 @@ function InstanceRow({
             />
           </LabeledField>
           <LabeledField
+            className="instance-edit-url"
             id={`instance-${instance.instance_id}-agent-url`}
             label="Collector Base URL"
           >
@@ -556,15 +636,20 @@ function InstanceRow({
               onChange={(event) => setDraft({ ...draft, agentBaseUrl: event.target.value })}
             />
           </LabeledField>
-          <SecretInput
-            id={`instance-${instance.instance_id}-token`}
-            value={draft.token ?? ''}
-            onChange={(token) => setDraft({ ...draft, token })}
-            label="새 토큰"
-            placeholder="비워 두면 기존 토큰 유지 (32 UTF-8 bytes 이상)"
-            required={false}
-          />
+          <div className="instance-edit-token">
+            <SecretInput
+              id={`instance-${instance.instance_id}-token`}
+              value={draft.token ?? ''}
+              onChange={(token) => setDraft({ ...draft, token })}
+              label="새 토큰"
+              placeholder="비워 두면 기존 토큰 유지 (32 UTF-8 bytes 이상)"
+              required={false}
+              help="기존 토큰은 표시하지 않습니다. 변경 시 32 UTF-8 bytes 이상 입력하세요."
+            />
+          </div>
+          <h3 className="monitor-form-section instance-edit-connection">02 · 연결·수집</h3>
           <LabeledField
+            className="instance-edit-mode"
             id={`instance-${instance.instance_id}-collection-mode`}
             label="수집 방식"
             help="웹소켓 연결은 설정 저장 후 별도로 시작합니다."
@@ -581,14 +666,28 @@ function InstanceRow({
               ]}
             />
           </LabeledField>
+          <div className="instance-edit-poll">
+            <NumberInput
+              id={`instance-${instance.instance_id}-poll-interval`}
+              label="폴링 간격(초)"
+              ariaLabel={`인스턴스 ${instance.instance_id} 폴링 간격`}
+              placeholder="15초 이상"
+              help="15초 이상"
+              min={15}
+              max={MAX_POLL_INTERVAL_SECONDS}
+              value={draft.pollIntervalSeconds}
+              onChange={(pollIntervalSeconds) => setDraft({ ...draft, pollIntervalSeconds })}
+            />
+          </div>
           {editing && selectedMode === 'WSS' && (
-            <div>
+            <div className="instance-edit-transport">
               <span>웹소켓 연결</span>
               {connection.data?.mode === 'WSS' ? (
                 <TransportPanel
                   projectId={projectId}
                   instanceId={instance.instance_id}
                   compact
+                  embedded
                   isDisabled={save.isPending || collectionChanged}
                 />
               ) : (
@@ -597,14 +696,16 @@ function InstanceRow({
               <span className="field-help">
                 {collectionChanged
                   ? '변경 내용을 저장한 뒤 수정 창을 다시 열어 연결을 시작하세요.'
-                  : '연결 시작·종료는 즉시 적용됩니다.'}
+                  : '연결 시작·종료는 설정 저장과 별개로 즉시 적용됩니다.'}
               </span>
             </div>
           )}
+          <h3 className="monitor-form-section instance-edit-checks">03 · 수집·자동 점검</h3>
           <LabeledField
+            className="instance-edit-xlog"
             id={`instance-${instance.instance_id}-xlog`}
-            label="XLog 수집"
-            help="프로젝트 공통 설정으로, 같은 프로젝트의 연결된 웹소켓 인스턴스 전체에 적용됩니다."
+            label="프로젝트 전체 · XLog 수집"
+            help={`${projectId}의 연결된 웹소켓 인스턴스 전체에 적용됩니다.`}
           >
             <Select
               id={`instance-${instance.instance_id}-xlog`}
@@ -621,44 +722,46 @@ function InstanceRow({
           {(connection.isError || xlog.isError) && (
             <p role="alert">수집 설정을 불러오지 못했습니다. 창을 다시 열어 시도하세요.</p>
           )}
-          <NumberInput
-            id={`instance-${instance.instance_id}-poll-interval`}
-            label="폴링 간격(초)"
-            ariaLabel={`인스턴스 ${instance.instance_id} 폴링 간격`}
-            placeholder="15초 이상"
-            min={15}
-            max={MAX_POLL_INTERVAL_SECONDS}
-            value={draft.pollIntervalSeconds}
-            onChange={(pollIntervalSeconds) => setDraft({ ...draft, pollIntervalSeconds })}
-          />
-          <BooleanSelect
-            id={`instance-${instance.instance_id}-api-checks`}
-            label="API 자동 점검"
-            ariaLabel={`인스턴스 ${instance.instance_id} API 자동 점검`}
-            value={draft.apiChecksEnabled}
-            falseLabel="사용 안 함"
-            trueLabel="사용"
-            falseFirst
-            help="이 인스턴스의 API 자동 실행을 허용합니다. 각 API의 사용 여부와 주기는 API 모니터링에서 설정합니다."
-            onChange={(apiChecksEnabled) => setDraft({ ...draft, apiChecksEnabled })}
-          />
-          <BooleanSelect
-            id={`instance-${instance.instance_id}-enabled`}
-            label="수집 상태"
-            ariaLabel={`인스턴스 ${instance.instance_id} 수집 상태`}
-            value={draft.enabled}
-            trueLabel="사용"
-            falseLabel="중지"
-            help="중지하면 폴링을 멈추지만 기존 수집 데이터는 유지합니다."
-            onChange={(enabled) => setDraft({ ...draft, enabled })}
-          />
+
+          <div className="instance-edit-api">
+            <BooleanSelect
+              id={`instance-${instance.instance_id}-api-checks`}
+              label="이 인스턴스 · API 자동 점검"
+              ariaLabel={`인스턴스 ${instance.instance_id} API 자동 점검`}
+              value={draft.apiChecksEnabled}
+              falseLabel="사용 안 함"
+              trueLabel="사용"
+              falseFirst
+              help="개별 API의 사용 여부와 주기는 API 모니터링에서 설정합니다."
+              onChange={(apiChecksEnabled) => setDraft({ ...draft, apiChecksEnabled })}
+            />
+          </div>
+          <div className="instance-edit-enabled">
+            <BooleanSelect
+              id={`instance-${instance.instance_id}-enabled`}
+              label="이 인스턴스 · 수집 상태"
+              ariaLabel={`인스턴스 ${instance.instance_id} 수집 상태`}
+              value={draft.enabled}
+              trueLabel="사용"
+              falseLabel="중지"
+              help="중지하면 폴링을 멈추지만 기존 수집 데이터는 유지합니다."
+              onChange={(enabled) => setDraft({ ...draft, enabled })}
+            />
+          </div>
           {save.isError && (
-            <p role="alert">
-              일부 항목은 이미 저장됐을 수 있습니다. 값을 확인한 뒤 다시 저장하세요.
-            </p>
+            <Alert
+              className="instance-edit-error"
+              role="alert"
+              type="error"
+              title="저장 실패 · 일부 설정이 반영됐을 수 있습니다."
+              description="현재 값을 확인한 뒤 다시 저장해 주세요."
+            />
           )}
         </SettingsDialog>
-        <Modal
+        <Dialog
+          className="settings-delete-dialog instance-delete-dialog"
+          width={530}
+          busy={permanentDelete.isPending}
           title={`인스턴스 ${instance.instance_id} 영구 삭제`}
           open={confirmDelete}
           destroyOnHidden
@@ -692,9 +795,19 @@ function InstanceRow({
             </Space>
           }
         >
-          <p>이 인스턴스의 모든 기록과 설정이 삭제되며 복구할 수 없습니다.</p>
+          <div className="settings-delete-content">
+            <strong>이 작업은 되돌릴 수 없습니다.</strong>
+            <p className="settings-delete-target">
+              대상: {projectId} / {instance.instance_id}
+            </p>
+            <p>이 인스턴스의 모든 기록과 설정이 삭제되며 복구할 수 없습니다.</p>
+            <div className="settings-delete-warning">
+              <p>삭제 전에 연결을 종료하고 관련 대상을 확인하세요.</p>
+              <p>사용 중인 관련 데이터가 있으면 삭제가 거부될 수 있습니다.</p>
+            </div>
+          </div>
           <MutationError failed={permanentDelete.isError} error={permanentDelete.error} />
-        </Modal>
+        </Dialog>
       </Space>
     </>
   );

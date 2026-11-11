@@ -115,7 +115,28 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         return Map.of("state", "CONNECTING");
     }
 
-    public void stop(String project, String instance) {
+    // 기동 작업보다 먼저 실행한 수동 시작·종료를 보존하고 인스턴스별 한 번만 요청
+    public synchronized boolean startOnStartup(String project, String instance) throws Exception {
+        String key = key(project, instance);
+        if (states.containsKey(key) || connections.containsKey(key)) {
+            return false;
+        }
+        try {
+            start(project, instance);
+            return true;
+        } catch (Exception failed) {
+            states.putIfAbsent(key, "FAILED");
+            String reason =
+                    failed instanceof ResponseStatusException response
+                                    && response.getReason() != null
+                            ? response.getReason()
+                            : "COLLECTOR_START_FAILED";
+            reasons.putIfAbsent(key, reason);
+            throw failed;
+        }
+    }
+
+    public synchronized void stop(String project, String instance) {
         String key = key(project, instance);
         permits.entrySet().removeIf(entry -> entry.getValue().key.equals(key));
         Connection current = connections.remove(key);

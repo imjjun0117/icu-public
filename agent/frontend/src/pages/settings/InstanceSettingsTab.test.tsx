@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -100,11 +100,14 @@ test('registration is an AntD dialog and Escape cancels without creating', async
       </QueryClientProvider>
     </MemoryRouter>,
   );
-  const register = await screen.findByRole('button', { name: '등록' });
+  const register = await screen.findByRole('button', { name: '인스턴스 등록' });
   await waitFor(() => expect(register).toBeEnabled());
-  fireEvent.click(register);
-  expect(screen.getByRole('dialog', { name: '인스턴스 등록' })).toHaveClass('ant-modal');
-  fireEvent.keyDown(document, { key: 'Escape' });
+  await screen.findByRole('button', { name: '인스턴스 dev 수정' });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '인스턴스 등록' }));
+  });
+  expect(await screen.findByRole('dialog', { name: '인스턴스 등록' })).toHaveClass('ant-modal');
+  fireEvent.keyDown(document.querySelector('.ant-modal-wrap')!, { key: 'Escape', keyCode: 27 });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(createInstance).not.toHaveBeenCalled();
 });
@@ -120,7 +123,7 @@ test('failed registration keeps the draft, but cancel and reopen starts clean', 
       </QueryClientProvider>
     </MemoryRouter>,
   );
-  const register = await screen.findByRole('button', { name: '등록' });
+  const register = await screen.findByRole('button', { name: '인스턴스 등록' });
   await waitFor(() => expect(register).toBeEnabled());
   fireEvent.click(register);
   fireEvent.change(screen.getByRole('textbox', { name: '인스턴스 ID' }), {
@@ -132,7 +135,7 @@ test('failed registration keeps the draft, but cancel and reopen starts clean', 
   fireEvent.change(screen.getByRole('textbox', { name: 'Collector Base URL' }), {
     target: { value: 'https://collector.example.com' },
   });
-  fireEvent.change(screen.getByLabelText('Collector 토큰'), {
+  fireEvent.change(screen.getByLabelText('등록용 토큰'), {
     target: { value: 'test-token-with-thirty-two-bytes-long' },
   });
   fireEvent.click(screen.getByRole('button', { name: '인스턴스 등록 확인' }));
@@ -152,7 +155,7 @@ test('failed registration keeps the draft, but cancel and reopen starts clean', 
     screen.queryByText('요청을 처리하지 못했습니다. 입력값과 서버 상태를 확인하세요.'),
   ).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: '인스턴스 ID' })).toHaveValue('');
-  expect(screen.getByLabelText('Collector 토큰')).toHaveValue('');
+  expect(screen.getByLabelText('등록용 토큰')).toHaveValue('');
 });
 
 test('saves changed settings and closes without starting WSS', async () => {
@@ -172,7 +175,7 @@ test('a failed save keeps the dialog open and never starts WSS', async () => {
   vi.mocked(updateInstance).mockRejectedValue(new Error('save failed'));
   await edit();
   fireEvent.click(screen.getByRole('button', { name: '인스턴스 dev 저장' }));
-  expect(await screen.findByText(/일부 항목은 이미 저장됐을 수/)).toBeVisible();
+  expect(await screen.findByText(/일부 설정이 반영됐을 수/)).toBeVisible();
   expect(screen.getByRole('dialog')).toBeVisible();
   expect(DefaultService.startConnection).not.toHaveBeenCalled();
 });
@@ -192,7 +195,7 @@ test('saved WSS settings can be connected separately and retried without saving 
   expect(updateInstance).toHaveBeenCalledTimes(1);
 }, 40_000);
 
-test('mobile instance summary retains every configuration field in one column', async () => {
+test('mobile instance cards retain configuration and expose no mutation actions', async () => {
   const breakpoint = vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ md: false });
   try {
     render(
@@ -205,22 +208,13 @@ test('mobile instance summary retains every configuration field in one column', 
       </MemoryRouter>,
     );
     await screen.findByText('https://example.com');
-    const table = screen.getByRole('table', { name: '인스턴스 설정' });
-    // 내부 Descriptions 레이블과 구분하여 목록 자체의 열 헤더 검증
-    expect(within(table.querySelector('thead')!).getAllByRole('columnheader')).toHaveLength(1);
-    for (const value of ['dev', 'Dev', 'development', '30', '사용 안 함', '사용']) {
-      expect(screen.getByText(value, { exact: true })).toBeVisible();
-    }
-    for (const label of [
-      '표시명',
-      '환경',
-      'Collector Base URL',
-      '폴링 간격(초)',
-      'API 자동 점검',
-      '수집 상태',
-    ]) {
-      expect(screen.getByText(label, { exact: true })).toBeVisible();
-    }
+    const list = document.querySelector('.monitor-mobile-instance-list')!;
+    expect(within(list as HTMLElement).getByText('dev', { exact: true })).toBeVisible();
+    expect(screen.getByText('Dev · development')).toBeVisible();
+    expect(screen.getByText('폴링 30초 · API 자동 점검 사용 안 함')).toBeVisible();
+    expect(screen.getByText('사용', { exact: true })).toBeVisible();
+    expect(screen.getByText('모바일에서는 연결 관리·수정을 할 수 없습니다.')).toBeVisible();
+    expect(within(list as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
   } finally {
     breakpoint.mockRestore();
   }

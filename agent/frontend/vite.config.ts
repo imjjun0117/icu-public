@@ -39,7 +39,7 @@ export default defineConfig({
       },
     },
   },
-  server: { host: '127.0.0.1', proxy: { '/api/': backend, '/login': backend } },
+  server: { host: '127.0.0.1', proxy: { '/api/': backend, '/login': backend, '/signup': backend } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],

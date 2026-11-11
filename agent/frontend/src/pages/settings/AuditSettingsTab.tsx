@@ -1,14 +1,17 @@
+import { Button, Input, PageNavigation, Select } from '../../components/ui';
 // 사용자 접근 및 설정 변경 이력 조회 화면
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ProTable, type ProColumns } from '@ant-design/pro-components';
-import { Button, Collapse, Input, Select, Space } from 'antd';
+import { Collapse } from 'antd';
+import { DownOutlined } from '@ant-design/icons';
 import type { AuditEntry } from '../../generated';
 import { getAudit, getProjects } from '../../api';
 import { Empty, Failure, Loading, RefreshFailure } from '../../components/QueryState';
 import { roleLabels } from '../../components/PermissionContext';
 import { LabeledField } from './forms';
 import { useProjectScope } from '../../components/ProjectScope';
+import { formatDateTime } from '../../utils/format';
 
 const entities: Record<string, string> = {
   projects: '프로젝트',
@@ -100,7 +103,9 @@ export default function AuditSettingsTab() {
     {
       title: '시각',
       dataIndex: 'occurred_at',
-      render: (_, entry) => new Date(entry.occurred_at).toLocaleString('ko-KR'),
+      render: (_, entry) => (
+        <time dateTime={entry.occurred_at}>{formatDateTime(entry.occurred_at, false)}</time>
+      ),
     },
     { title: '변경자', dataIndex: 'actor' },
     {
@@ -125,13 +130,15 @@ export default function AuditSettingsTab() {
         );
         return (
           <>
-            {outcomes[entry.outcome] ?? entry.outcome}
+            {keys.length === 0 && (outcomes[entry.outcome] ?? entry.outcome)}
             {keys.length > 0 && (
               <Collapse
+                expandIconPlacement="end"
+                expandIcon={({ isActive }) => <DownOutlined rotate={isActive ? 180 : 0} />}
                 items={[
                   {
                     key: 'diff',
-                    label: `변경 내용 ${keys.length}건`,
+                    label: `${outcomes[entry.outcome] ?? entry.outcome} · 변경 내용 ${keys.length}건`,
                     children: (
                       <dl>
                         {keys.map((key) => (
@@ -156,6 +163,7 @@ export default function AuditSettingsTab() {
   return (
     <>
       <form
+        className="monitor-settings-toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           setPage(0);
@@ -185,7 +193,10 @@ export default function AuditSettingsTab() {
             onChange={(event) => setDraft({ ...draft, actor: event.target.value })}
           />
         </LabeledField>
-        <Button htmlType="submit">검색</Button>
+        <Button className="settings-search" htmlType="submit">
+          검색
+        </Button>
+        <span className="settings-audit-refresh">15초마다 갱신</span>
       </form>
       <RefreshFailure
         visible={query.isError && Boolean(query.data)}
@@ -201,28 +212,31 @@ export default function AuditSettingsTab() {
       ) : (
         <>
           <ProTable<AuditEntry>
+            className="settings-list-table"
             aria-label="변경 이력"
             rowKey="audit_id"
             dataSource={query.data.items}
-            columns={columns}
+            columns={columns.map((column, index) => ({
+              ...column,
+              width: `${[186, 150, 147, 200, 145, 324][index] / 11.52}%`,
+            }))}
             search={false}
             options={false}
             pagination={false}
-            scroll={{ x: 'max-content' }}
+            scroll={{ x: 1152 }}
+            tableLayout="fixed"
           />
-          <Space wrap>
-            <span>전체 {query.data.total}건</span>
-            <Button disabled={page === 0} onClick={() => setPage(page - 1)}>
-              이전
-            </Button>
-            <span>{page + 1}</span>
-            <Button
-              disabled={(page + 1) * 50 >= query.data.total}
-              onClick={() => setPage(page + 1)}
-            >
-              다음
-            </Button>
-          </Space>
+          <p className="settings-help">
+            전체 {query.data.total.toLocaleString('ko-KR')}건 · 페이지당 {query.data.size}건
+          </p>
+          <PageNavigation
+            page={page + 1}
+            pageCount={Math.max(1, Math.ceil(query.data.total / query.data.size))}
+            onChange={(next) => setPage(next - 1)}
+            disabled={query.isFetching || query.isError}
+            label="변경 이력 페이지 이동"
+          />
+          <p className="settings-audit-note">변경 건수를 열어 전후 값과 실패 사유 확인</p>
         </>
       )}
     </>

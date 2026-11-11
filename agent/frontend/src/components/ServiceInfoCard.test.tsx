@@ -43,6 +43,29 @@ const info = (metrics: ServiceMetric[], status = Status.UP): ServiceInfo => ({
   metrics,
 });
 
+test('dashboard keeps API failure separate from service values and omits missing percentage gauges', () => {
+  const check = {
+    ...base,
+    status: Status.DOWN,
+    service_info: info([{ ...metric('성공률', null, Status.UNKNOWN), unit: '%' }]),
+  };
+  const view = render(<ServiceInfoCard check={check} embedded />);
+  expect(screen.getByText('점검 실패')).toBeVisible();
+  expect(screen.getByText('성공률').closest('div')).toHaveTextContent('미수집');
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  view.rerender(
+    <ServiceInfoCard
+      check={{
+        ...check,
+        service_info: info([{ ...metric('성공률', 0), unit: '%' }]),
+      }}
+      embedded
+    />,
+  );
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  expect(screen.getByText('성공률').closest('div')).toHaveTextContent('0%');
+});
+
 test('renders another provider without check ID or project-specific branches', () => {
   render(
     <ServiceInfoCard

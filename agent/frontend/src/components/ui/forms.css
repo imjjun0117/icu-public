@@ -1,0 +1,87 @@
+/* 입력 창의 공통 외형. 화면별 크기와 특수 배치는 호출부에서 지정 */
+.monitor-form-modal .ant-modal-container {
+  padding: 0;
+  overflow: hidden;
+}
+
+.monitor-form-modal .ant-modal-header {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  margin: 0;
+  padding: 0 64px 0 24px;
+}
+
+.monitor-form-modal .ant-modal-title {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.monitor-form-modal .ant-modal-close {
+  top: 20px;
+  inset-inline-end: 24px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ant-color-border-secondary, #dce3ed);
+  border-radius: 6px;
+}
+
+.monitor-form-modal .ant-modal-body {
+  padding: 24px;
+}
+
+.monitor-form-modal .ant-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 64px;
+  margin: 0;
+  padding: 0 24px;
+}
+
+.monitor-form-modal .ant-modal-footer .ant-btn,
+.monitor-form-actions .ant-btn {
+  min-width: 88px;
+}
+
+.monitor-form-grid {
+  display: grid;
+  min-height: 258px;
+  align-content: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px 24px;
+}
+
+.monitor-form-grid > * {
+  min-width: 0;
+}
+
+.monitor-form-grid > .ant-form-item,
+.monitor-form-stack > .ant-form-item {
+  margin-bottom: 0;
+}
+
+.monitor-form-stack {
+  display: grid;
+  gap: 16px;
+  min-height: 258px;
+  align-content: start;
+}
+
+.monitor-form-grid .ant-select {
+  width: 100%;
+}
+
+.monitor-form-grid > .ant-alert,
+.monitor-form-grid > .ant-flex,
+.monitor-form-grid > fieldset,
+.monitor-form-grid > .user-project-picker,
+.monitor-form-grid > .threshold-limit-fields {
+  grid-column: 1 / -1;
+}
+
+.monitor-form-actions {
+  min-height: 40px;
+  padding-top: 8px;
+}

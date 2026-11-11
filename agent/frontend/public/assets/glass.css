@@ -1,0 +1,236 @@
+/* 인증 폼과 대시보드에서 공유하는 반투명 표면·컨트롤 */
+.ui-glass,
+.ui-select-menu--glass {
+  --glass-input: rgb(239 242 248 / 84%);
+  --glass-input-border: rgb(198 206 221 / 85%);
+  --glass-card: rgb(255 255 255 / 42%);
+  --glass-chart: rgb(255 255 255 / 60%);
+  --glass-border: rgb(255 255 255 / 85%);
+  --glass-sheen: rgb(255 255 255 / 22%);
+  --glass-shadow: rgb(0 0 0 / 7.5%);
+  --glass-highlight: rgb(255 255 255 / 70%);
+  --glass-control-radius: 10px;
+}
+:root[data-theme='dark'] :is(.ui-glass, .ui-select-menu--glass) {
+  --glass-input: rgb(255 255 255 / 7%);
+  --glass-input-border: rgb(255 255 255 / 16%);
+  --glass-card: rgb(16 24 43 / 42%);
+  --glass-chart: rgb(16 24 43 / 62%);
+  --glass-border: rgb(255 255 255 / 24%);
+  --glass-sheen: rgb(255 255 255 / 7.5%);
+  --glass-shadow: rgb(0 0 0 / 20%);
+  --glass-highlight: rgb(255 255 255 / 19%);
+}
+.ui-glass .ui-surface,
+.ui-glass .ui-glass-card {
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  background: linear-gradient(135deg, var(--glass-sheen), transparent), var(--glass-card);
+  box-shadow:
+    inset 0 1px 1px var(--glass-highlight),
+    0 8px 24px var(--glass-shadow);
+  backdrop-filter: blur(28px);
+}
+.ui-glass :is(.ui-metric, .ui-xlog) {
+  --glass-card: var(--glass-chart);
+}
+.ui-glass :is(.ui-select.ant-select, .ui-input.ant-input, .ant-input-affix-wrapper) {
+  border-radius: var(--glass-control-radius);
+  border-color: var(--glass-input-border);
+  background: var(--glass-input);
+  box-shadow: inset 0 1px 1px var(--glass-highlight);
+  backdrop-filter: blur(12px);
+}
+.ui-glass .ant-select:not(.ant-select-disabled):hover,
+.ui-glass .ant-input:not(:disabled):hover {
+  border-color: var(--ui-brand, #8b5cf6);
+}
+.ui-glass :is(.ant-input-status-error, .ant-input-affix-wrapper-status-error),
+.ui-glass .ant-select-status-error {
+  border-color: var(--ant-color-error, #b42318);
+}
+.ui-select-menu--glass.ant-select-dropdown {
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 8px 24px var(--glass-shadow);
+  backdrop-filter: blur(24px);
+}
+:root[data-theme='dark'] .ui-select-menu--glass.ant-select-dropdown {
+  background: rgb(36 36 62 / 96%);
+}
+.ui-glass .ui-select.ant-select:focus-within,
+.ui-glass :is(.ant-input, .ant-input-affix-wrapper):focus-within {
+  outline: 2px solid var(--ui-brand, #8b5cf6);
+  outline-offset: 2px;
+}
+
+/* 레이어를 프레임 안에 제한해 가로 스크롤과 배경 넘침 방지 */
+.ui-aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  isolation: isolate;
+}
+.ui-aurora > span {
+  position: absolute;
+  display: block;
+}
+.ui-aurora__glow {
+  width: 76%;
+  aspect-ratio: 1;
+  left: 12%;
+  top: -10%;
+  border-radius: 50%;
+  background: #ddd6fe;
+  filter: blur(15.625vw);
+}
+.ui-aurora__ribbon {
+  width: 151%;
+  height: 24vw;
+  border-radius: 999px;
+  filter: blur(9.9vw);
+  transform: translate(-50%, -50%) rotate(-30deg);
+}
+.ui-aurora__ribbon--one {
+  left: 62.5%;
+  top: 28%;
+  background: linear-gradient(90deg, #ede9fe, #c4b5fd 50%, #a5b4fc);
+}
+.ui-aurora__ribbon--two {
+  left: 37.5%;
+  top: 72%;
+  background: linear-gradient(90deg, #cffafe, #ddd6fe 50%, #f5d0fe);
+}
+.ui-aurora__orb {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  filter: blur(6vw);
+}
+.ui-aurora__orb--one {
+  width: 60%;
+  left: -4%;
+  top: 36%;
+  background: radial-gradient(circle, #99f6e4, transparent 68%);
+}
+.ui-aurora__orb--two {
+  width: 56%;
+  left: 52%;
+  top: -9%;
+  background: radial-gradient(circle, #ddd6fe, transparent 68%);
+}
+.ui-aurora__orb--three {
+  width: 50%;
+  left: 26%;
+  top: 45%;
+  background: radial-gradient(circle, #c7d2fe, transparent 68%);
+}
+:root[data-theme='dark'] .ui-aurora__glow {
+  background: rgb(167 139 250 / 30%);
+}
+:root[data-theme='dark'] .ui-aurora__ribbon {
+  opacity: 0.62;
+}
+:root[data-theme='dark'] .ui-aurora__ribbon--one {
+  background: linear-gradient(90deg, #a78bfa, #8b5cf6 50%, #5b21b6);
+}
+:root[data-theme='dark'] .ui-aurora__ribbon--two {
+  background: linear-gradient(90deg, #818cf8, #7c3aed 50%, #c4b5fd);
+}
+:root[data-theme='dark'] .ui-aurora__orb {
+  opacity: 0.7;
+}
+:root[data-theme='dark'] .ui-aurora__orb--one {
+  background: radial-gradient(circle, #67cbd2, transparent 68%);
+}
+:root[data-theme='dark'] .ui-aurora__orb--two {
+  background: radial-gradient(circle, #c4b5fd, transparent 68%);
+}
+:root[data-theme='dark'] .ui-aurora__orb--three {
+  background: radial-gradient(circle, #8b5cf6, transparent 68%);
+}
+.login-shell {
+  --glass-input: rgb(255 255 255 / 56%);
+  --glass-input-border: rgb(139 92 246 / 27%);
+}
+:root[data-theme='dark'] .login-shell {
+  --glass-input: rgb(255 255 255 / 12%);
+  --glass-input-border: rgb(255 255 255 / 28%);
+}
+
+/* 접힘 상태에서도 값과 64px 동작 영역 유지 */
+.ui-disclosure {
+  min-width: 0;
+}
+.ui-disclosure__toggle,
+.ui-disclosure__action {
+  display: none;
+}
+@media (max-width: 767px) {
+  .ui-disclosure__toggle {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    height: 64px;
+    padding: 0 16px;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ui-disclosure__toggle strong {
+    margin-left: auto;
+    font-size: 18px;
+    line-height: 24px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-disclosure__toggle .anticon {
+    color: var(--ui-secondary);
+    font-size: 12px;
+  }
+  .ui-disclosure__toggle:focus-visible {
+    outline: 2px solid var(--ui-brand);
+    outline-offset: 3px;
+  }
+  .ui-disclosure[data-expanded='true'] .ui-disclosure__toggle .anticon {
+    transform: rotate(180deg);
+  }
+  .ui-disclosure[data-expanded='false'] > .ui-disclosure__body {
+    display: none;
+  }
+  .ui-disclosure[data-expanded='true'] .ui-disclosure__toggle {
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+  }
+  .ui-glass .ui-disclosure .ui-metric {
+    height: 278px;
+    padding-top: 0;
+    border-top: 0;
+    border-radius: 0 0 20px 20px;
+  }
+  .ui-disclosure .ui-metric__body {
+    grid-template-rows: 0px 42px minmax(0, 1fr) 59px;
+  }
+  .ui-disclosure .ui-metric__header {
+    visibility: hidden;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+  }
+}
+
+.ui-glass .ant-input-affix-wrapper .ant-input:focus {
+  outline: none;
+}
+@media (max-width: 767px) {
+  .ui-disclosure__action {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 16px 8px;
+    background: var(--glass-chart);
+  }
+}

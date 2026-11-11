@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ApiCheck } from '../api';
 import type { ServiceMetric } from '../generated';
 import { Card, Collapse, Tag, Typography, theme } from 'antd';
+import UsageMeter from './ui/UsageMeter';
 
 export default function ServiceInfoCard({
   check,
@@ -39,6 +40,44 @@ export default function ServiceInfoCard({
         : info.status === 'UP'
           ? '정보 정상'
           : '정보 미확인';
+  if (embedded) {
+    const percentage = info.metrics.find(
+      (metric) =>
+        metric.unit === '%' &&
+        typeof metric.value === 'number' &&
+        Number.isFinite(metric.value) &&
+        metric.value >= 0 &&
+        metric.value <= 100,
+    );
+    return (
+      <section className="dashboard-service-info" aria-label={`서비스 정보 · ${info.title}`}>
+        <div className="dashboard-service-heading">
+          <h3>{info.title}</h3>
+          <span className="ui-status dashboard-service-status" data-status={check.status}>
+            {
+              { UP: '정상', DOWN: '점검 실패', WARN: '점검 경고', UNKNOWN: '결과 미확인' }[
+                check.status
+              ]
+            }
+          </span>
+        </div>
+        {info.description && <p className="service-balance-note">{info.description}</p>}
+        {percentage && (
+          <UsageMeter
+            value={Number(percentage.value)}
+            size="medium"
+            label={`${percentage.label} ${percentage.value}%`}
+          />
+        )}
+        <dl className="service-info-metrics">
+          {info.metrics.map((metric) => (
+            <Metric key={metric.key} metric={metric} unused={unused} />
+          ))}
+        </dl>
+        <footer>{action}</footer>
+      </section>
+    );
+  }
   return (
     <Card
       size="small"

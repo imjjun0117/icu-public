@@ -1,0 +1,19 @@
+/* 모바일 입력의 자동 확대 방지. 페이지별 작은 글꼴보다 최소 입력 크기 우선 적용 */
+@media (max-width: 991px) {
+  input:not(
+    [type='hidden'],
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='color'],
+    [type='button'],
+    [type='submit'],
+    [type='reset'],
+    [type='image']
+  ),
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: max(16px, 1em) !important;
+  }
+}

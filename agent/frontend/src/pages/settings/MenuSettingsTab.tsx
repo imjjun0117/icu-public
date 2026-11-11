@@ -1,9 +1,10 @@
+import { Button, Input, InputNumber } from '../../components/ui';
 // DB 메뉴 이름·정렬·사용 여부 설정
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DefaultService, type ManagedMenu } from '../../generated';
 import { ProTable, type ProColumns } from '@ant-design/pro-components';
-import { Button, Input, InputNumber, Typography } from 'antd';
+import { Typography } from 'antd';
 import { Failure, Loading } from '../../components/QueryState';
 import { BooleanSelect, LabeledField, SettingsDialog } from './forms';
 
@@ -52,19 +53,24 @@ export default function MenuSettingsTab() {
   return (
     <>
       <Typography.Paragraph>
-        메뉴 이름·순서·사용 여부를 관리합니다. 연결 경로는 등록된 화면으로 고정되며, 관리자의 설정
-        접근은 항상 유지됩니다.
+        메뉴 이름·순서·사용 여부를 관리합니다. 연결 경로는 고정되며 관리자 설정 접근은 유지됩니다.
       </Typography.Paragraph>
       <ProTable<ManagedMenu>
+        className="settings-list-table"
         aria-label="메뉴 목록"
         rowKey="menuId"
         dataSource={query.data}
-        columns={columns}
+        columns={columns.map((column, index) => ({
+          ...column,
+          width: `${[125, 290, 420, 135, 182][index] / 11.52}%`,
+        }))}
         search={false}
         options={false}
         pagination={false}
-        scroll={{ x: 'max-content' }}
+        scroll={{ x: 1152 }}
+        tableLayout="fixed"
       />
+      <p className="settings-list-note">관리자 설정 접근은 유지 · 메뉴 순서 0~999</p>
       {draft && (
         <SettingsDialog
           id="menu-settings"

@@ -1,0 +1,317 @@
+/* 모든 관제 메뉴에서 동일한 배경·표면·동작 버튼 사용 */
+.monitor-app-canvas {
+  overflow: clip;
+}
+.monitor-app-canvas #main-content {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100dvh - 64px);
+}
+.monitor-app-canvas #main-content > .ui-aurora {
+  --aurora-glow-opacity: 0.45;
+  --aurora-ribbon-one-opacity: 0.65;
+  --aurora-ribbon-two-opacity: 0.7;
+  --aurora-orb-one-opacity: 0.5;
+  --aurora-orb-two-opacity: 0.65;
+  --aurora-orb-three-opacity: 0.55;
+  z-index: -1;
+  top: -64px;
+  left: calc(100% - 100vw);
+  width: 100vw;
+  height: 105.5556vw;
+  opacity: 0.4;
+}
+:root[data-theme='dark'] .monitor-app-canvas #main-content > .ui-aurora {
+  --aurora-glow-opacity: 1;
+  --aurora-ribbon-one-opacity: 0.62;
+  --aurora-ribbon-two-opacity: 0.62;
+  --aurora-orb-one-opacity: 0.7;
+  --aurora-orb-two-opacity: 0.7;
+  --aurora-orb-three-opacity: 0.7;
+  opacity: 0.38;
+}
+/* 피그마 공통 1440×1520 배경 좌표를 화면 너비에 비례해 재사용 */
+.monitor-app-canvas #main-content .ui-aurora__glow {
+  width: 128.426vw;
+  left: -14.2132vw;
+  top: -10.5556vw;
+  filter: blur(13.1944vw);
+  opacity: var(--aurora-glow-opacity);
+}
+.monitor-app-canvas #main-content .ui-aurora__ribbon {
+  width: 255.0926vw;
+  height: 40.463vw;
+  border-radius: 20.2315vw;
+  filter: blur(8.3565vw);
+  transform-origin: 0 0;
+  transform: rotate(-30deg);
+}
+.monitor-app-canvas #main-content .ui-aurora__ribbon--one {
+  left: -49.46296vw;
+  top: 72.6411vw;
+  opacity: var(--aurora-ribbon-one-opacity);
+}
+.monitor-app-canvas #main-content .ui-aurora__ribbon--two {
+  left: -91.6852vw;
+  top: 114.8633vw;
+  opacity: var(--aurora-ribbon-two-opacity);
+}
+.monitor-app-canvas #main-content .ui-aurora__orb {
+  filter: blur(5.0579vw);
+  mix-blend-mode: screen;
+}
+.monitor-app-canvas #main-content .ui-aurora__orb--one {
+  width: 101.3333vw;
+  left: -41.2176vw;
+  top: 38vw;
+  opacity: var(--aurora-orb-one-opacity);
+}
+.monitor-app-canvas #main-content .ui-aurora__orb--two {
+  width: 94.5602vw;
+  left: 53.3866vw;
+  top: -9.456vw;
+  opacity: var(--aurora-orb-two-opacity);
+}
+.monitor-app-canvas #main-content .ui-aurora__orb--three {
+  width: 84.4444vw;
+  left: 9.4491vw;
+  top: 47.5vw;
+  opacity: var(--aurora-orb-three-opacity);
+}
+.monitor-app-canvas.ui-glass,
+:is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass {
+  --glass-button: rgb(255 255 255 / 48%);
+  --glass-button-primary: rgb(91 33 182 / 82%);
+  --glass-button-border: rgb(139 92 246 / 24%);
+  --glass-row: rgb(255 255 255 / 22%);
+  --glass-modal: rgb(255 255 255 / 90%);
+}
+:root[data-theme='dark'] :is(.monitor-app-canvas.ui-glass, :is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass) {
+  --glass-border: rgb(255 255 255 / 32%);
+  --glass-button: rgb(255 255 255 / 7%);
+  --glass-button-primary: rgb(149 117 245 / 32%);
+  --glass-button-border: rgb(255 255 255 / 38%);
+  --glass-row: rgb(255 255 255 / 4%);
+  --glass-modal: rgb(16 24 43 / 86%);
+}
+.monitor-app-canvas.monitor-ui.ui-glass :is(.ant-card, .ui-surface, .rules-metric-card),
+.monitor-app-canvas.ui-glass .settings-content .ant-pro-table.settings-list-table {
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  background: linear-gradient(90deg, var(--glass-sheen), rgb(255 255 255 / 1.5%)), var(--glass-card);
+  box-shadow: inset 0 1px 1px var(--glass-highlight), 0 8px 24px var(--glass-shadow);
+  backdrop-filter: blur(28px);
+}
+.monitor-app-canvas.ui-glass :is(.ant-card-head, .ant-table, .ant-table-container, .ant-pro-table-list-toolbar, .ant-pro-card) {
+  background: transparent;
+}
+.monitor-app-canvas.ui-glass .settings-content .ant-pro-table.settings-list-table .ant-table {
+  background: transparent;
+}
+.monitor-app-canvas.ui-glass .role-permissions > .ant-pro-table,
+.monitor-app-canvas.ui-glass .role-permissions .ant-table {
+  background: transparent;
+}
+.monitor-app-canvas.ui-glass .settings-content .ant-pro-table.settings-list-table {
+  border: 0;
+  outline: 1px solid var(--glass-border);
+  outline-offset: -1px;
+}
+.monitor-app-canvas.ui-glass .settings-content .ant-pro-table.settings-list-table .ant-table-container::after {
+  background: var(--glass-row);
+}
+.monitor-app-canvas.ui-glass .settings-content .ant-pro-table.settings-list-table .ant-table-thead > tr > th {
+  background: var(--glass-row);
+}
+.monitor-app-canvas.ui-glass :is(.ant-table-wrapper, .role-permission-table) {
+  border-radius: 20px;
+  overflow: hidden;
+}
+.monitor-app-canvas.ui-glass .ant-table-wrapper .ant-table-thead > tr > th,
+.monitor-app-canvas.ui-glass :is(.incident-ledger-table, .api-check-table, .certificate-table, .xlog-request-table, .live-log-manager-table) thead {
+  background: var(--glass-row);
+}
+.monitor-app-canvas.ui-glass .ant-table-wrapper .ant-table-tbody > tr > td,
+.monitor-app-canvas.ui-glass .incident-ledger-table tbody tr:nth-child(even),
+.monitor-app-canvas.ui-glass .incident-ledger-table tbody tr[data-state='IN_PROGRESS'] {
+  background: transparent;
+}
+.monitor-app-canvas.ui-glass .ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: var(--glass-row);
+}
+.monitor-app-canvas.ui-glass .ui-action.ant-btn:where(:not(.ant-btn-text):not(.ant-btn-link)),
+.monitor-app-canvas.ui-glass .ui-control,
+.monitor-app-canvas.ui-glass .ui-metric__actions > a,
+:is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass .ui-action.ant-btn:where(:not(.ant-btn-text):not(.ant-btn-link)) {
+  border: 1px solid var(--glass-button-border);
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--glass-sheen), transparent), var(--glass-button);
+  box-shadow: inset 0 1px 1px var(--glass-highlight), 0 3px 8px var(--glass-shadow);
+  backdrop-filter: blur(16px);
+}
+.monitor-app-canvas.ui-glass .ui-action.ant-btn-primary,
+.monitor-app-canvas.ui-glass .ui-control--selected,
+:is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass .ui-action.ant-btn-primary {
+  background: linear-gradient(135deg, var(--glass-sheen), transparent), var(--glass-button-primary);
+}
+:root[data-theme='dark'] .monitor-app-canvas.ui-glass .ui-action.ant-btn-primary,
+:root[data-theme='dark'] .monitor-app-canvas.ui-glass .ui-control--selected,
+:root[data-theme='dark'] :is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass .ui-action.ant-btn-primary {
+  color: #ddd1ff;
+}
+.monitor-app-canvas.ui-glass .ui-action.ant-btn-dangerous,
+:is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass .ui-action.ant-btn-dangerous {
+  color: var(--ui-danger, var(--ant-color-error));
+  border-color: currentColor;
+  background: var(--glass-button);
+}
+.monitor-app-canvas.ui-glass .ui-action.ant-btn:disabled {
+  opacity: 0.45;
+}
+.monitor-app-canvas.ui-glass :is(.ant-input-number, .ant-picker, .live-log-output, .live-log-configuration-panel) {
+  border-color: var(--glass-input-border);
+  border-radius: 10px;
+  background: var(--glass-input);
+}
+:is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass .ant-modal-container {
+  outline: 1px solid var(--glass-border);
+  border-radius: 20px;
+  background: linear-gradient(90deg, var(--glass-sheen), rgb(255 255 255 / 1.5%)), var(--glass-modal);
+  box-shadow: inset 0 1px 1px var(--glass-highlight), 0 16px 48px var(--glass-shadow);
+  backdrop-filter: blur(28px);
+}
+:is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass .ant-modal-header,
+:is(.monitor-form-modal, .monitor-glass-modal, .monitor-glass-drawer).ui-glass .ant-modal-footer {
+  background: transparent;
+}
+
+/* 카드 제목과 상세·초기화 동작의 세로 중심을 하나의 행에 고정 */
+.ui-metric__body {
+  grid-template-rows: minmax(40px, auto) 47px minmax(140px, 1fr) 63px;
+}
+.ui-metric {
+  padding-top: 8px;
+}
+.ui-metric__header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ui-metric__header h3 {
+  flex: 1 1 auto;
+}
+.ui-metric__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}
+.ui-metric__actions > :is(a, .ant-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 60px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 22px;
+  text-decoration: none;
+  box-sizing: border-box;
+  border: 1px solid var(--glass-button-border, var(--ui-border));
+  border-radius: 8px;
+  background: var(--glass-button, transparent);
+}
+.ui-metric__actions .ui-metric__reset {
+  width: 32px;
+  height: 28px;
+  border: 1px solid var(--glass-button-border, var(--ui-border));
+  border-radius: 8px;
+  background: var(--glass-button, transparent);
+  color: var(--ui-secondary);
+  font-size: 13px;
+}
+.ui-metric__actions .ui-metric__reset:hover {
+  color: var(--ui-brand);
+  border-color: currentColor;
+}
+.ui-metric__actions .ant-select {
+  max-width: 116px;
+}
+.monitor-app-canvas.ui-glass .rule-row-actions .ui-button,
+.monitor-app-canvas.ui-glass .ui-pagination .ui-button {
+  border: 1px solid var(--glass-button-border);
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--glass-sheen), transparent), var(--glass-button);
+  box-shadow: inset 0 1px 1px var(--glass-highlight);
+  backdrop-filter: blur(16px);
+}
+.monitor-app-canvas.ui-glass .rule-row-actions .rule-delete-action {
+  border-color: var(--ui-danger);
+  color: var(--ui-danger);
+}
+.monitor-app-canvas.ui-glass .ui-pagination .ui-button[aria-current='page'] {
+  background: var(--glass-button-primary);
+  color: var(--ui-on-brand);
+}
+:root[data-theme='dark'] .monitor-app-canvas.ui-glass .ui-pagination .ui-button[aria-current='page'] {
+  color: #ddd1ff;
+}
+@media (max-width: 767px) {
+  .ui-disclosure .ui-metric {
+    height: 314px;
+  }
+  .ui-disclosure .ui-metric__body {
+    grid-template-rows: 36px 42px minmax(0, 1fr) 59px;
+  }
+  .ui-disclosure .ui-metric__header {
+    visibility: visible;
+    padding-bottom: 4px;
+  }
+  .ui-disclosure .ui-metric__header h3 {
+    display: none;
+  }
+  .monitor-app-canvas.ui-glass .incident-ledger-toolbar {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .monitor-app-canvas #main-content {
+    min-height: calc(100dvh - 56px);
+  }
+}
+
+.monitor-glass-drawer.ui-glass .ant-drawer-content {
+  background: linear-gradient(90deg, var(--glass-sheen), transparent), var(--glass-modal);
+  backdrop-filter: blur(28px);
+}
+.monitor-glass-drawer.ui-glass .ant-drawer-header {
+  background: transparent;
+}
+.monitor-app-canvas.ui-glass .user-management-tabs > .ant-tabs-nav::before,
+.monitor-app-canvas.ui-glass .user-management-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  display: none;
+}
+.monitor-app-canvas.ui-glass .user-management-tabs > .ant-tabs-nav .ant-tabs-nav-list {
+  gap: 8px;
+}
+.monitor-app-canvas.ui-glass .user-management-tabs > .ant-tabs-nav .ant-tabs-tab {
+  justify-content: center;
+  min-width: 120px;
+  height: 38px;
+  margin: 0;
+  border: 1px solid var(--glass-button-border);
+  border-radius: 10px;
+  background: var(--glass-button);
+  box-sizing: border-box;
+}
+.monitor-app-canvas.ui-glass .user-management-tabs > .ant-tabs-nav .ant-tabs-tab-active {
+  background: var(--glass-button-primary);
+}
+.monitor-app-canvas.ui-glass .user-management-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--ui-on-brand);
+}
+:root[data-theme='dark'] .monitor-app-canvas.ui-glass .user-management-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #ddd1ff;
+}

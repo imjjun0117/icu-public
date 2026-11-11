@@ -63,7 +63,10 @@ export function menuForPath(path: string) {
     return 'logs';
   }
   if (path.startsWith('/settings')) {
-    return 'settings';
+    const section = path.split('/')[2];
+    return ['projects', 'instances', 'thresholds', 'certificates', 'smtp'].includes(section)
+      ? `settings_${section}`
+      : 'settings';
   }
   if (path.startsWith('/api-monitoring')) {
     return 'api';
@@ -71,7 +74,11 @@ export function menuForPath(path: string) {
   if (path.startsWith('/certificates')) {
     return 'certificates';
   }
-  if (path.startsWith('/projects') || path.startsWith('/instances')) {
+  if (
+    path.startsWith('/resources') ||
+    path.startsWith('/projects') ||
+    path.startsWith('/instances')
+  ) {
     return 'projects';
   }
   return 'dashboard';

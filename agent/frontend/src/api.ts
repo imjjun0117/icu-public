@@ -207,10 +207,11 @@ export function saveServiceProfile(check: ApiCheck, profile: ServiceProfile | nu
 export function getCertificates(
   filters: Record<string, string> = {},
   page = 0,
+  size = 200,
 ): Promise<CertificatePage> {
   return DefaultService.listCertificates({
     page,
-    size: 200,
+    size,
     sort: 'hostname,asc',
     status: statusFilter(filters.status),
     project: filters.project || undefined,

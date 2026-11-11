@@ -1,4 +1,4 @@
-/* 장애 조사 열과 증거 콘텐츠의 반응형 배치만 유지. 표면은 AntD 구성요소 사용 */
+/* 장애 상세의 조사 열과 증거 콘텐츠 배치. 목록은 incident-list.css에서 관리 */
 .incident-page,
 .incident-side,
 .incident-section {
@@ -16,17 +16,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
   gap: 20px;
   align-items: start;
-}
-.incident-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 8px;
-  font-variant-numeric: tabular-nums;
-}
-.incident-summary-grid strong {
-  display: block;
-  font-size: 20px;
 }
 .incident-detail-heading h1 {
   margin: 0;
@@ -62,7 +51,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
-.incident-row-summary,
 .incident-facts dd,
 .incident-observations > div,
 .incident-note {
@@ -118,9 +106,6 @@
   }
 }
 @media (max-width: 767px) {
-  .incident-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .incident-side,
   .incident-observations {
     grid-template-columns: minmax(0, 1fr);
@@ -128,4 +113,35 @@
   .incident-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.incident-page,
+.incident-side,
+.incident-section {
+  gap: 16px;
+}
+.incident-workspace {
+  grid-template-columns: minmax(0, 752fr) minmax(0, 384fr);
+  gap: 16px;
+}
+.incident-section-heading {
+  font-size: 18px;
+  line-height: 28px;
+}
+@media (max-width: 1199px) {
+  .incident-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.incident-action-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.incident-action-buttons > .ant-btn {
+  width: 100%;
+}
+.incident-action-buttons > .ant-btn:first-child:not(:disabled) {
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary);
+  border-color: transparent;
 }

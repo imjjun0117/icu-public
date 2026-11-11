@@ -70,13 +70,14 @@ function show(path = '/api-monitoring') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  fireEvent.click(screen.getByText('검색·점검 관리·안내'));
   return client;
 }
 
 test('API results use ProTable and preserve the visible, operable filters', async () => {
   show('/api-monitoring?status=DOWN&usage=used');
   const result = await screen.findByRole('button', { name: 'Partner API' });
-  expect(result.closest('.ant-pro-table')).toBeInTheDocument();
+  expect(result.closest('.api-check-table')).toBeInTheDocument();
   expect(screen.getByRole('table', { name: 'API 점검 목록' })).toBeInTheDocument();
   await selectOption(screen.getByRole('combobox', { name: '사용 여부 필터' }), '미사용 API');
   await waitFor(() =>
@@ -163,7 +164,7 @@ test('dashboard link filters the target instance and opens balance details once'
   expect(getApiChecks).toHaveBeenCalledWith(
     expect.objectContaining({ project: 'market', instance: 'dev' }),
   );
-  expect(screen.getAllByText('SMS 발송 가능 건수')).toHaveLength(2);
+  expect(screen.getAllByText('SMS 발송 가능 건수')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '상세 닫기' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
@@ -220,6 +221,7 @@ test('vendor cards appear after entering the owning project scope', async () => 
     metrics: [],
   };
   show('/api-monitoring?project=market');
+  fireEvent.click(await screen.findByRole('button', { name: 'Partner API' }));
   expect(await screen.findByRole('region', { name: /서비스 정보 · 팝빌/ })).toBeVisible();
 });
 

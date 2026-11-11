@@ -1,0 +1,141 @@
+/* 종합현황을 기준으로 모든 화면에서 공유하는 LNB 외형 */
+.workspace-lnb .workspace-navigation-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 500;
+}
+@media (min-width: 992px) {
+  .workspace-lnb .ant-pro-sider-logo {
+    height: 78px;
+    padding: 19px 12px;
+    border: 0;
+    box-sizing: border-box;
+  }
+  .workspace-lnb .monitor-side-brand > span {
+    height: 40px;
+    grid-template-rows: 24px 16px;
+  }
+  .workspace-lnb .monitor-side-brand strong {
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .workspace-lnb .monitor-side-brand small {
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .workspace-lnb .monitor-sidebar-eyebrow {
+    margin-top: 0;
+    padding: 21px 0 14px;
+    line-height: 16px;
+  }
+  .workspace-lnb .monitor-sidebar-collapse {
+    position: static;
+    opacity: 1;
+  }
+  .workspace-lnb :is(.ant-menu-item, .ant-menu-submenu-title) {
+    height: 40px;
+    margin-block: 0 9px;
+    line-height: 40px;
+  }
+  .workspace-lnb .ant-menu-submenu-arrow {
+    display: none;
+  }
+}
+
+.workspace-navigation-icon .anticon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+.monitor-account-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.monitor-account-identity {
+  min-width: 0;
+  text-align: left;
+}
+@media (max-width: 991px) {
+  .monitor-sidebar-brand-row .monitor-sidebar-collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    margin-left: auto;
+    padding: 0;
+    border: 1px solid var(--ant-color-border-secondary, #dce3ed);
+    border-radius: 8px;
+    color: inherit;
+    font-size: 18px;
+  }
+  .monitor-mobile-menu-controls {
+    gap: 12px;
+    padding: 16px;
+    border-top: 1px solid var(--ant-color-border-secondary, #dce3ed);
+    text-align: left;
+  }
+  .monitor-mobile-menu-controls .global-project-selector .ant-select {
+    height: 36px;
+  }
+  .monitor-mobile-menu-controls .monitor-account-trigger--sidebar {
+    display: flex;
+    justify-content: flex-start;
+    width: 100%;
+    height: 52px;
+    padding: 8px;
+    border-radius: 10px;
+  }
+  .monitor-account-trigger--sidebar .monitor-account-content {
+    width: 100%;
+    gap: 10px;
+  }
+  .monitor-account-trigger--sidebar .monitor-account-identity {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+  }
+  .monitor-account-trigger--sidebar .account-username {
+    display: block;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+    text-overflow: ellipsis;
+  }
+  .monitor-account-trigger--sidebar .monitor-account-identity small {
+    overflow: hidden;
+    color: var(--ant-color-text-secondary, #667085);
+    font-size: 11px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+  }
+  .monitor-account-trigger--sidebar .anticon-up {
+    flex: none;
+    font-size: 12px;
+  }
+}
+
+.workspace-lnb .ant-menu-sub::before {
+  content: 'SETTINGS';
+  display: block;
+  padding: 16px 20px 8px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--ant-color-text-tertiary, #667085);
+}
+
+.workspace-lnb .ant-menu-sub .ant-menu-item {
+  height: 34px;
+  line-height: 34px;
+  font-size: 12px;
+  margin-block: 0 2px;
+}

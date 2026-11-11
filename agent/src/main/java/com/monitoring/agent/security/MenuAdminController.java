@@ -8,7 +8,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-// 메뉴 표시 설정과 역할별 조회·변경 권한 관리
+// 메뉴 표시 설정과 역할별 메뉴 사용 권한 관리
 @RestController
 @RequestMapping("/api/v1/settings")
 public class MenuAdminController {
@@ -86,10 +86,16 @@ public class MenuAdminController {
             }
             if (db.update(
                             """
-update role_menu_permissions set can_read=?,can_write=? where role=? and menu_id=?
-""",
+                            update role_menu_permissions
+                            set
+                                can_read = ?
+                                ,can_write = ?
+                            where
+                                role = ?
+                                and menu_id = ?
+                            """,
                             value.canRead(),
-                            value.canWrite(),
+                            value.canRead() && "OPERATOR".equals(baseRole),
                             role,
                             value.menuId())
                     != 1) {

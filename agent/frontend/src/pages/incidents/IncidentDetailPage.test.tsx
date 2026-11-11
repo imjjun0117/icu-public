@@ -129,8 +129,8 @@ test('incident list presents five truthful page-scoped metrics and bordered filt
   show(true, '/incidents');
   const summary = await screen.findByRole('region', { name: '장애 처리 현황' });
   expect(summary.querySelectorAll('.incident-summary-grid > div')).toHaveLength(5);
-  expect(screen.getByRole('region', { name: '장애 상태 및 새로고침' })).toHaveClass('ant-card');
-  expect(screen.getByRole('region', { name: '장애 목록' })).toHaveClass('ant-card');
+  expect(screen.getByRole('region', { name: '장애 상태 및 새로고침' })).toHaveClass('ui-surface');
+  expect(screen.getByRole('region', { name: '장애 목록' })).toHaveClass('ui-surface');
 });
 
 test('incident detail keeps title above short fact summary and investigation beside actions', async () => {
@@ -203,7 +203,7 @@ test('assigning an incident saves before starting work with the returned version
       action: 'START',
     }),
   );
-  expect(await screen.findByText('조치 중')).toBeVisible();
+  expect(within(await screen.findByLabelText('장애 요약')).getByText('조치 중')).toBeVisible();
 });
 
 test('permission denial on an action explains access and keeps the incident unchanged', async () => {
@@ -250,7 +250,7 @@ test('conflicting edits preserve the draft and require accepting the refreshed v
   });
   fireEvent.click(screen.getByRole('button', { name: '메모 등록' }));
   await screen.findByText('장애 상태나 다른 담당자의 기록이 변경되었습니다.');
-  await waitFor(() => expect(screen.getByRole('button', { name: '조치 시작' })).toBeDisabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: '조치 중' })).toBeDisabled());
   expect(screen.getByLabelText('조치 메모')).toHaveValue('배치 로그 확인 중');
   fireEvent.click(screen.getByRole('button', { name: '최신 상태로 계속 작성' }));
   vi.mocked(actOnIncident).mockResolvedValue({ ...newer.incident, version: 3 });
@@ -329,7 +329,7 @@ test('list passes the state filter and links each record to its project', async 
   vi.mocked(getIncidents).mockResolvedValue({ items: [incident], total: 1, page: 0, size: 50 });
   show(false, '/incidents?state=RECOVERED');
   expect(
-    (await screen.findByRole('table', { name: '장애 관리대장' })).closest('.ant-pro-table'),
+    (await screen.findByRole('table', { name: '장애 관리대장' })).closest('.incident-ledger-list'),
   ).toBeInTheDocument();
   expect(await screen.findByRole('link', { name: /배치 지연/ })).toHaveAttribute(
     'href',
@@ -337,7 +337,7 @@ test('list passes the state filter and links each record to its project', async 
   );
   expect(getIncidents).toHaveBeenCalledWith('', 'RECOVERED', 0);
   expect(document.querySelector('.ant-pagination-next')).toHaveClass('ant-pagination-disabled');
-  fireEvent.click(screen.getByRole('button', { name: '미확인' }));
+  fireEvent.click(screen.getByRole('button', { name: '미확인만 보기' }));
   await waitFor(() => expect(getIncidents).toHaveBeenLastCalledWith('', 'OPEN', 0));
 });
 
@@ -346,9 +346,9 @@ test('incident summary counts only visible rows and identifies the server-filter
   vi.mocked(getIncidents).mockResolvedValue({ items: [incident], total: 101, page: 0, size: 50 });
   show(false, '/incidents?state=ACTIVE');
   const summary = await screen.findByRole('region', { name: '장애 처리 현황' });
-  expect(summary).toHaveTextContent('전체 조건 101건');
-  expect(summary).toHaveTextContent('현재 페이지 1건');
-  expect(summary).toHaveTextContent('담당 미지정 1건');
+  expect(summary).toHaveTextContent('현재 목록101건');
+  expect(screen.getByText(/요약 상태 수치는 현재 페이지 기준/)).toBeInTheDocument();
+  expect(summary).toHaveTextContent('담당 미지정1건');
   expect(summary).not.toHaveTextContent('진행 중 101건');
 });
 
@@ -405,19 +405,14 @@ test('metric incidents focus the affected resource and show other evidence only 
 });
 
 // 작은 화면에서도 상태·시각·담당자를 생략하지 않고 필터 조건을 서버로 전달
-test('mobile incident list retains metadata and filters through the compact selector', async () => {
+test('mobile incident list retains metadata and filters through the compact tabs', async () => {
   vi.stubGlobal('innerWidth', 390);
   vi.mocked(getIncidents).mockResolvedValue({ items: [incident], total: 1, page: 0, size: 50 });
   show(false, '/incidents');
   expect(await screen.findByRole('link', { name: /배치 지연/ })).toBeInTheDocument();
-  expect(
-    within(screen.getByRole('table', { name: '장애 관리대장' })).getByText('담당자', {
-      exact: false,
-    }),
-  ).toHaveTextContent('미지정');
+  expect(screen.getByText(/담당자 미지정/)).toBeVisible();
   expect(document.querySelector('time')).toHaveAttribute('datetime', incident.opened_at);
-  expect(screen.getAllByRole('columnheader')).toHaveLength(1);
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: '장애 상태 필터' }));
-  fireEvent.click(await screen.findByText('확인 완료', { exact: true }));
+  expect(screen.queryByRole('table', { name: '장애 관리대장' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^확인됨$/ }));
   await waitFor(() => expect(getIncidents).toHaveBeenLastCalledWith('', 'ACKNOWLEDGED', 0));
 });

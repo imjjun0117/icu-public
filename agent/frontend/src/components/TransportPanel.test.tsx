@@ -138,3 +138,22 @@ it('shows a state-query failure without offering a connection action', async () 
   expect(start).not.toHaveBeenCalled();
   client.clear();
 });
+
+it('embedded connected status uses collection guidance without a reconnect instruction', async () => {
+  vi.mocked(DefaultService.getConnection).mockResolvedValue({
+    state: 'CONNECTED',
+    mode: ConnectionState.mode.WSS,
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <TransportPanel projectId="sample-a" instanceId="prod" embedded />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText('웹소켓으로 수집 중입니다.')).toBeVisible();
+  expect(screen.getByRole('button', { name: '연결 종료' })).toBeVisible();
+  expect(screen.queryByText(/연결 시작으로 수집을 재개/)).not.toBeInTheDocument();
+  client.clear();
+});

@@ -1,5 +1,5 @@
 // 사용하는 차트 구성 요소 등록
-import { LineChart, type LineSeriesOption } from 'echarts/charts';
+import { LineChart, BarChart, type BarSeriesOption, type LineSeriesOption } from 'echarts/charts';
 import {
   MarkPointComponent,
   DataZoomComponent,
@@ -20,6 +20,7 @@ use([
   MarkPointComponent,
   DataZoomComponent,
   LineChart,
+  BarChart,
   GridComponent,
   TitleComponent,
   TooltipComponent,
@@ -30,6 +31,7 @@ use([
 type MetricChartOption = ComposeOption<
   | DataZoomComponentOption
   | LineSeriesOption
+  | BarSeriesOption
   | GridComponentOption
   | TitleComponentOption
   | TooltipComponentOption

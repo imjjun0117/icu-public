@@ -55,3 +55,15 @@ export function formatPercent(value: unknown): string {
     ? `${readable(value * 100, 1)}%`
     : '미지원';
 }
+
+// 목록의 고정 폭을 유지하도록 시각을 분 단위로 표시
+export function formatDateTime(value: string, includeYear = true): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '—';
+  }
+  const pad = (part: number) => String(part).padStart(2, '0');
+  const separator = includeYear ? '-' : '.';
+  const day = [pad(date.getMonth() + 1), pad(date.getDate())].join(separator);
+  return `${includeYear ? `${date.getFullYear()}-` : ''}${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}

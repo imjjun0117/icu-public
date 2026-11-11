@@ -1,11 +1,19 @@
-// 역할별 메뉴 조회·변경 권한 설정
+import { Button, Checkbox, Form, Select } from '../../components/ui';
+// 역할별 메뉴 사용 권한 설정
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DefaultService, type PermissionWrite } from '../../generated';
 import { ProTable, type ProColumns } from '@ant-design/pro-components';
-import { Alert, Button, Checkbox, Form, Select, Space, Typography } from 'antd';
+import { Alert, Space } from 'antd';
 import { Failure, Loading } from '../../components/QueryState';
 import { roleLabels } from '../../components/PermissionContext';
+
+const menuDescriptions: Record<string, string> = {
+  settings_projects: '프로젝트 설정',
+  settings_instances: 'Collector 설정',
+  settings_thresholds: '담당 인스턴스 규칙',
+  settings_certificates: '인증서 대상 설정',
+};
 
 export default function PermissionSettingsTab({
   selectedRole,
@@ -40,11 +48,13 @@ export default function PermissionSettingsTab({
       );
     },
   });
-  function change(menuId: string, read: boolean, write: boolean) {
+  function change(menuId: string, allowed: boolean) {
     save.reset();
     setDraft(
       values.map((value) =>
-        value.menuId === menuId ? { ...value, canRead: read, canWrite: write } : value,
+        value.menuId === menuId
+          ? { ...value, canRead: allowed, canWrite: allowed && effectiveRole === 'OPERATOR' }
+          : value,
       ),
     );
   }
@@ -55,36 +65,25 @@ export default function PermissionSettingsTab({
       render: (_, value) => rows.find((row) => row.menuId === value.menuId)?.label,
     },
     {
-      title: '조회',
+      title: '사용',
       render: (_, value) => (
         <Checkbox
-          aria-label={`${value.menuId} 조회`}
+          aria-label={`${value.menuId} 메뉴 사용`}
           checked={value.canRead}
           disabled={role === 'ADMIN' || save.isPending}
-          onChange={(event) =>
-            change(value.menuId, event.target.checked, event.target.checked && value.canWrite)
-          }
+          onChange={(event) => change(value.menuId, event.target.checked)}
         />
       ),
     },
     {
-      title: '변경·실행',
-      render: (_, value) => (
-        <Checkbox
-          aria-label={`${value.menuId} 변경`}
-          checked={value.canWrite}
-          disabled={effectiveRole !== 'OPERATOR' || save.isPending}
-          onChange={(event) =>
-            change(value.menuId, value.canRead || event.target.checked, event.target.checked)
-          }
-        />
-      ),
+      title: '설명',
+      render: (_, value) => menuDescriptions[value.menuId] ?? '메뉴 기능 사용',
     },
   ];
   return (
-    <>
-      <Space wrap>
-        {!selectedRole && (
+    <div className="role-permissions">
+      {!selectedRole && (
+        <Space wrap>
           <Form.Item label="역할" htmlFor="permission-role">
             <Select
               id="permission-role"
@@ -99,20 +98,11 @@ export default function PermissionSettingsTab({
               options={Object.entries(roleLabels).map(([value, label]) => ({ value, label }))}
             />
           </Form.Item>
-        )}
-        <Button
-          type="primary"
-          disabled={!draft || role === 'ADMIN'}
-          loading={save.isPending}
-          onClick={() => save.mutate()}
-        >
-          권한 저장
-        </Button>
-      </Space>
-      <Typography.Paragraph>
-        선택한 역할의 메뉴 접근을 설정합니다. 담당 프로젝트는 사용자 관리에서 지정합니다. 운영자의
-        계정·메뉴·권한 관리 접근과 조회자의 변경 작업은 허용되지 않습니다.
-      </Typography.Paragraph>
+        </Space>
+      )}
+      {effectiveRole === 'VIEWER' && (
+        <Alert type="info" title="조회자 역할은 선택한 메뉴를 조회만 할 수 있습니다." />
+      )}
       {save.isError && <Alert type="error" title="권한을 저장하지 못했습니다." />}
       {save.isSuccess && (
         <Alert type="success" title="권한을 저장했습니다. 기존 로그인에도 적용됩니다." />
@@ -125,14 +115,30 @@ export default function PermissionSettingsTab({
         <ProTable<PermissionWrite>
           aria-label="역할별 메뉴 권한"
           rowKey="menuId"
-          dataSource={values}
-          columns={columns}
+          dataSource={values.filter((value) => value.menuId !== 'settings')}
+          columns={columns.map(
+            (column, index): ProColumns<PermissionWrite> => ({
+              ...column,
+              width: `${[304, 120, 287][index] / 7.11}%`,
+              align: index === 1 ? 'center' : 'left',
+            }),
+          )}
           search={false}
           options={false}
           pagination={false}
           scroll={{ x: 'max-content' }}
         />
       )}
-    </>
+      <div className="role-permission-actions">
+        <Button
+          type="primary"
+          disabled={!draft || role === 'ADMIN'}
+          loading={save.isPending}
+          onClick={() => save.mutate()}
+        >
+          저장
+        </Button>
+      </div>
+    </div>
   );
 }

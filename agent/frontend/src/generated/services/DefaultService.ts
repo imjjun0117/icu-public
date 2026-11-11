@@ -35,11 +35,19 @@ import type { MenuWrite } from '../models/MenuWrite';
 import type { PermissionWrite } from '../models/PermissionWrite';
 import type { ProjectPage } from '../models/ProjectPage';
 import type { ProjectWrite } from '../models/ProjectWrite';
+import type { RegistrationApplication } from '../models/RegistrationApplication';
+import type { RegistrationApproval } from '../models/RegistrationApproval';
+import type { RegistrationPage } from '../models/RegistrationPage';
+import type { RegistrationRejection } from '../models/RegistrationRejection';
+import type { RegistrationSubmission } from '../models/RegistrationSubmission';
 import type { ResourceResponse } from '../models/ResourceResponse';
 import type { RoleUser } from '../models/RoleUser';
 import type { RoleWrite } from '../models/RoleWrite';
 import type { ServiceProfileWrite } from '../models/ServiceProfileWrite';
 import type { SessionUser } from '../models/SessionUser';
+import type { SmtpSettings } from '../models/SmtpSettings';
+import type { SmtpSettingsWrite } from '../models/SmtpSettingsWrite';
+import type { SmtpTestResult } from '../models/SmtpTestResult';
 import type { Status } from '../models/Status';
 import type { Threshold } from '../models/Threshold';
 import type { TransportMode } from '../models/TransportMode';
@@ -51,6 +59,86 @@ import type { CancelablePromise } from '../core/CancelablePromise';
 import { OpenAPI } from '../core/OpenAPI';
 import { request as __request } from '../core/request';
 export class DefaultService {
+    /**
+     * @returns SmtpSettings Global SMTP settings without the saved password
+     * @throws ApiError
+     */
+    public static getSmtpSettings(): CancelablePromise<SmtpSettings> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/settings/smtp',
+            errors: {
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns SmtpSettings Saved SMTP settings; an omitted password preserves the saved secret
+     * @throws ApiError
+     */
+    public static saveSmtpSettings({
+        requestBody,
+    }: {
+        requestBody: SmtpSettingsWrite,
+    }): CancelablePromise<SmtpSettings> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/settings/smtp',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns SmtpTestResult Connection result for the supplied unsaved settings
+     * @throws ApiError
+     */
+    public static testSmtpConnection({
+        requestBody,
+    }: {
+        requestBody: SmtpSettingsWrite,
+    }): CancelablePromise<SmtpTestResult> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/settings/smtp/connect',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns SmtpTestResult Result of one explicitly requested test email
+     * @throws ApiError
+     */
+    public static sendSmtpTestMail({
+        requestBody,
+    }: {
+        requestBody: {
+            settings: SmtpSettingsWrite;
+            recipient: string;
+        },
+    }): CancelablePromise<SmtpTestResult> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/settings/smtp/send-test',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
     /**
      * @returns IncidentPage Project-scoped incident ledger, ordered by first detection
      * @throws ApiError
@@ -174,6 +262,8 @@ export class DefaultService {
         path = '',
         errorsOnly = false,
         beforeId,
+        page,
+        size = 20,
     }: {
         project?: string,
         instance?: string,
@@ -181,6 +271,11 @@ export class DefaultService {
         path?: string,
         errorsOnly?: boolean,
         beforeId?: number,
+        /**
+         * Zero-based request-list page. Omit to return the latest 1000 chart samples.
+         */
+        page?: number,
+        size?: 20 | 50 | 100,
     }): CancelablePromise<XlogPage> {
         return __request(OpenAPI, {
             method: 'GET',
@@ -192,6 +287,8 @@ export class DefaultService {
                 'path': path,
                 'errorsOnly': errorsOnly,
                 'beforeId': beforeId,
+                'page': page,
+                'size': size,
             },
             errors: {
                 400: `Invalid request`,
@@ -762,6 +859,152 @@ export class DefaultService {
             url: '/session/me',
             errors: {
                 401: `Authentication failed`,
+            },
+        });
+    }
+    /**
+     * @returns RegistrationApplication Registration response
+     * @throws ApiError
+     */
+    public static submitRegistration({
+        requestBody,
+    }: {
+        requestBody: RegistrationSubmission,
+    }): CancelablePromise<RegistrationApplication> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/registrations',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                409: `Resource conflict`,
+            },
+        });
+    }
+    /**
+     * @returns RegistrationApplication Registration response
+     * @throws ApiError
+     */
+    public static getRegistration(): CancelablePromise<RegistrationApplication> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/registrations/current',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                409: `Resource conflict`,
+            },
+        });
+    }
+    /**
+     * @returns RegistrationApplication Registration response
+     * @throws ApiError
+     */
+    public static resubmitRegistration({
+        requestBody,
+    }: {
+        requestBody: RegistrationSubmission,
+    }): CancelablePromise<RegistrationApplication> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/registrations/current',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                409: `Resource conflict`,
+            },
+        });
+    }
+    /**
+     * @returns RegistrationPage Registration response
+     * @throws ApiError
+     */
+    public static listRegistrations({
+        page,
+        size = 50,
+        status = 'PENDING',
+        q,
+    }: {
+        page?: number,
+        size?: number,
+        status?: string,
+        q?: string,
+    }): CancelablePromise<RegistrationPage> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/settings/registrations',
+            query: {
+                'page': page,
+                'size': size,
+                'status': status,
+                'q': q,
+            },
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                409: `Resource conflict`,
+            },
+        });
+    }
+    /**
+     * @returns void
+     * @throws ApiError
+     */
+    public static approveRegistration({
+        id,
+        requestBody,
+    }: {
+        id: number,
+        requestBody: RegistrationApproval,
+    }): CancelablePromise<void> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/settings/registrations/{id}/approve',
+            path: {
+                'id': id,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                409: `Resource conflict`,
+            },
+        });
+    }
+    /**
+     * @returns void
+     * @throws ApiError
+     */
+    public static rejectRegistration({
+        id,
+        requestBody,
+    }: {
+        id: number,
+        requestBody: RegistrationRejection,
+    }): CancelablePromise<void> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/settings/registrations/{id}/reject',
+            path: {
+                'id': id,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                409: `Resource conflict`,
             },
         });
     }

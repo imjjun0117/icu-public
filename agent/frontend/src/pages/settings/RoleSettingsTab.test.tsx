@@ -82,7 +82,7 @@ test('role registration defaults to viewer and builtin editing stays protected',
   fireEvent.click(screen.getByRole('button', { name: '역할 등록' }));
   fireEvent.change(screen.getByLabelText('역할 ID'), { target: { value: 'team_new' } });
   fireEvent.change(screen.getByLabelText('역할 이름'), { target: { value: '신규 팀' } });
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '등록' }));
   await waitFor(() =>
     expect(DefaultService.createRole).toHaveBeenCalledWith({
       requestBody: {

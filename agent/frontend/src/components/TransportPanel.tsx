@@ -1,5 +1,6 @@
+import { Button } from './ui';
 // 목록·상세·설정에서 동일한 수동 연결 제어 제공
-import { Alert, Button, Card, Space, Tag, Typography } from 'antd';
+import { Alert, Card, Tag, Typography } from 'antd';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { DefaultService } from '../generated';
@@ -12,12 +13,14 @@ export default function TransportPanel({
   compact = false,
   showSettingsLink = !compact,
   isDisabled = false,
+  embedded = false,
 }: {
   projectId: string;
   instanceId: string;
   compact?: boolean;
   showSettingsLink?: boolean;
   isDisabled?: boolean;
+  embedded?: boolean;
 }) {
   const client = useQueryClient();
   const { canWrite } = usePermissions();
@@ -58,6 +61,9 @@ export default function TransportPanel({
     FAILED: '연결 실패',
   };
   const reasons: Record<string, string> = {
+    CONNECTION_LIMIT: '동시 웹소켓 연결 한도(64개)에 도달했습니다. 기존 연결을 확인해 주세요.',
+    COLLECTOR_START_FAILED:
+      '최초 연결 요청에 실패했습니다. Collector 설정과 접속 상태를 확인해 주세요.',
     AUTH_ERROR: 'Collector 인증 토큰이 일치하지 않습니다.',
     AGENT_TIMEOUT: 'Collector 시작 API의 응답 제한 시간을 초과했습니다.',
     CONNECTION_ERROR: 'Collector 시작 API에 접속하지 못했습니다.',
@@ -76,12 +82,28 @@ export default function TransportPanel({
       role="region"
       aria-label="Collector 연결 상태"
       size={compact ? 'small' : 'medium'}
-      className={compact ? 'transport-panel-compact' : undefined}
+      variant={embedded ? 'borderless' : 'outlined'}
+      styles={
+        embedded
+          ? { body: { padding: 0 }, root: { background: 'transparent', boxShadow: 'none' } }
+          : undefined
+      }
+      className={`transport-panel${compact ? ' transport-panel-compact' : ''}${embedded ? ' transport-panel-embedded' : ''}`}
       title={compact ? undefined : state.data.mode === 'WSS' ? '웹소켓 수집' : 'HTTP 수집'}
     >
-      <Space wrap>
+      <div className="transport-panel-heading">
         <span role="status">
-          <Tag color={state.data.state === 'CONNECTED' ? 'green' : 'default'}>
+          <Tag
+            color={
+              state.data.state === 'CONNECTED'
+                ? 'success'
+                : state.data.state === 'CONNECTING'
+                  ? 'processing'
+                  : state.data.state === 'FAILED'
+                    ? 'error'
+                    : 'default'
+            }
+          >
             {state.data.mode === 'WSS'
               ? (labels[state.data.state] ?? state.data.state)
               : 'HTTP 조회'}
@@ -102,10 +124,14 @@ export default function TransportPanel({
             인스턴스 설정 →
           </Link>
         )}
-      </Space>
+      </div>
       {state.data.mode === 'WSS' && (
         <Typography.Paragraph type="secondary">
-          연결이 끊어지면 연결 시작으로 다시 연결하세요.
+          {state.data.state === 'CONNECTED'
+            ? '웹소켓으로 수집 중입니다.'
+            : state.data.state === 'CONNECTING'
+              ? 'Collector의 연결을 기다리고 있습니다.'
+              : '활성 WSS 인스턴스는 서버 시작 시 한 번 연결을 시도합니다. 연결 시작으로 수집을 재개할 수 있습니다.'}
         </Typography.Paragraph>
       )}
       {(state.data.dropped ?? 0) > 0 && (

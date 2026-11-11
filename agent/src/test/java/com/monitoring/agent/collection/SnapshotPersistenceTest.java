@@ -29,6 +29,7 @@ class SnapshotPersistenceTest {
             return null;
         }).when(transaction).executeWithoutResult(any());
         List<Sample> saved = new ArrayList<>();
+        List<String> runtimeMetadata = new ArrayList<>();
         doAnswer(invocation -> {
             String sql = invocation.getArgument(0);
             if (sql.contains("insert into instance_metric_samples")
@@ -36,6 +37,10 @@ class SnapshotPersistenceTest {
                     || sql.contains("insert into db_pool_samples")) {
                 Timestamp time = invocation.getArgument(1);
                 saved.add(new Sample(sql, time.toInstant()));
+            }
+            if (sql.contains("insert into instance_snapshot_latest")) {
+                Object[] arguments = invocation.getArguments();
+                runtimeMetadata.add((String) arguments[arguments.length - 1]);
             }
             return 1;
         }).when(db).update(anyString(), any(Object[].class));
@@ -46,7 +51,7 @@ class SnapshotPersistenceTest {
         var snapshot = json.readTree("""
                 {
                     "observed_at":"2026-10-11T00:00:00Z",
-                    "jvm":{},
+                    "jvm":{"java_version":"21.0.2"},
                     "system":{"system_cpu_ratio":0.95,"disks":[
                         {"path_id":"data","path_display":"Data","used_bytes":10,"total_bytes":100}
                     ]},
@@ -59,6 +64,11 @@ class SnapshotPersistenceTest {
         Instant second = first.plusSeconds(30);
         persistence.save("sample", "prod", info, snapshot, first);
         persistence.save("sample", "prod", info, snapshot, second);
+
+        assertEquals(2, runtimeMetadata.size());
+        for (String metadata : runtimeMetadata) {
+            assertEquals("21.0.2", json.readTree(metadata).path("java_version").asString());
+        }
 
         for (String table : List.of("instance_metric_samples", "disk_samples", "db_pool_samples")) {
             assertEquals(

@@ -154,6 +154,7 @@ final class AccessAuditFilter extends OncePerRequestFilter {
         }
         if (path.startsWith("/api/v1/settings/roles")
                 || path.startsWith("/api/v1/settings/users")
+                || path.startsWith("/api/v1/settings/registrations")
                 || path.startsWith("/api/v1/settings/menus")
                 || path.startsWith("/api/v1/settings/permissions")
                 || path.startsWith("/api/v1/settings/audit")) {
@@ -170,7 +171,7 @@ final class AccessAuditFilter extends OncePerRequestFilter {
         if (parts.length >= 5 && ("projects".equals(parts[3]) || "api-checks".equals(parts[3]))) {
             if (write
                     && "projects".equals(parts[3])
-                    && (parts.length == 5 || path.endsWith("/permanent"))) {
+                    && path.endsWith("/permanent")) {
                 return false;
             }
             return project(parts[4]);
@@ -190,7 +191,9 @@ final class AccessAuditFilter extends OncePerRequestFilter {
             return true;
         } // 전체 목록은 페이지 처리 전 SQL에서 접근 가능한 프로젝트로 제한
         // 본문의 프로젝트 ID는 컨트롤러 실행 전 ProjectWriteAdvice에서 검증
-        return path.equals("/api/v1/certificates") || path.equals("/api/v1/settings/thresholds");
+        return path.equals("/api/v1/certificates")
+                || path.equals("/api/v1/settings/thresholds")
+                || path.startsWith("/api/v1/settings/smtp");
     }
 
     private boolean project(String projectId) {

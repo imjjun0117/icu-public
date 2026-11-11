@@ -1,0 +1,234 @@
+/* XLog의 필터·차트·목록 배치. 컨트롤 정렬은 공통 UI에서 관리 */
+.xlog-page {
+  min-width: 0;
+}
+.xlog-page .ui-surface {
+  padding: 16px;
+  border-radius: 9px;
+}
+.xlog-page .ui-surface__header {
+  min-height: 35px;
+  padding-bottom: 8px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.xlog-page .ui-surface__title {
+  font-size: 15px;
+  line-height: 26px;
+}
+.xlog-page .xlog-filter-card {
+  min-height: 134px;
+  margin-bottom: 16px;
+}
+.xlog-page .xlog-filter-card .query-filters {
+  display: grid;
+  grid-template-columns: minmax(160px, 260fr) minmax(130px, 180fr) minmax(180px, 448fr) minmax(
+      140px,
+      180fr
+    );
+  gap: 16px;
+  margin: 0;
+  align-items: start;
+}
+.xlog-page .ant-form-item {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.xlog-page .query-filters .ant-form-item .ant-form-item-label {
+  display: flex;
+  align-items: flex-start;
+  padding: 0 0 3px;
+}
+.xlog-page .ant-form-item-label > label {
+  height: 20px;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 20px;
+}
+.xlog-page .query-filters .ant-select,
+.xlog-page .query-filters .ant-input-affix-wrapper {
+  width: 100%;
+  height: 34px;
+  font-size: 12px;
+}
+.xlog-page .ant-checkbox-wrapper {
+  align-items: center;
+  min-height: 34px;
+  color: var(--ui-secondary);
+  font-size: 12px;
+}
+.xlog-page .xlog-summary-surface {
+  height: 88px;
+  padding-block: 18px 8px;
+}
+.xlog-page .xlog-kpis {
+  gap: 22px;
+}
+.xlog-page .xlog-kpis > a {
+  color: inherit;
+  text-decoration: none;
+}
+.xlog-kpi {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.xlog-kpi strong {
+  display: block;
+  min-height: 32px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 21px;
+  line-height: 32px;
+  font-weight: 700;
+}
+.xlog-kpi > span {
+  padding-top: 3px;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 20px;
+}
+.xlog-page .xlog-plot-panel {
+  height: 410px;
+}
+.xlog-page .xlog-plot-panel .ui-surface__header {
+  margin-bottom: 8px;
+}
+.xlog-page .xlog-plot-panel .xlog-scatter {
+  height: 332px;
+}
+.xlog-page .xlog-connection-status {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 10px;
+  line-height: 20px;
+}
+.xlog-page .xlog-list-panel > .ui-surface__header {
+  min-height: 39px;
+  margin-bottom: 7px;
+  padding-bottom: 6px;
+}
+.xlog-page .xlog-list-panel {
+  margin-top: 2px;
+}
+.xlog-list-tools {
+  gap: 12px;
+  flex-wrap: nowrap;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 20px;
+}
+.xlog-list-tools .ant-select {
+  width: 112px;
+  height: 32px;
+  font-size: 12px;
+}
+.xlog-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+.xlog-request-table {
+  width: 100%;
+  min-width: 760px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 20px;
+}
+.xlog-request-table col:nth-child(1) {
+  width: 15.5%;
+}
+.xlog-request-table col:nth-child(2) {
+  width: 21%;
+}
+.xlog-request-table col:nth-child(3) {
+  width: 38%;
+}
+.xlog-request-table col:nth-child(4) {
+  width: 15%;
+}
+.xlog-request-table col:nth-child(5) {
+  width: 10.5%;
+}
+.xlog-request-table th {
+  height: 36px;
+  padding: 0 10px;
+  background: var(--ui-canvas);
+  color: var(--ui-secondary);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+}
+.xlog-request-table td {
+  height: 44px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--ui-border);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.xlog-request-table :is(td, th):nth-child(4) {
+  text-align: right;
+}
+.xlog-request-table :is(td, th):nth-child(5) {
+  text-align: center;
+}
+.xlog-request-table .ui-button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 20px;
+}
+.xlog-request-table .xlog-request-time {
+  color: var(--ui-brand);
+}
+.xlog-http-error {
+  color: var(--ui-danger);
+}
+.xlog-list-panel .ui-pagination {
+  margin-top: 16px;
+}
+
+@media (max-width: 1199px) {
+  .xlog-page .xlog-filter-card .query-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .xlog-page .xlog-filter-card .query-filters,
+  .xlog-page .xlog-inline-filters .query-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .xlog-page .xlog-summary-surface {
+    height: auto;
+  }
+  .xlog-page .xlog-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .xlog-page .xlog-list-panel > .ui-surface__header {
+    flex-wrap: wrap;
+  }
+  .xlog-list-panel .ui-surface__action {
+    width: 100%;
+  }
+  .xlog-list-tools {
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .xlog-page .xlog-connection-status {
+    display: inline-block;
+    max-width: 120px;
+  }
+}
+
+.xlog-page .query-filters .ant-form-item-control-input-content {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.monitor-xlog-heading .monitor-page-refresh.ant-btn {
+  height: 27px;
+  border-radius: 6px;
+}

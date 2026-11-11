@@ -1,5 +1,6 @@
 // 사용량·전체 용량·사용률 표시
 import { byteUnitFor, formatBytes, formatPercent } from '../utils/format';
+import UsageMeter from './ui/UsageMeter';
 import { Progress, Typography, theme } from 'antd';
 
 export default function ResourceUsage({
@@ -24,6 +25,33 @@ export default function ResourceUsage({
   const capacity = typeof total === 'number' && Number.isFinite(total) && total > 0 ? total : null;
   const ratio = usage != null && capacity != null ? usage / capacity : null;
   const byteUnit = byteUnitFor(capacity ?? usage ?? 0);
+  if (dense) {
+    return (
+      <div className="ui-usage">
+        {label && <span className="ui-usage__label">{label}</span>}
+        <div className="ui-usage__heading">
+          <strong className="ui-usage__value">{formatPercent(ratio)}</strong>
+          <span
+            className="ui-usage__detail"
+            aria-label={valueLabel}
+            title={
+              unit === 'ratio'
+                ? '전체 CPU 기준 사용률'
+                : `${formatBytes(usage, byteUnit)} / ${formatBytes(capacity, byteUnit)} · ${capacityLabel}`
+            }
+          >
+            {unit === 'ratio'
+              ? '전체 CPU 기준 사용률'
+              : `${formatBytes(usage, byteUnit)} / ${formatBytes(capacity, byteUnit)} · ${capacityLabel}`}
+          </span>
+        </div>
+        <UsageMeter
+          value={ratio == null ? null : ratio * 100}
+          label={`${label ?? capacityLabel} 사용률`}
+        />
+      </div>
+    );
+  }
   return (
     <div className="resource-usage">
       {label && <span className="resource-usage-label">{label}</span>}
@@ -42,6 +70,9 @@ export default function ResourceUsage({
       {ratio != null && (
         <Progress
           percent={Math.min(100, ratio * 100)}
+          strokeColor={token.colorPrimary}
+          size={{ height: 5 }}
+          strokeLinecap="butt"
           showInfo={false}
           aria-label={`${label ?? capacityLabel} 사용률`}
           aria-valuetext={formatPercent(ratio)}

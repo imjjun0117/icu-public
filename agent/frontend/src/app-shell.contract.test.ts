@@ -11,10 +11,11 @@ test('responsive layout uses Ant Design shell rather than repainting the documen
   const layoutStyles = source('./pro-layout.css');
   const app = source('./App.tsx');
 
-  expect(app).toContain('<ProLayout');
+  expect(app).toContain('<WorkspaceLnb>');
+  expect(source('./components/WorkspaceLnb.tsx')).toContain('<ProLayout');
   expect(appStyles).not.toMatch(/(?:html|body|#root|\.workspace)\s*\{[^}]*background:/);
   expect(layoutStyles).toMatch(
     /\.monitor-pro-layout \.ant-pro-layout-content\s*\{[^}]*min-width:\s*0/,
   );
-  expect(layoutStyles).toMatch(/@media \(max-width: 600px\)/);
+  expect(layoutStyles).toMatch(/@media \(max-width: 767px\)/);
 });

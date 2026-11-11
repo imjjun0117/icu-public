@@ -1,20 +1,9 @@
+import { Button, Checkbox, Form, Input, Select } from './ui';
 // 서비스 지표 조회 설정 변경
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ProForm } from '@ant-design/pro-components';
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Collapse,
-  Flex,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Typography,
-} from 'antd';
+import { Alert, Card, Collapse, Flex, Modal, Typography } from 'antd';
 import { saveServiceProfile, type ApiCheck } from '../api';
 import { ServiceField, type ServiceProfile } from '../generated';
 import { usePermissions } from './PermissionContext';

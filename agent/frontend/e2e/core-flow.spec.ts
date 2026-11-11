@@ -4,7 +4,12 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import type { DbPoolResponse, InstanceThresholdSettings, ResourceResponse } from '../src/generated';
+import type {
+  CheckPage,
+  DbPoolResponse,
+  InstanceThresholdSettings,
+  ResourceResponse,
+} from '../src/generated';
 
 type Credentials = {
   username: string;
@@ -75,16 +80,11 @@ test.describe('custom login and responsive dashboard visual behavior gates', () 
       const loginBrand = page.locator('.login-brand').getByText('Monitoring', { exact: true });
       await expect(loginBrand).toHaveCount(1);
       await expect(loginBrand).toBeVisible();
-      const introduction = page.getByRole('complementary', { name: 'Monitoring 소개' });
-      if (viewport.width >= 1024) {
-        await expect(
-          introduction.getByRole('heading', { name: 'Monitoring', exact: true }),
-        ).toBeVisible();
-      } else {
-        await expect(introduction).toBeHidden();
-      }
+      await expect(page.locator('.login-brand-panel')).toBeVisible();
+      await expect(page.locator('.login-brand img')).toBeVisible();
+      await expect(page.locator('.login-theme-toggle')).toHaveText('');
       await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page.locator('h1')).toHaveText('Login');
+      await expect(page.locator('h1')).toHaveText('발급받은 Monitoring 계정으로 로그인해주세요');
       await expect(page.getByText(/Hermes|운영|Please sign in|통합 모니터링/)).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
@@ -323,17 +323,41 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
 }) => {
   await login(page);
   await page.getByRole('link', { name: 'API 모니터링' }).click();
+  await page.goto('/api-monitoring?project=');
   await page.getByRole('combobox', { name: '내외부 필터' }).click();
   await expect(page.getByText('내부 API', { exact: true }).last()).toBeVisible();
   await expect(page.getByText('외부 API', { exact: true }).last()).toBeVisible();
   await page.keyboard.press('Escape');
 
   const projectFilter = page.getByRole('combobox', { name: '프로젝트 필터' });
+  await expect(projectFilter.locator('xpath=..')).toContainText('전체 프로젝트');
+  const projectResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith('/api/v1/api-checks') &&
+      url.searchParams.get('project') === 'sample-a' &&
+      !url.searchParams.has('instance')
+    );
+  });
   await chooseOption(page, '프로젝트 필터', '샘플 A (sample-a)');
+  const projectResults = await projectResponse;
+  expect(projectResults.ok()).toBe(true);
+  expect(((await projectResults.json()) as CheckPage).items.length).toBeGreaterThan(0);
   await expect(projectFilter.locator('xpath=..')).toContainText('샘플 A (sample-a)');
   const instanceFilter = page.getByRole('combobox', { name: '인스턴스 필터' });
   await expect(instanceFilter).toBeEnabled();
+  const instanceResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith('/api/v1/api-checks') &&
+      url.searchParams.get('project') === 'sample-a' &&
+      url.searchParams.get('instance') === 'local-01'
+    );
+  });
   await chooseOption(page, '인스턴스 필터', '샘플 A 1 (local-01)');
+  const instanceResults = await instanceResponse;
+  expect(instanceResults.ok()).toBe(true);
+  expect(((await instanceResults.json()) as CheckPage).items.length).toBeGreaterThan(0);
   await expect(instanceFilter.locator('xpath=..')).toContainText('샘플 A 1 (local-01)');
   await chooseOption(page, '내외부 필터', '외부 API');
   await chooseOption(page, '상태 필터', '정상');
@@ -349,7 +373,20 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
     );
   });
   await page.getByLabel('API 이름').fill('Sample API');
-  await filtered;
+  const filteredResults = await filtered;
+  expect(filteredResults.ok()).toBe(true);
+  const filteredChecks = (await filteredResults.json()) as CheckPage;
+  expect(filteredChecks.items.length).toBeGreaterThan(0);
+  expect(
+    filteredChecks.items.every(
+      (check) =>
+        check.project_id === 'sample-a' &&
+        check.instance_id === 'local-01' &&
+        check.direction === 'EXTERNAL' &&
+        check.status === 'UP' &&
+        check.check_id === 'sample-api',
+    ),
+  ).toBe(true);
 
   const sampleRow = page.getByRole('row', { name: /외부 API Sample API/ });
   await expect(sampleRow).toBeVisible();
@@ -703,7 +740,7 @@ test('project-limited viewer sees read-only UI and server denies privileged rout
   await page.goto('/login');
   await page.getByRole('textbox', { name: '아이디' }).fill('e2e-viewer');
   await page.locator('input[name="password"]').fill(viewerPassword);
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: '로그인' }).click();
   await expect(page.getByRole('heading', { name: '종합 현황' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '프로젝트 선택', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /샘플 A \/ 샘플 A 1/ })).toBeVisible();

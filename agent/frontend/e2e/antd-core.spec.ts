@@ -35,7 +35,9 @@ test.afterEach(async ({ page }, testInfo) => {
 async function login(page: Page) {
   await waitForRequests(page);
   await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' }),
+  ).toBeVisible();
   await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
   await page.locator('input[name="password"]').fill(credentials.password);
   const instancesLoaded = page.waitForResponse((response) => {
@@ -46,7 +48,7 @@ async function login(page: Page) {
       response.status() === 200
     );
   });
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: '로그인' }).click();
   await expect(page.getByRole('heading', { name: '종합 현황' })).toBeVisible();
   // 제목은 조회 전에 렌더링되므로 실제 범위와 요약 수신 후 다음 화면으로 이동
   const instances = (await (await instancesLoaded).json()) as { items: unknown[] };
@@ -107,7 +109,9 @@ test('Spring login rejects bad password and missing CSRF, then accepts correct f
   observe(page, errors);
   await waitForRequests(page);
   await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' }),
+  ).toBeVisible();
   const loginCanvas = await page.evaluate(() => ({
     margin: getComputedStyle(document.body).margin,
     left: document.querySelector('.login-shell')!.getBoundingClientRect().left,
@@ -133,7 +137,7 @@ test('Spring login rejects bad password and missing CSRF, then accepts correct f
   expect(csrfRejected).toBe(403);
   await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
   await page.locator('input[name="password"]').fill('incorrect-password');
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: '로그인' }).click();
   await expect(page.getByRole('alert')).toContainText('아이디 또는 비밀번호');
   await login(page);
   await testInfo.attach('console-and-network-errors', {
@@ -208,7 +212,7 @@ for (const viewport of [
     await expect(page.getByRole('heading', { name: '인스턴스 관리' })).toBeVisible();
     await waitForRequests(page);
     await page.goto('/settings/thresholds');
-    await expect(page.getByRole('heading', { name: '임계치 관리' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '장애 규칙 등록' })).toBeVisible();
     await waitForRequests(page);
     await page.goBack();
     await expect(page.getByRole('heading', { name: '인스턴스 관리' })).toBeVisible();
@@ -430,8 +434,7 @@ test('dashboard background and header remain visible across viewport and theme',
     expect
       .soft(layout.shell.background, `${appearance}: existing brand canvas`)
       .toBe(appearance === 'dark' ? 'rgb(8, 19, 33)' : 'rgb(245, 247, 251)');
-    expect.soft(layout.font).toContain('Outfit Variable');
-    expect.soft(layout.font).toContain('Noto Sans KR Variable');
+    expect.soft(layout.font).toContain('Pretendard Variable');
     if (width >= 1024) {
       expect.soft(layout.brandImage).toMatch(/monitoring\.svg$/);
       expect.soft(layout.scopeFields).toHaveLength(3);

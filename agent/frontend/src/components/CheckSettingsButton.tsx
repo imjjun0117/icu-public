@@ -1,8 +1,9 @@
+import { Button, Form, Input, Select } from './ui';
 // 점검 사용 여부·자동 실행·주기 설정 변경
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ProForm } from '@ant-design/pro-components';
-import { Alert, Button, Flex, Form, Input, Modal, Select } from 'antd';
+import { Alert, Flex, Modal } from 'antd';
 import { saveCheckSettings, type ApiCheck } from '../api';
 import { usePermissions } from './PermissionContext';
 import { automaticEnabled, checkInterval, checkName } from '../utils/checkPresentation';

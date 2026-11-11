@@ -4,42 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
+  <meta name="_csrf" content="{{CSRF_TOKEN}}">
   <script src="/assets/theme-init.js"></script>
   <link rel="icon" type="image/svg+xml" href="/monitoring.svg">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="/assets/glass.css">
   <link rel="stylesheet" href="/assets/login.css">
-  <title>Login · Monitoring</title>
+  <link rel="stylesheet" href="/assets/mobile-input.css">
+  <title>로그인 · Monitoring</title>
 </head>
-<body data-login-error="{{LOGIN_ERROR}}">
-  <main class="login-shell">
+<body data-login-error="{{LOGIN_ERROR}}" data-auth-page="{{AUTH_PAGE}}">
+  <main class="login-shell ui-glass">
+    <div class="login-brand-panel" aria-hidden="true">
+      <div class="ui-aurora" aria-hidden="true">
+        <span class="ui-aurora__glow"></span>
+        <span class="ui-aurora__orb ui-aurora__orb--two"></span>
+      </div>
+    </div>
     <div class="login-content">
-      <header class="login-brand">
-        <img src="/monitoring.svg" alt="" width="36" height="36">
-        <span>Monitoring</span>
-      </header>
-      <section class="login-panel" aria-labelledby="login-title">
+      <section class="login-panel {{PANEL_CLASS}}" aria-labelledby="login-title">
+        <div id="login-root">
         <form method="post" action="/api/v1/session/login">
           <input type="hidden" name="_csrf" value="{{CSRF_TOKEN}}">
-          <div id="login-root">
-            <h1 id="login-title" lang="en">Login</h1>
+          <div>
+            <div class="login-brand"><img src="/monitoring.svg" alt="Monitoring" width="28" height="28"><span>Monitoring</span></div>
+            <h1 id="login-title">발급받은 Monitoring 계정으로 로그인해주세요</h1>
             {{ERROR}}
             <div class="native-login-fields">
               <label for="username">아이디</label>
-              <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+              <input id="username" name="username" type="text" autocomplete="username" required autofocus placeholder="아이디를 입력해주세요">
               <label for="password">비밀번호</label>
-              <input id="password" name="password" type="password" autocomplete="current-password" required>
-              <button type="submit" lang="en">Login</button>
+              <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="비밀번호를 입력해주세요">
+              <button type="submit">로그인</button>
+              <p class="auth-footer">아직 계정이 없으신가요? <a href="/signup">회원가입</a></p>
             </div>
           </div>
         </form>
+        </div>
       </section>
     </div>
-    <aside class="login-brand-panel" aria-label="Monitoring 소개">
-      <div class="login-brand-grid" aria-hidden="true"></div>
-      <img src="/monitoring.svg" alt="" width="80" height="80">
-      <h2>Monitoring</h2>
-      <p lang="en">System Monitoring</p>
-    </aside>
   </main>
   <script type="module" src="/assets/login.js"></script>
 </body>

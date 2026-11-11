@@ -1,8 +1,8 @@
+import { Form, Select } from './ui';
 // 선택 프로젝트 내에서 인스턴스명·ID·호스트 검색
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { getInstances } from '../api';
-import { Form, Select } from 'antd';
 
 export default function InstanceScope({
   project,

@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public final class SpaController {
     @GetMapping({
+        "/resources",
         "/projects",
         "/projects/**",
         "/instances",

@@ -1,25 +1,44 @@
+import { Disclosure, PageTitle, Form, Select } from '../components/ui';
+
 // 선택 프로젝트·인스턴스의 상태와 자원 차트 표시
 import { chartPeriods, liveWindowMs, type ChartPeriod } from '../utils/chartPeriod';
-import { Alert, Card, Form, Listy, Select, Space, Statistic, Typography, theme } from 'antd';
+import { Alert, Typography } from 'antd';
+import { useState } from 'react';
+import {
+  DatabaseOutlined,
+  DashboardOutlined,
+  BlockOutlined,
+  CodeOutlined,
+  HddOutlined,
+  CheckCircleOutlined,
+} from '@ant-design/icons';
+import UsageMeter from '../components/ui/UsageMeter';
+import Surface from '../components/ui/Surface';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getDashboard, getDbPools, getIncidents, getResources } from '../api';
+import { getDashboard, getResources, getDbPools } from '../api';
 import type { DashboardProject, DashboardStatusCause, ResourceResponse } from '../generated';
 import MetricChart, { type NamedMetricSeries } from '../components/MetricChart';
 import ResourceUsage from '../components/ResourceUsage';
 import ServiceInfoCard from '../components/ServiceInfoCard';
 import { Empty, Failure, Loading } from '../components/QueryState';
-import StatusLabel from '../components/StatusLabel';
 import { formatCount, formatPercent } from '../utils/format';
 import { checkFailure, checkName } from '../utils/checkPresentation';
 import { ProjectSelector, useProjectScope } from '../components/ProjectScope';
 import InstanceScope from '../components/InstanceScope';
 import XlogOverview from '../components/XlogOverview';
 import { usePermissions } from '../components/PermissionContext';
-import { incidentStates, incidentTitle, observationSummary } from './incidents/presentation';
+import './dashboard.css';
 
 export default function DashboardPage() {
-  const { token } = theme.useToken();
+  return (
+    <div className="dashboard-page ui-page ui-page--fluid ui-page--start">
+      <DashboardContent />
+    </div>
+  );
+}
+
+function DashboardContent() {
   const { project } = useProjectScope();
   const [params, setParams] = useSearchParams();
   const instance = params.get('instance') ?? '';
@@ -42,19 +61,21 @@ export default function DashboardPage() {
   });
   const filters = (
     <>
-      <Typography.Paragraph className="dashboard-intro" type="secondary">
-        선택한 인스턴스의 상태를 확인하고 이상 근거에서 바로 조치로 이동합니다.
-      </Typography.Paragraph>
-      <Form
-        layout="vertical"
-        className="dashboard-scope-toolbar query-filters"
-        aria-label="대시보드 조회 범위"
-        style={{
-          background: token.colorBgContainer,
-          border: `1px solid ${token.colorBorderSecondary}`,
-          borderRadius: token.borderRadiusLG,
-        }}
-      >
+      <PageTitle
+        className="dashboard-heading"
+        title="종합 현황"
+        description={
+          <>
+            <span className="dashboard-desktop-intro">
+              선택한 인스턴스의 상태를 확인하고 이상 근거에서 바로 조치로 이동합니다.
+            </span>
+            <span className="dashboard-mobile-intro">인스턴스 상태와 이상 근거를 확인합니다.</span>
+          </>
+        }
+        descriptionClassName="dashboard-intro"
+      />
+      <div className="dashboard-mobile-scope-title">조회 범위</div>
+      <Form layout="vertical" className="dashboard-scope-toolbar" aria-label="대시보드 조회 범위">
         <Form.Item label="프로젝트" htmlFor="dashboard-project-select">
           <ProjectSelector id="dashboard-project-select" ariaLabel="대시보드 프로젝트 필터" />
         </Form.Item>
@@ -69,14 +90,7 @@ export default function DashboardPage() {
             setParams(params, { replace: true });
           }}
         />
-        <Form.Item
-          label={
-            <span className="dashboard-period-label">
-              조회 기간 <small id="dashboard-period-help">최근 수집 데이터 기준</small>
-            </span>
-          }
-          htmlFor="dashboard-period"
-        >
+        <Form.Item label="조회 기간" htmlFor="dashboard-period">
           <Select
             id="dashboard-period"
             aria-label="관제 조회 기간"
@@ -89,6 +103,12 @@ export default function DashboardPage() {
             options={Object.entries(chartPeriods).map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
+        <span id="dashboard-period-help" className="visually-hidden">
+          최근 수집 데이터 기준
+        </span>
+        <span className="dashboard-mobile-refresh">
+          {liveWindowMs(period) ? '5초마다 갱신' : '15초마다 갱신'}
+        </span>
       </Form>
     </>
   );
@@ -133,76 +153,160 @@ export default function DashboardPage() {
       {query.isError && (
         <Alert type="warning" showIcon message="갱신에 실패해 마지막 데이터를 표시합니다." />
       )}
-      <div className="dashboard-priority-grid">
-        <IncidentQueue project={project} instance={instance} canRead={canReadIncidents} />
-        <div className="dashboard-summary" aria-label="선택 인스턴스 요약">
-          <Card size="small" title="수집 상태">
-            <StatusLabel
-              status={selectedInstance?.collection_status ?? selectedInstance?.status}
-              context="collection"
-            />
-            <div className="dashboard-summary-metrics">
-              <Link
-                aria-label={`실패 API ${data.failed_api_count}개 목록`}
-                to={`/api-monitoring?${scope}&status=DOWN&usage=used`}
-              >
-                <Statistic
-                  title="실패 API"
-                  value={data.failed_api_count}
-                  suffix="개"
-                  styles={{ content: data.failed_api_count ? { color: token.colorError } : {} }}
-                />
+      <div className="dashboard-summary" aria-label="선택 인스턴스 요약">
+        <Surface className="dashboard-summary-card" bodyClassName="ui-kpi">
+          <span className="ui-kpi__label">수집 상태</span>
+          <strong
+            className="ui-kpi__value ui-status"
+            data-status={
+              selectedInstance?.collection_status ?? selectedInstance?.status ?? 'UNKNOWN'
+            }
+          >
+            {
+              { UP: '정상', WARN: '수집 지연', DOWN: '수집 중단', UNKNOWN: '수집 전' }[
+                selectedInstance?.collection_status ?? selectedInstance?.status ?? 'UNKNOWN'
+              ]
+            }
+          </strong>
+          <span className="ui-kpi__note dashboard-last-seen">
+            최근{' '}
+            <time title={selectedInstance?.last_seen_at ?? undefined}>
+              {formatTime(selectedInstance?.last_seen_at)}
+            </time>
+          </span>
+        </Surface>
+        <Surface className="dashboard-summary-card" bodyClassName="ui-kpi">
+          <span className="ui-kpi__label">실패 API</span>
+          <strong
+            className="ui-kpi__value ui-status"
+            data-status={data.failed_api_count ? 'DOWN' : 'UP'}
+          >
+            {formatCount(data.failed_api_count)}
+          </strong>
+          <Link
+            className="ui-kpi__note"
+            aria-label={`실패 API ${data.failed_api_count}개 목록`}
+            to={`/api-monitoring?${scope}&status=DOWN&usage=used`}
+          >
+            실패 요청 확인 →
+          </Link>
+        </Surface>
+        <Surface className="dashboard-summary-card" bodyClassName="ui-kpi">
+          <span className="ui-kpi__label">만료 예정 인증서</span>
+          <strong className="ui-kpi__value dashboard-certificate-value">
+            {formatCount(data.expiring_certificate_count)}
+          </strong>
+          <Link
+            className="ui-kpi__note"
+            aria-label={`만료 예정 인증서 ${data.expiring_certificate_count}개 목록`}
+            to={`/certificates?${scope}&expiry=soon`}
+          >
+            인증서 목록 →
+          </Link>
+        </Surface>
+        <Surface className="dashboard-summary-card" bodyClassName="ui-kpi">
+          <span className="ui-kpi__label">확인 필요</span>
+          <strong className="ui-kpi__value dashboard-attention-value">
+            {formatCount(causes.length)}
+          </strong>
+          <a className="ui-kpi__note" href="#dashboard-issues" aria-label="확인 필요 항목 보기">
+            이상 근거 보기 ↓
+          </a>
+        </Surface>
+      </div>
+      <div
+        className={`dashboard-priority-grid${causes.length === 0 ? ' dashboard-priority-grid--clear' : ''}`}
+      >
+        <Surface
+          id="dashboard-issues"
+          tabIndex={-1}
+          className="issue-panel"
+          title={causes.length === 0 ? '확인할 항목 없음' : `확인 필요 ${causes.length}건`}
+          action={
+            canReadIncidents && (
+              <Link to={`/incidents?${new URLSearchParams({ project, state: 'ACTIVE' })}`}>
+                장애 관리대장 →
               </Link>
-              <Link
-                aria-label={`만료 예정 인증서 ${data.expiring_certificate_count}개 목록`}
-                to={`/certificates?${scope}&expiry=soon`}
-              >
-                <Statistic
-                  title="만료 예정 인증서"
-                  value={data.expiring_certificate_count}
-                  suffix="개"
-                  styles={{
-                    content: data.expiring_certificate_count ? { color: token.colorError } : {},
-                  }}
-                />
-              </Link>
-              <a href="#dashboard-issues" aria-label="확인 필요 항목 보기">
-                <Statistic
-                  title="확인 필요"
-                  value={causes.length}
-                  suffix="건"
-                  styles={{ content: causes.length ? { color: token.colorError } : {} }}
-                />
-              </a>
-            </div>
-          </Card>
-          <Card size="small" title="외부 서비스 정보">
-            {balances.length > 0 ? (
-              <section className="service-balances" aria-label="선택 프로젝트 서비스 정보">
-                <div className="service-balance-grid">
-                  {balances.map((check) => (
-                    <ServiceInfoCard
-                      key={check.check_id}
-                      check={check}
-                      embedded
-                      action={
-                        <Link
-                          to={`/api-monitoring?${scope}&check=${encodeURIComponent(check.check_id)}`}
-                        >
-                          요청 기록 →
-                        </Link>
-                      }
-                    />
-                  ))}
+            )
+          }
+        >
+          <div className="issue-scroll" role="region" tabIndex={0} aria-label="상태 이상 목록">
+            {causes.length === 0 ? (
+              <div className="dashboard-empty-state" role="status">
+                <span className="dashboard-empty-state__icon" aria-hidden="true">
+                  <CheckCircleOutlined />
+                </span>
+                <div>
+                  <strong>현재 확인이 필요한 항목이 없습니다.</strong>
+                  <p>새로운 이상 항목이 감지되면 여기에 표시됩니다.</p>
                 </div>
-              </section>
+              </div>
             ) : (
-              <Typography.Text type="secondary">
-                표시할 외부 서비스 정보가 없습니다.
-              </Typography.Text>
+              causes.map((cause, index) => (
+                <div
+                  className="dashboard-issue-row"
+                  data-status={cause.status}
+                  key={`${cause.kind}-${cause.subject_id}-${index}`}
+                >
+                  <Typography.Text
+                    className="dashboard-issue-severity"
+                    type={
+                      cause.status === 'DOWN'
+                        ? 'danger'
+                        : cause.status === 'WARN'
+                          ? 'warning'
+                          : 'secondary'
+                    }
+                  >
+                    {cause.status === 'DOWN' ? '위험' : cause.status === 'WARN' ? '경고' : '미수집'}
+                  </Typography.Text>
+                  <div>
+                    <Link className="dashboard-issue-subject" to={causeLink(cause)}>
+                      {causeSubject(cause)}
+                    </Link>
+                    <Typography.Paragraph type="secondary">
+                      <span>{causeCategory(cause)}</span> · <span>{causeReason(cause)}</span>
+                    </Typography.Paragraph>
+                  </div>
+                  <time title={formatTime(cause.observed_at)}>
+                    {cause.observed_at
+                      ? new Date(cause.observed_at).toLocaleTimeString('ko-KR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: false,
+                        })
+                      : '미수집'}
+                  </time>
+                </div>
+              ))
             )}
-          </Card>
-        </div>
+          </div>
+        </Surface>
+        <Surface title="외부 서비스 정보" className="dashboard-external-service">
+          {balances.length > 0 ? (
+            <section className="service-balances" aria-label="선택 프로젝트 서비스 정보">
+              <div className="service-balance-grid">
+                {balances.map((check) => (
+                  <ServiceInfoCard
+                    key={check.check_id}
+                    check={check}
+                    embedded
+                    showServer={false}
+                    action={
+                      <Link
+                        to={`/api-monitoring?${scope}&check=${encodeURIComponent(check.check_id)}`}
+                      >
+                        요청 기록 확인 →
+                      </Link>
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+          ) : (
+            <Typography.Text type="secondary">표시할 외부 서비스 정보가 없습니다.</Typography.Text>
+          )}
+        </Surface>
       </div>
       {selectedProject && selectedInstance ? (
         <InstanceDashboard
@@ -218,123 +322,7 @@ export default function DashboardPage() {
       ) : (
         <Empty>선택한 인스턴스의 정보가 없습니다.</Empty>
       )}
-      <div className="dashboard-status-row">
-        <Card
-          id="dashboard-issues"
-          tabIndex={-1}
-          size="small"
-          title={
-            <h2 style={{ fontSize: token.fontSizeLG, margin: 0 }}>확인 필요 {causes.length}건</h2>
-          }
-          className="issue-panel"
-        >
-          <div className="issue-scroll" role="region" tabIndex={0} aria-label="상태 이상 목록">
-            {causes.length === 0 ? (
-              <Typography.Text type="secondary">
-                현재 확인이 필요한 항목이 없습니다.
-              </Typography.Text>
-            ) : (
-              <Listy
-                items={causes.map((cause, index) => ({
-                  cause,
-                  key: `${cause.kind}-${cause.subject_id}-${index}`,
-                }))}
-                rowKey="key"
-                itemRender={({ cause }) => (
-                  <Space wrap>
-                    <Typography.Text>{causeCategory(cause)}</Typography.Text>
-                    <Typography.Text strong>{causeSubject(cause)}</Typography.Text>
-                    <Typography.Text type="secondary">{causeReason(cause)}</Typography.Text>
-                    <time>{formatTime(cause.observed_at)}</time>
-                    <Link to={causeLink(cause)}>확인 →</Link>
-                  </Space>
-                )}
-              />
-            )}
-          </div>
-        </Card>
-      </div>
     </>
-  );
-}
-
-function IncidentQueue({
-  project,
-  instance,
-  canRead,
-}: {
-  project: string;
-  instance: string;
-  canRead: boolean;
-}) {
-  const query = useQuery({
-    queryKey: ['incidents', project, 'ACTIVE', 0],
-    queryFn: () => getIncidents(project, 'ACTIVE', 0),
-    enabled: canRead,
-    refetchInterval: 15_000,
-    retry: false,
-  });
-  const page = query.data && Array.isArray(query.data.items) ? query.data : null;
-  const items = page?.items.filter((item) => item.instance_id === instance) ?? [];
-  return (
-    <Card
-      className="dashboard-incident-queue"
-      title="지금 처리할 장애"
-      role="region"
-      aria-label="지금 처리할 장애"
-      extra={
-        canRead ? (
-          <Link to={`/incidents?${new URLSearchParams({ project, state: 'ACTIVE' })}`}>
-            장애 관리대장 →
-          </Link>
-        ) : undefined
-      }
-    >
-      {!canRead ? (
-        <Alert type="info" showIcon title="장애 목록 조회 권한이 없습니다." />
-      ) : query.isPending ? (
-        <Loading />
-      ) : !page ? (
-        <Failure message="장애 목록을 불러오지 못했습니다." />
-      ) : (
-        <>
-          {query.isError && (
-            <Alert type="warning" showIcon message="갱신에 실패해 마지막 장애 목록을 표시합니다." />
-          )}
-          <Typography.Text type="secondary">
-            첫 페이지에서 선택 인스턴스 {items.length}건
-            {page.total > page.items.length && ' · 더 많은 장애는 관리대장에서 확인'}
-          </Typography.Text>
-          {items.length === 0 ? (
-            <Empty>
-              첫 페이지에 선택 인스턴스의 진행 중인 장애가 없습니다. 전체 목록은 관리대장에서
-              확인하세요.
-            </Empty>
-          ) : (
-            <Listy
-              items={items}
-              rowKey="incident_id"
-              itemRender={(item) => (
-                <div className="dashboard-incident-row">
-                  <strong>{incidentStates[item.state]}</strong>
-                  <div>
-                    <Link
-                      to={`/incidents/${item.incident_id}?${new URLSearchParams({ project: item.project_id })}`}
-                    >
-                      {incidentTitle(item)}
-                    </Link>
-                    <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
-                      {observationSummary(item.latest_observation)}
-                    </Typography.Paragraph>
-                  </div>
-                  <span>{item.assignee ?? '담당 미지정'}</span>
-                </div>
-              )}
-            />
-          )}
-        </>
-      )}
-    </Card>
   );
 }
 
@@ -349,8 +337,8 @@ function InstanceDashboard({
   canRead: boolean;
   showXlog: boolean;
 }) {
-  const { token } = theme.useToken();
   const instance = project.instances[0];
+  const [diskId, setDiskId] = useState('');
   const query = useQuery({
     queryKey: ['resources', project.project_id, instance.instance_id, period],
     queryFn: () => getResources(project.project_id, instance.instance_id, period),
@@ -368,21 +356,208 @@ function InstanceDashboard({
   const resource = query.data;
   const latest = resource?.latest;
   const series = resourceSeries(project, [resource]);
+  const diskOptions = new Map(series.disk.map((item) => [item.id, item.id ?? '디스크']));
+  for (const disk of resource?.disks ?? []) {
+    diskOptions.set(disk.path_id, disk.path_display);
+  }
+  const selectedDiskId = diskOptions.has(diskId) ? diskId : diskOptions.keys().next().value;
+  const selectedDisk = resource?.disks?.find((disk) => disk.path_id === selectedDiskId);
+  const selectedDiskSeries = series.disk.filter((item) => item.id === selectedDiskId);
+  const diskSelector =
+    diskOptions.size > 1 ? (
+      <Select
+        className="dashboard-disk-select"
+        aria-label="디스크 볼륨"
+        size="small"
+        variant="borderless"
+        value={selectedDiskId}
+        onChange={setDiskId}
+        options={[...diskOptions].map(([value, label]) => ({ value, label }))}
+      />
+    ) : undefined;
   const context = `${project.display_name} / ${instance.display_name}`;
   return (
     <section className="instance-dashboard" aria-label={context}>
       {resource && (resource.stale || query.isError) && (
         <Alert type="warning" showIcon message="마지막 정상 자원 데이터를 표시합니다." />
       )}
-      <Card
-        size="small"
-        title="DB 연결 풀"
+      <div className="instance-context" aria-label="인스턴스 상태">
+        <Typography.Title level={2}>자원 추이 · {chartPeriods[period]}</Typography.Title>
+        <Typography.Text type="secondary">
+          최근 수집 <time>{formatTime(latest?.central_received_at ?? instance.last_seen_at)}</time>
+        </Typography.Text>
+      </div>
+      {!canRead ? (
+        <Alert type="info" showIcon title="인스턴스 자원 조회 권한이 없습니다." />
+      ) : query.isPending ? (
+        <Loading />
+      ) : !resource ? (
+        <Failure message="인스턴스 자원을 불러오지 못했습니다." />
+      ) : (
+        <div className="instance-chart-grid">
+          <div className="dashboard-resource-grid">
+            <Disclosure title="CPU" value={formatPercent(safeRatio(latest?.system_cpu_ratio, 1))}>
+              <MetricChart
+                dense
+                liveWindow={liveWindowMs(period)}
+                context={context}
+                title="CPU"
+                headingAction={
+                  <Link
+                    aria-label="CPU 상세 보기"
+                    to={`/resources?${new URLSearchParams({ project: project.project_id, instance: instance.instance_id, period, tab: 'cpu' })}`}
+                  >
+                    상세
+                  </Link>
+                }
+                headingIcon={<DashboardOutlined />}
+                points={[]}
+                series={series.cpu}
+                xKey="sampled_at"
+                yKey="value"
+                unit="ratio"
+                summary={
+                  <ResourceUsage
+                    dense
+                    capacityLabel="CPU"
+                    used={latest?.system_cpu_ratio}
+                    total={1}
+                    unit="ratio"
+                  />
+                }
+              />
+            </Disclosure>
+            <Disclosure
+              title="RAM"
+              value={formatPercent(
+                safeRatio(latest?.physical_memory_used_bytes, latest?.physical_memory_total_bytes),
+              )}
+            >
+              <MetricChart
+                dense
+                liveWindow={liveWindowMs(period)}
+                context={context}
+                title="RAM"
+                headingAction={
+                  <Link
+                    aria-label="RAM 상세 보기"
+                    to={`/resources?${new URLSearchParams({ project: project.project_id, instance: instance.instance_id, period, tab: 'memory' })}`}
+                  >
+                    상세
+                  </Link>
+                }
+                headingIcon={<BlockOutlined />}
+                points={[]}
+                series={series.ram}
+                xKey="sampled_at"
+                yKey="value"
+                unit="ratio"
+                summary={
+                  <ResourceUsage
+                    dense
+                    used={latest?.physical_memory_used_bytes}
+                    total={latest?.physical_memory_total_bytes}
+                    capacityLabel="전체 RAM"
+                  />
+                }
+              />
+            </Disclosure>
+            <Disclosure
+              title="JVM Heap"
+              value={formatPercent(safeRatio(latest?.heap_used_bytes, latest?.heap_max_bytes))}
+            >
+              <MetricChart
+                dense
+                liveWindow={liveWindowMs(period)}
+                context={context}
+                title="JVM Heap"
+                headingAction={
+                  <Link
+                    aria-label="JVM Heap 상세 보기"
+                    to={`/resources?${new URLSearchParams({ project: project.project_id, instance: instance.instance_id, period, tab: 'jvm' })}`}
+                  >
+                    상세
+                  </Link>
+                }
+                headingIcon={<CodeOutlined />}
+                points={[]}
+                series={series.heap}
+                xKey="sampled_at"
+                yKey="value"
+                unit="ratio"
+                summary={
+                  <ResourceUsage
+                    dense
+                    used={latest?.heap_used_bytes}
+                    total={latest?.heap_max_bytes}
+                    capacityLabel="최대 힙"
+                  />
+                }
+              />
+            </Disclosure>
+            <Disclosure
+              title={
+                diskOptions.size === 1 ? `디스크 ${diskOptions.get(selectedDiskId)}` : '디스크'
+              }
+              value={formatPercent(safeRatio(selectedDisk?.used_bytes, selectedDisk?.total_bytes))}
+              action={diskSelector}
+            >
+              <MetricChart
+                dense
+                liveWindow={liveWindowMs(period)}
+                context={context}
+                title={
+                  diskOptions.size === 1 ? `디스크 ${diskOptions.get(selectedDiskId)}` : '디스크'
+                }
+                headingIcon={<HddOutlined />}
+                headingAction={
+                  <>
+                    <Link
+                      aria-label="디스크 상세 보기"
+                      to={`/resources?${new URLSearchParams({ project: project.project_id, instance: instance.instance_id, period, tab: 'disk', disk: selectedDiskId ?? '' })}`}
+                    >
+                      상세
+                    </Link>
+                    {diskSelector}
+                  </>
+                }
+                points={[]}
+                series={selectedDiskSeries}
+                xKey="sampled_at"
+                yKey="value"
+                unit="ratio"
+                summary={
+                  <ResourceUsage
+                    dense
+                    used={selectedDisk?.used_bytes}
+                    total={selectedDisk?.total_bytes}
+                    capacityLabel="전체 볼륨"
+                  />
+                }
+              />
+            </Disclosure>
+          </div>
+          {showXlog && (
+            <XlogOverview compact project={project.project_id} instance={instance.instance_id} />
+          )}
+        </div>
+      )}
+      <Surface
+        title={
+          <span className="ui-icon-title">
+            <span className="ui-title-icon">
+              <DatabaseOutlined aria-hidden="true" />
+            </span>
+            DB Connection
+          </span>
+        }
+        className="dashboard-pool-card"
         role="region"
-        aria-label="DB 연결 풀"
-        extra={
+        aria-label="DB Connection"
+        action={
           canRead ? (
             <Link
-              to={`/projects/${project.project_id}/instances/${instance.instance_id}?tab=db-pools`}
+              to={`/resources?${new URLSearchParams({ project: project.project_id, instance: instance.instance_id, period, tab: 'db' })}`}
             >
               풀 상세 →
             </Link>
@@ -405,152 +580,57 @@ function InstanceDashboard({
             ) : (
               <div className="dashboard-pool-grid">
                 {pools.data.items.map((pool) => (
-                  <section key={pool.pool_id} aria-label={`${pool.name} 연결 풀`}>
-                    <Typography.Text strong>{pool.name}</Typography.Text>
-                    <div className="dashboard-pool-metrics">
+                  <section
+                    className="dashboard-pool"
+                    key={pool.pool_id}
+                    aria-label={`${pool.name} 연결 풀`}
+                  >
+                    <header className="dashboard-pool-heading">
+                      {safeRatio(pool.active, pool.max_size) != null && (
+                        <span className="dashboard-pool-ratio">
+                          사용률{' '}
+                          <strong>{formatPercent(safeRatio(pool.active, pool.max_size))}</strong>
+                        </span>
+                      )}
+                    </header>
+                    <dl className="dashboard-pool-metrics">
                       <div>
-                        사용 중 / 최대{' '}
-                        <strong>
-                          {pool.active == null ? '미수집' : formatCount(pool.active)} /{' '}
-                          {pool.max_size == null ? '미수집' : formatCount(pool.max_size)}
-                        </strong>
+                        <dt>사용 중 / 최대</dt>
+                        <dd className="dashboard-pool-active">
+                          {pool.active == null ? '미수집' : formatCount(pool.active)}
+                          <span>
+                            / {pool.max_size == null ? '미수집' : formatCount(pool.max_size)}
+                          </span>
+                        </dd>
                       </div>
                       <div>
-                        유휴 연결{' '}
-                        <strong>{pool.idle == null ? '미수집' : formatCount(pool.idle)}</strong>
+                        <dt>유휴 연결</dt>
+                        <dd data-missing={pool.idle == null}>
+                          {pool.idle == null ? '미수집' : formatCount(pool.idle)}
+                        </dd>
                       </div>
                       <div>
-                        연결 대기{' '}
-                        <strong>
+                        <dt>연결 대기</dt>
+                        <dd data-missing={pool.waiters == null}>
                           {pool.waiters == null ? '미수집' : formatCount(pool.waiters)}
-                        </strong>
+                        </dd>
                       </div>
-                    </div>
+                    </dl>
+                    <UsageMeter
+                      value={
+                        safeRatio(pool.active, pool.max_size) == null
+                          ? null
+                          : safeRatio(pool.active, pool.max_size)! * 100
+                      }
+                      label={`${pool.name} DB 연결 사용률`}
+                    />
                   </section>
                 ))}
               </div>
             )}
           </>
         )}
-      </Card>
-      <div className="instance-context" aria-label="인스턴스 상태">
-        <Space wrap size={[token.marginSM, token.marginXS]}>
-          <Typography.Title level={2} style={{ fontSize: token.fontSizeLG, margin: 0 }}>
-            자원 추이 · {chartPeriods[period]}
-          </Typography.Title>
-          <StatusLabel status={instance.status} context="overview" />
-          <Typography.Text type="secondary">
-            최근 수집{' '}
-            <time>{formatTime(latest?.central_received_at ?? instance.last_seen_at)}</time>
-          </Typography.Text>
-        </Space>
-        {canRead && (
-          <Link
-            aria-label={`${context} 상세 보기`}
-            to={`/projects/${project.project_id}/instances/${instance.instance_id}`}
-          >
-            인스턴스 상세 →
-          </Link>
-        )}
-      </div>
-      {!canRead ? (
-        <Alert type="info" showIcon title="인스턴스 자원 조회 권한이 없습니다." />
-      ) : query.isPending ? (
-        <Loading />
-      ) : !resource ? (
-        <Failure message="인스턴스 자원을 불러오지 못했습니다." />
-      ) : (
-        <div className="instance-chart-grid">
-          <div className="dashboard-resource-grid">
-            <MetricChart
-              dense
-              liveWindow={liveWindowMs(period)}
-              context={context}
-              title="CPU"
-              points={[]}
-              series={series.cpu}
-              xKey="sampled_at"
-              yKey="value"
-              unit="ratio"
-              summary={
-                <ResourceUsage
-                  dense
-                  capacityLabel="CPU"
-                  used={latest?.system_cpu_ratio}
-                  total={1}
-                  unit="ratio"
-                />
-              }
-            />
-            <MetricChart
-              dense
-              liveWindow={liveWindowMs(period)}
-              context={context}
-              title="RAM"
-              points={[]}
-              series={series.ram}
-              xKey="sampled_at"
-              yKey="value"
-              unit="ratio"
-              summary={
-                <ResourceUsage
-                  dense
-                  used={latest?.physical_memory_used_bytes}
-                  total={latest?.physical_memory_total_bytes}
-                  capacityLabel="전체 RAM"
-                />
-              }
-            />
-            <MetricChart
-              dense
-              liveWindow={liveWindowMs(period)}
-              context={context}
-              title="JVM Heap"
-              points={[]}
-              series={series.heap}
-              xKey="sampled_at"
-              yKey="value"
-              unit="ratio"
-              summary={
-                <ResourceUsage
-                  dense
-                  used={latest?.heap_used_bytes}
-                  total={latest?.heap_max_bytes}
-                  capacityLabel="최대 힙"
-                />
-              }
-            />
-            <MetricChart
-              dense
-              liveWindow={liveWindowMs(period)}
-              context={context}
-              title="디스크"
-              points={[]}
-              series={series.disk}
-              xKey="sampled_at"
-              yKey="value"
-              unit="ratio"
-              summary={
-                <div className="dashboard-disk-usage">
-                  {(resource.disks ?? []).map((disk) => (
-                    <ResourceUsage
-                      dense
-                      key={disk.path_id}
-                      label={disk.path_display}
-                      used={disk.used_bytes}
-                      total={disk.total_bytes}
-                      capacityLabel="전체 볼륨"
-                    />
-                  ))}
-                </div>
-              }
-            />
-          </div>
-          {showXlog && (
-            <XlogOverview compact project={project.project_id} instance={instance.instance_id} />
-          )}
-        </div>
-      )}
+      </Surface>
     </section>
   );
 }
@@ -599,6 +679,7 @@ function resourceSeries(project: DashboardProject, resources: Array<ResourceResp
     }
     for (const [pathId, display] of paths) {
       series.disk.push({
+        id: pathId,
         name: `${name} · ${display}`,
         styleIndex: series.disk.length,
         points: (resource?.disk_history ?? [])
@@ -621,15 +702,15 @@ function safeRatio(used: number | null | undefined, total: number | null | undef
     ? used! / total!
     : null;
 }
+const metricNames: Record<string, string> = {
+  SYSTEM_CPU: '시스템 CPU',
+  JVM_HEAP: 'JVM Heap',
+  PHYSICAL_MEMORY: '물리 메모리',
+  DISK: '디스크',
+  DB_POOL: 'DB 풀',
+  CERTIFICATE_DAYS: '인증서 잔여일',
+};
 function causeReason(cause: DashboardStatusCause, includeSubject = true) {
-  const metricNames: Record<string, string> = {
-    SYSTEM_CPU: '시스템 CPU',
-    JVM_HEAP: 'JVM Heap',
-    PHYSICAL_MEMORY: '물리 메모리',
-    DISK: '디스크',
-    DB_POOL: 'DB 풀',
-    CERTIFICATE_DAYS: '인증서 잔여일',
-  };
   if (cause.kind === 'CERTIFICATE' && cause.result_code) {
     return `${cause.subject_name ?? '인증서'} · ${resultCode(cause.result_code)}`;
   }
@@ -718,6 +799,9 @@ function causeCategory(cause: DashboardStatusCause) {
         : '서버 수집';
 }
 function causeSubject(cause: DashboardStatusCause) {
+  if (cause.kind === 'METRIC') {
+    return `${metricNames[cause.metric_key ?? ''] ?? causeCategory(cause)} 임계치 초과`;
+  }
   return cause.kind === 'CHECK'
     ? checkName({ check_id: cause.subject_id ?? '', name: cause.subject_name ?? '점검' })
     : (cause.subject_name ?? causeCategory(cause));
@@ -732,5 +816,5 @@ function causeLink(cause: DashboardStatusCause) {
         : `/projects/${cause.project_id}`;
 }
 function formatTime(value?: string | null) {
-  return value ? new Date(value).toLocaleString('ko-KR') : '시각 미수집';
+  return value ? new Date(value).toLocaleTimeString('en-GB', { hourCycle: 'h23' }) : '시각 미수집';
 }

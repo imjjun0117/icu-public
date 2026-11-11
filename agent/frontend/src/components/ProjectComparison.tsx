@@ -1,8 +1,9 @@
+import { Select } from './ui';
 // 프로젝트별 수집 상태와 자원 사용량 비교
 import { chartPeriods, liveWindowMs, type ChartPeriod } from '../utils/chartPeriod';
 import type { DashboardProject, DashboardResourceSample } from '../generated';
 import { useProjectScope } from './ProjectScope';
-import { Select, Space } from 'antd';
+import { Space } from 'antd';
 import MetricChart from './MetricChart';
 
 const metrics = [

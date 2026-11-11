@@ -47,6 +47,7 @@ public class SecurityConfig {
     SecurityFilterChain chain(
             HttpSecurity http,
             JdbcTemplate db,
+            RegistrationService registrations,
             PlatformTransactionManager transactions,
             @Value("${hermes.external-https:false}") boolean externalHttps)
             throws Exception {
@@ -56,6 +57,10 @@ public class SecurityConfig {
                         auth ->
                                 auth.requestMatchers(
                                                 "/login",
+                                                "/signup",
+                                                "/signup/status",
+                                                "/api/v1/registrations",
+                                                "/api/v1/registrations/current",
                                                 "/collector/connect",
                                                 "/actuator/health",
                                                 "/assets/**",
@@ -84,21 +89,7 @@ public class SecurityConfig {
                                                                     version);
                                                     response.sendRedirect("/");
                                                 })
-                                        .failureHandler(
-                                                (request, response, error) -> {
-                                                    String accept = request.getHeader("Accept");
-                                                    if (accept != null
-                                                            && accept.contains("text/html")) {
-                                                        response.setStatus(302);
-                                                        response.setHeader(
-                                                                "Location", "/login?error");
-                                                        return;
-                                                    }
-                                                    response.setStatus(401);
-                                                    response.setContentType("application/json");
-                                                    response.getWriter()
-                                                            .write("{\"code\":\"AUTH_FAILED\"}");
-                                                }))
+                                        .failureHandler(new RegistrationLoginFailureHandler(registrations)))
                 .exceptionHandling(
                         errors ->
                                 errors.defaultAuthenticationEntryPointFor(

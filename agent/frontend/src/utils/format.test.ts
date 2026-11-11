@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatBytes, formatCount, formatDuration, formatPercent } from './format';
+import { formatBytes, formatCount, formatDateTime, formatDuration, formatPercent } from './format';
 
 test('formats byte boundaries with stable decimals and null support', () => {
   expect(formatBytes(null)).toBe('미지원');
@@ -8,6 +8,13 @@ test('formats byte boundaries with stable decimals and null support', () => {
   expect(formatBytes(1024)).toBe('1 KB');
   expect(formatBytes(1536)).toBe('1.5 KB');
   expect(formatBytes(1024 ** 4 * 1.25)).toBe('1.25 TB');
+});
+
+test('formats list timestamps consistently without seconds or invalid dates', () => {
+  const value = new Date(2026, 9, 28, 10, 34, 59).toISOString();
+  expect(formatDateTime(value)).toBe('2026-10-28 10:34');
+  expect(formatDateTime(value, false)).toBe('10.28 10:34');
+  expect(formatDateTime('invalid')).toBe('—');
 });
 
 test('formats durations, localized counts, and readable percentages', () => {

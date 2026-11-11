@@ -101,7 +101,7 @@ test('URL history restores XLog checkbox, request filter and displayed records',
     </QueryClientProvider>,
   );
   const checkbox = screen.getByRole('checkbox', { name: 'HTTP 오류만' });
-  expect(screen.getByRole('combobox', { name: 'XLog 프로젝트 필터' })).toBeVisible();
+  expect(screen.queryByRole('combobox', { name: 'XLog 프로젝트 필터' })).not.toBeInTheDocument();
   await screen.findByRole('button', { name: 'GET /status-200' });
   expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ errorsOnly: false }));
   fireEvent.click(checkbox);

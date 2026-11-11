@@ -1,5 +1,6 @@
+import { Button as AntButton, Input, Select } from '../../components/ui';
 // 선택한 서버에 등록한 임계치와 항목별 알림 이메일 관리
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getInstanceThresholds,
@@ -8,60 +9,17 @@ import {
 } from '../../api';
 import { usePermissions } from '../../components/PermissionContext';
 import { Failure, Loading } from '../../components/QueryState';
-import { Alert as AntAlert, Button as AntButton, Input, Select, Space } from 'antd';
+import { Alert as AntAlert, Space } from 'antd';
 import { ProTable, type ProColumns } from '@ant-design/pro-components';
 import type {
   InstanceThresholdMetric as Metric,
   InstanceThresholdMetricKey as MetricKey,
 } from '../../generated';
 import { LabeledField, SettingsDialog } from './forms';
+import { descriptions, displayed, type ThresholdDraft as Draft } from './thresholdPresentation';
+import RuleEditorDialog from './RuleEditorDialog';
+export { descriptions, displayed } from './thresholdPresentation';
 
-const descriptions: Record<
-  MetricKey,
-  { name: string; unit: string; factor: number; help: string }
-> = {
-  CERTIFICATE_DAYS: {
-    name: 'SSL 인증서 만료',
-    unit: '일',
-    factor: 1,
-    help: '남은 일수가 기준 이하이면 경고·위험으로 표시',
-  },
-  SYSTEM_CPU: { name: 'CPU 사용률', unit: '%', factor: 100, help: '서버 전체 CPU 사용률' },
-  PHYSICAL_MEMORY: {
-    name: 'RAM 사용률',
-    unit: '%',
-    factor: 100,
-    help: '서버 전체 RAM에서 사용 중인 비율',
-  },
-  JVM_HEAP: {
-    name: 'JVM Heap 사용률',
-    unit: '%',
-    factor: 100,
-    help: 'JVM 최대 Heap에서 사용 중인 비율',
-  },
-  DISK: { name: '디스크 사용률', unit: '%', factor: 100, help: '등록된 디스크에 각각 적용' },
-  DB_POOL: {
-    name: 'DB Pool 사용률',
-    unit: '%',
-    factor: 100,
-    help: '최대 연결 수에서 사용 중인 비율',
-  },
-  API_LATENCY_MS: {
-    name: 'API 응답시간',
-    unit: '초',
-    factor: 0.001,
-    help: '응답시간이 기준 이상이면 경고·위험으로 표시',
-  },
-};
-
-type Draft = {
-  originalKey?: MetricKey;
-  certificateTargetId?: number | null;
-  metricKey: MetricKey | '';
-  warning: string;
-  critical: string;
-  emails: string;
-};
 function emails(text: string) {
   return [
     ...new Set(
@@ -76,9 +34,6 @@ function validEmails(values: string[]) {
   const pattern =
     /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
   return values.length <= 10 && values.every((email) => email.length <= 254 && pattern.test(email));
-}
-function displayed(value: number, key: MetricKey) {
-  return Number((value * descriptions[key].factor).toFixed(6));
 }
 function writeOf(metric: Metric) {
   return {
@@ -96,9 +51,15 @@ function writeOf(metric: Metric) {
 export default function InstanceThresholdSettings({
   projectId,
   instanceId,
+  editorAction,
+  onEditorClose,
+  scopeFields,
 }: {
   projectId: string;
   instanceId: string;
+  editorAction?: { type: 'add' | 'edit' | 'delete'; metric?: Metric };
+  onEditorClose?: () => void;
+  scopeFields?: ReactNode;
 }) {
   const { canWrite } = usePermissions();
   const client = useQueryClient();
@@ -125,12 +86,27 @@ export default function InstanceThresholdSettings({
       setDraft(undefined);
       setRemoving(undefined);
       setValidation(undefined);
+      onEditorClose?.();
       void client.invalidateQueries({ queryKey: ['thresholds'] });
       void client.invalidateQueries({ queryKey: ['dashboard'] });
       void client.invalidateQueries({ queryKey: ['certificates'] });
       void client.invalidateQueries({ queryKey: ['threshold-certificates'] });
     },
   });
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!query.data || !editorAction || opened.current) {
+      return;
+    }
+    opened.current = true;
+    if (editorAction.type === 'add') {
+      openAdd();
+    } else if (editorAction.metric && editorAction.type === 'edit') {
+      openEdit(editorAction.metric);
+    } else {
+      setRemoving(editorAction.metric);
+    }
+  }, [query.data, editorAction]);
   if (query.isPending) {
     return <Loading />;
   }
@@ -288,33 +264,71 @@ export default function InstanceThresholdSettings({
       ),
     },
   ];
+  if (editorAction) {
+    return (
+      <RuleEditorDialog
+        draft={draft}
+        removing={removing}
+        settings={settings}
+        scopeFields={scopeFields}
+        onChange={setDraft}
+        availableMetrics={Object.entries(descriptions)
+          .filter(
+            ([key]) =>
+              key === draft?.originalKey ||
+              !settings.metrics.some((metric) => metric.metricKey === key),
+          )
+          .map(([value, item]) => ({ value: value as MetricKey, label: item.name }))}
+        certificateTargets={certificates.data ?? []}
+        certificatesLoading={certificates.isPending}
+        certificatesFailed={certificates.isError}
+        pending={save.isPending}
+        validation={validation}
+        failed={save.isError}
+        onClose={() => onEditorClose?.()}
+        onSubmit={register}
+        onRemove={() => {
+          if (removing) {
+            save.mutate({
+              recipientEmails: settings.recipientEmails,
+              metrics: settings.metrics
+                .filter((metric) => metric.metricKey !== removing.metricKey)
+                .map(writeOf),
+            });
+          }
+        }}
+      />
+    );
+  }
   return (
     <div className="instance-threshold-settings">
-      <div className="settings-toolbar">
-        <span>{settings.metrics.length}개 항목</span>
-        <AntButton
-          type="primary"
-          disabled={
-            !canWrite ||
-            settings.metrics.length === Object.keys(descriptions).length ||
-            save.isPending
-          }
-          onClick={openAdd}
-        >
-          추가
-        </AntButton>
-      </div>
-      <ProTable<Metric>
-        aria-label="등록된 임계치"
-        rowKey="metricKey"
-        columns={columns}
-        dataSource={settings.metrics}
-        search={false}
-        options={false}
-        pagination={false}
-        scroll={{ x: 'max-content' }}
-        locale={{ emptyText: '등록된 임계치가 없습니다.' }}
-      />
+      <>
+        <div className="settings-toolbar">
+          <span>{settings.metrics.length}개 항목</span>
+          <AntButton
+            type="primary"
+            disabled={
+              !canWrite ||
+              settings.metrics.length === Object.keys(descriptions).length ||
+              save.isPending
+            }
+            onClick={openAdd}
+          >
+            추가
+          </AntButton>
+        </div>
+        <ProTable<Metric>
+          aria-label="등록된 임계치"
+          rowKey="metricKey"
+          columns={columns}
+          dataSource={settings.metrics}
+          search={false}
+          options={false}
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          locale={{ emptyText: '등록된 임계치가 없습니다.' }}
+        />
+      </>
       {save.isSuccess && <AntAlert type="success" message="저장했습니다." />}
       <SettingsDialog
         id="instance-threshold-dialog"
@@ -322,7 +336,10 @@ export default function InstanceThresholdSettings({
         submitLabel={draft?.originalKey ? '저장' : '등록'}
         isOpen={Boolean(draft)}
         isPending={save.isPending}
-        onClose={() => setDraft(undefined)}
+        onClose={() => {
+          setDraft(undefined);
+          onEditorClose?.();
+        }}
         onSubmit={register}
         validation={validation}
         failed={save.isError}
@@ -440,7 +457,10 @@ export default function InstanceThresholdSettings({
         submitLabel="삭제"
         isOpen={Boolean(removing)}
         isPending={save.isPending}
-        onClose={() => setRemoving(undefined)}
+        onClose={() => {
+          setRemoving(undefined);
+          onEditorClose?.();
+        }}
         onSubmit={() => {
           if (removing) {
             save.mutate({

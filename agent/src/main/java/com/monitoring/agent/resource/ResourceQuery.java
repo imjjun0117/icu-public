@@ -27,13 +27,33 @@ public final class ResourceQuery {
                 "latest",
                 one(
                         """
-            select project_id,instance_id,central_received_at,agent_observed_at,status,
-              status_reason,pid,jvm_start_time,uptime_ms,system_cpu_ratio,
-              process_cpu_ratio,heap_used_bytes,heap_max_bytes,non_heap_used_bytes,
-              thread_live_count,thread_peak_count,gc_count,gc_time_ms,
-              physical_memory_used_bytes,physical_memory_total_bytes
-            from instance_snapshot_latest where project_id=? and instance_id=?
-            """,
+                        select
+                            project_id
+                            ,instance_id
+                            ,central_received_at
+                            ,agent_observed_at
+                            ,status
+                            ,status_reason
+                            ,pid
+                            ,jvm_start_time
+                            ,uptime_ms
+                            ,system_cpu_ratio
+                            ,process_cpu_ratio
+                            ,heap_used_bytes
+                            ,heap_max_bytes
+                            ,non_heap_used_bytes
+                            ,thread_live_count
+                            ,thread_peak_count
+                            ,gc_count
+                            ,gc_time_ms
+                            ,physical_memory_used_bytes
+                            ,physical_memory_total_bytes
+                            ,extra_json ->> 'java_version' as java_version
+                        from instance_snapshot_latest
+                        where
+                            project_id = ?
+                            and instance_id = ?
+                        """,
                         projectId,
                         instanceId));
         result.put(

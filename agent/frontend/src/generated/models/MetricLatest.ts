@@ -11,6 +11,7 @@ export type MetricLatest = {
     status?: Status;
     status_reason?: string | null;
     central_received_at?: string;
+    java_version?: string | null;
     pid?: number | null;
     jvm_start_time?: string | null;
     uptime_ms?: number | null;

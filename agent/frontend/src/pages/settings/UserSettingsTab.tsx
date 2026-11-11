@@ -1,13 +1,18 @@
+import { Toolbar, Button, Form, Input, PageNavigation, Select } from '../../components/ui';
+
 // 사용자 계정과 프로젝트별 권한 관리 화면
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ProTable, type ProColumns } from '@ant-design/pro-components';
-import { Button, Checkbox, Input, Select, Space, Typography } from 'antd';
+import { Space, Tabs, Typography } from 'antd';
+import RegistrationRequestsTab, { registrationQuery } from './RegistrationRequestsTab';
+import { PlusOutlined } from '@ant-design/icons';
 import { createUser, getProjects, getUsers, updateUser } from '../../api';
 import { DefaultService, type UserWrite, type ManagedUser } from '../../generated';
 import { roleLabels, usePermissions } from '../../components/PermissionContext';
 import { Empty, Failure, Loading, RefreshFailure } from '../../components/QueryState';
 import { BooleanSelect, LabeledField, SecretInput, SettingsDialog } from './forms';
+import { formatDateTime } from '../../utils/format';
 
 const emptyUser = (): UserWrite => ({
   username: '',
@@ -17,7 +22,32 @@ const emptyUser = (): UserWrite => ({
   projectIds: [],
 });
 export default function UserSettingsTab() {
+  const requests = useQuery(registrationQuery());
+  return (
+    <Tabs
+      className="user-management-tabs"
+      defaultActiveKey="users"
+      items={[
+        { key: 'users', label: '사용자', children: <UserAccounts /> },
+        {
+          key: 'registrations',
+          label: (
+            <span>
+              가입 신청{' '}
+              <span className="registration-count">{requests.data?.pendingCount ?? 0}</span>
+            </span>
+          ),
+          children: <RegistrationRequestsTab />,
+        },
+      ]}
+    />
+  );
+}
+
+function UserAccounts() {
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
   const users = useQuery({ queryKey: ['users', page], queryFn: () => getUsers(page) });
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => DefaultService.listRoles() });
   const projects = useQuery({ queryKey: ['projects'], queryFn: getProjects });
@@ -72,6 +102,29 @@ export default function UserSettingsTab() {
     setValidation(undefined);
     save.mutate(draft);
   }
+  const projectPicker = draft && draft.role !== 'ADMIN' && (
+    <LabeledField
+      id="user-projects"
+      label="담당 프로젝트"
+      className="user-project-picker"
+      help="프로젝트를 선택하지 않으면 관제 데이터에 접근할 수 없습니다."
+    >
+      <Select
+        id="user-projects"
+        aria-label="담당 프로젝트"
+        mode="multiple"
+        placeholder="프로젝트 선택"
+        value={draft.projectIds}
+        disabled={projects.isPending || projects.isError}
+        onChange={(projectIds) => setDraft({ ...draft, projectIds })}
+        options={(projects.data?.items ?? []).map((project) => ({
+          value: project.project_id,
+          label: `${project.display_name} (${project.project_id})`,
+        }))}
+      />
+      {projects.isError && <Failure message="프로젝트를 불러오지 못했습니다." />}
+    </LabeledField>
+  );
   const columns: ProColumns<ManagedUser>[] = [
     {
       title: '계정',
@@ -109,7 +162,9 @@ export default function UserSettingsTab() {
     {
       title: '최근 변경',
       dataIndex: 'updated_at',
-      render: (_, user) => new Date(user.updated_at).toLocaleString('ko-KR'),
+      render: (_, user) => (
+        <time dateTime={user.updated_at}>{formatDateTime(user.updated_at)}</time>
+      ),
     },
     {
       title: '관리',
@@ -123,9 +178,33 @@ export default function UserSettingsTab() {
   ];
   return (
     <>
-      <Space>
+      <Toolbar className="monitor-settings-toolbar">
+        <Form.Item label="계정 검색" layout="vertical">
+          <Input
+            aria-label="계정 검색"
+            placeholder="계정 ID 입력"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </Form.Item>
+        <Form.Item label="역할" layout="vertical">
+          <Select
+            id="settings-user-role-filter"
+            aria-label="사용자 역할 필터"
+            value={roleFilter}
+            onChange={setRoleFilter}
+            options={[
+              { value: '', label: '전체 역할' },
+              ...(roles.data ?? []).map((item) => ({ value: item.roleId, label: item.name })),
+            ]}
+          />
+        </Form.Item>
+        <Button className="settings-search" onClick={() => void users.refetch()}>
+          검색
+        </Button>
         <Button
           type="primary"
+          icon={<PlusOutlined aria-hidden="true" />}
           onClick={() => {
             setEditing(false);
             setDraft(emptyUser());
@@ -135,10 +214,9 @@ export default function UserSettingsTab() {
         >
           사용자 등록
         </Button>
-      </Space>
-      <Typography.Paragraph>
-        관리자는 전체 프로젝트를 관리합니다. 운영자는 담당 프로젝트를 관리하고, 조회자는 확인만 할
-        수 있습니다.
+      </Toolbar>
+      <Typography.Paragraph className="monitor-settings-count">
+        사용자 {users.data?.total ?? 0}명 · 비밀번호와 권한 변경은 계정별 수정에서 처리
       </Typography.Paragraph>
       <RefreshFailure
         visible={users.isError && Boolean(users.data)}
@@ -154,35 +232,43 @@ export default function UserSettingsTab() {
       ) : (
         <>
           <ProTable<ManagedUser>
+            className="settings-list-table"
             aria-label="사용자 목록"
             rowKey="username"
-            dataSource={users.data.items}
-            columns={columns}
+            dataSource={users.data.items.filter(
+              (item) =>
+                item.username.toLowerCase().includes(search.toLowerCase()) &&
+                (!roleFilter || item.role === roleFilter),
+            )}
+            columns={columns.map((column, index) => ({
+              ...column,
+              width: `${[200, 184, 255, 120, 230, 163][index] / 11.52}%`,
+            }))}
             search={false}
             options={false}
             pagination={false}
-            scroll={{ x: 'max-content' }}
+            scroll={{ x: 1152 }}
+            tableLayout="fixed"
           />
-          <Space wrap>
-            <span>전체 {users.data.total}명</span>
-            <Button disabled={page === 0} onClick={() => setPage(page - 1)}>
-              이전
-            </Button>
-            <span>{page + 1}</span>
-            <Button
-              disabled={(page + 1) * 50 >= users.data.total}
-              onClick={() => setPage(page + 1)}
-            >
-              다음
-            </Button>
-          </Space>
+          {users.data.total > users.data.size && (
+            <PageNavigation
+              page={page + 1}
+              pageCount={Math.ceil(users.data.total / users.data.size)}
+              onChange={(next) => setPage(next - 1)}
+              disabled={users.isFetching || users.isError}
+              label="사용자 목록 페이지 이동"
+            />
+          )}
+          <p className="settings-list-note">계정 상태와 역할은 각 사용자 수정에서 확인</p>
         </>
       )}
       {draft && (
         <SettingsDialog
           id="user-settings"
+          width={editing ? 596 : 760}
+          wide={!editing}
           title={editing ? '사용자 수정' : '사용자 등록'}
-          submitLabel="저장"
+          submitLabel={editing ? '저장' : '등록'}
           isOpen
           isPending={save.isPending}
           onClose={() => {
@@ -195,7 +281,11 @@ export default function UserSettingsTab() {
           failed={save.isError}
           error={save.error}
         >
-          <LabeledField id="user-id" label="계정 ID">
+          <LabeledField
+            id="user-id"
+            label="계정 ID"
+            help={editing ? '로그인에 사용하는 변경 불가 ID입니다.' : undefined}
+          >
             <Input
               id="user-id"
               placeholder="로그인에 사용할 계정 ID"
@@ -212,12 +302,16 @@ export default function UserSettingsTab() {
             placeholder={
               editing ? '비워 두면 기존 비밀번호 유지' : '12자 이상, UTF-8 기준 72바이트 이하'
             }
-            help={editing ? '비밀번호를 변경하면 기존 로그인은 종료됩니다.' : undefined}
+            help={editing ? '변경하면 기존 로그인은 종료됩니다. 12자 이상 입력하세요.' : undefined}
             required={!editing}
             value={draft.password ?? ''}
             onChange={(password) => setDraft({ ...draft, password })}
           />
-          <LabeledField id="user-role" label="역할">
+          <LabeledField
+            id="user-role"
+            label="역할"
+            help={editing ? '역할 변경은 메뉴 사용 권한에 즉시 적용됩니다.' : undefined}
+          >
             <Select
               id="user-role"
               aria-label="역할"
@@ -235,6 +329,7 @@ export default function UserSettingsTab() {
                 .map(({ roleId: value, name: label }) => ({ value, label }))}
             />
           </LabeledField>
+          {editing && projectPicker}
           {editing && draft.username === username ? (
             <p className="field-help">내 계정의 관리자 역할과 사용 상태는 유지됩니다.</p>
           ) : (
@@ -244,30 +339,16 @@ export default function UserSettingsTab() {
               value={draft.enabled}
               trueLabel="사용"
               falseLabel="중지"
+              help={editing ? '중지하면 로그인과 API 접근이 차단됩니다.' : undefined}
               onChange={(enabled) => setDraft({ ...draft, enabled })}
             />
           )}
-          {draft.role !== 'ADMIN' && (
-            <fieldset>
-              <legend>담당 프로젝트</legend>
-              {projects.isPending ? (
-                <Loading />
-              ) : projects.isError ? (
-                <Failure message="프로젝트를 불러오지 못했습니다." />
-              ) : (
-                <Checkbox.Group
-                  value={draft.projectIds}
-                  onChange={(projectIds) => setDraft({ ...draft, projectIds })}
-                  options={(projects.data?.items ?? []).map((project) => ({
-                    value: project.project_id,
-                    label: `${project.display_name} (${project.project_id})`,
-                  }))}
-                />
-              )}
-              <Typography.Paragraph type="secondary">
-                프로젝트를 선택하지 않으면 관제 데이터에 접근할 수 없습니다.
-              </Typography.Paragraph>
-            </fieldset>
+          {!editing && projectPicker}
+          {editing && (
+            <div className="user-security-note">
+              <strong>저장 전에 계정 접근 범위를 확인하세요</strong>
+              <p>관리자 계정은 최소 1명이 사용 상태로 남아야 합니다.</p>
+            </div>
           )}
         </SettingsDialog>
       )}

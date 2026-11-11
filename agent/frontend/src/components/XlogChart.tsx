@@ -19,7 +19,9 @@ export default function XlogChart({
   rangeEnd,
   zoom,
   onZoomChange,
+  compact = false,
 }: {
+  compact?: boolean;
   items: XlogItem[];
   onSelect: (item: XlogItem) => void;
   rangeMinutes?: number;
@@ -69,12 +71,12 @@ export default function XlogChart({
       const series = [
         {
           name: 'HTTP 2xx·3xx',
-          color: theme === 'dark' ? '#4bd9f5' : '#0085a4',
+          color: compact || theme === 'dark' ? '#4bd9f5' : '#0085a4',
           matches: (item: XlogItem) => item.payload.status < 400,
         },
         {
           name: 'HTTP 4xx·5xx',
-          color: theme === 'dark' ? '#f78fa6' : '#c43a64',
+          color: compact || theme === 'dark' ? '#f78fa6' : '#c43a64',
           matches: (item: XlogItem) => item.payload.status >= 400,
         },
       ];
@@ -88,18 +90,28 @@ export default function XlogChart({
         baseOption: {
           animation: false,
           backgroundColor: 'transparent',
-          grid: { left: 62, right: 30, top: 58, bottom: 72 },
+          textStyle: { fontFamily: getComputedStyle(element.current).fontFamily, fontSize: 10 },
+          grid: compact
+            ? { left: 38, right: 8, top: 54, bottom: 66 }
+            : { left: 62, right: 20, top: 54, bottom: 70 },
           legend: {
             type: 'scroll',
-            top: 0,
+            top: compact ? 0 : 8,
             left: 0,
-            right: 90,
-            textStyle: { color, fontSize: 11 },
+            right: 'auto',
+            padding: 0,
+            textStyle: { color, fontSize: compact ? 10 : 11 },
+            itemWidth: compact ? 7 : 8,
+            itemHeight: compact ? 7 : 8,
+            itemGap: compact ? 26 : 90,
             icon: 'circle',
           },
           toolbox: {
-            top: 0,
+            top: compact ? 0 : 8,
             right: 0,
+            padding: compact ? 0 : 15,
+            itemGap: compact ? 6 : 10,
+            itemSize: compact ? 11 : 15,
             feature: { dataZoom: { yAxisIndex: 'none' }, restore: {} },
             iconStyle: { borderColor: color },
           },
@@ -117,18 +129,48 @@ export default function XlogChart({
             type: 'time',
             min: currentRange.current.min,
             max: currentRange.current.max,
-            splitNumber: 4,
-            axisLabel: { color, hideOverlap: true },
+            splitNumber: compact ? 2 : 4,
+            axisTick: { show: !compact },
+            axisLabel: {
+              color,
+              fontSize: 10,
+              hideOverlap: true,
+              ...(compact
+                ? {
+                    showMinLabel: true,
+                    showMaxLabel: true,
+                    formatter: (value: number) => {
+                      const { min, max } = currentRange.current;
+                      if (min != null && max != null && value > min + 1 && value < max - 1) {
+                        return '';
+                      }
+                      return new Date(value).toLocaleTimeString('en-GB', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                    },
+                  }
+                : {}),
+            },
             axisLine: { lineStyle: { color: '#35516e' } },
             splitLine: { show: false },
           },
           yAxis: {
             type: 'value',
             name: '응답시간 ms',
-            nameTextStyle: { color },
-            axisLabel: { color },
+            nameTextStyle: {
+              color,
+              fontSize: 10,
+              align: compact ? 'right' : 'center',
+            },
+            min: 0,
+            splitNumber: 3,
+            axisLabel: { color, fontSize: 10 },
             splitLine: {
-              lineStyle: { color: theme === 'dark' ? '#23364c' : '#e9edf4', type: 'dashed' },
+              lineStyle: {
+                color: theme === 'dark' ? '#23364c' : '#e9edf4',
+                type: 'solid',
+              },
             },
           },
           dataZoom: [
@@ -136,9 +178,14 @@ export default function XlogChart({
             {
               type: 'slider',
               bottom: 8,
-              height: 22,
+              height: 18,
+              left: compact ? 38 : 62,
+              right: compact ? 8 : 20,
+              showDetail: false,
+              showDataShadow: false,
               borderColor: 'transparent',
-              fillerColor: 'rgba(167,139,250,.18)',
+              fillerColor: theme === 'dark' ? '#c4b5fd' : '#5b21b6',
+              backgroundColor: theme === 'dark' ? '#2b415b' : '#dce3ed',
               textStyle: { color },
               ...zoomOptions(savedZoom.current),
             },
@@ -146,8 +193,8 @@ export default function XlogChart({
           series: series.map((series) => ({
             name: series.name,
             type: 'scatter',
-            symbolSize: 6,
-            itemStyle: { color: series.color, opacity: 0.8 },
+            symbolSize: compact ? 4 : 6,
+            itemStyle: { color: series.color, opacity: compact ? 1 : 0.8 },
             emphasis: { scale: 2 },
             data: currentItems.current.filter(series.matches).map((item) => ({
               value: [item.payload.started_at, item.payload.duration_ms],
@@ -156,23 +203,25 @@ export default function XlogChart({
           })),
         },
         // 좁은 카드에서는 범례와 도구 버튼을 별도 줄에 배치
-        media: [
-          {
-            query: { maxWidth: 440 },
-            option: {
-              legend: { right: 0 },
-              toolbox: { top: 30 },
-              grid: { left: 56, right: 16, top: 82 },
-            },
-          },
-          {
-            option: {
-              legend: { right: 90 },
-              toolbox: { top: 0 },
-              grid: { left: 62, right: 30, top: 58 },
-            },
-          },
-        ],
+        media: compact
+          ? []
+          : [
+              {
+                query: { maxWidth: 440 },
+                option: {
+                  legend: { left: 0, right: 'auto', top: 8, itemGap: 24 },
+                  toolbox: { top: 38 },
+                  grid: { left: 56, right: 16, top: 90 },
+                },
+              },
+              {
+                option: {
+                  legend: { left: 0, right: 'auto', top: 8, itemGap: 90 },
+                  toolbox: { top: 8 },
+                  grid: { left: 62, right: 20, top: 54 },
+                },
+              },
+            ],
       });
       chart.on('click', (event) => {
         const item = (event.data as { item?: XlogItem })?.item;
@@ -234,7 +283,7 @@ export default function XlogChart({
       chart?.dispose();
       currentChart.current = undefined;
     };
-  }, [theme, onSelect]);
+  }, [theme, onSelect, compact]);
   useEffect(() => {
     const chart = currentChart.current;
     if (!chart) {

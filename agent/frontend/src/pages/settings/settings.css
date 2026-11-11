@@ -1,0 +1,1178 @@
+/* 설정 화면에서만 사용하는 공통 목록·역할 레이아웃 */
+.monitor-settings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.monitor-settings-toolbar .ant-form-item {
+  width: 240px;
+  max-width: 100%;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.monitor-settings-toolbar .ant-select {
+  width: 100%;
+}
+
+.monitor-settings-toolbar > .ant-btn-primary {
+  margin-left: auto;
+  min-width: 160px;
+}
+
+.monitor-settings-count {
+  margin: 16px 0 20px;
+  color: var(--ant-color-text-secondary, #475467);
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.settings-content > .ant-pro-table,
+.settings-content > .ant-table-wrapper {
+  border: 1px solid var(--ant-color-border-secondary, #dce3ed);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.settings-content .ant-table-thead > tr > th {
+  background: var(--ant-color-bg-layout, #f5f7fb);
+  padding: 12px 18px;
+  font-size: 12px;
+}
+
+.settings-content .ant-table-tbody > tr > td {
+  padding: 18px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.settings-content .ant-table-tbody .ant-btn {
+  font-size: 12px;
+}
+
+.role-management {
+  display: grid;
+  grid-template-columns: minmax(280px, 376px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.role-management > .ant-card {
+  min-width: 0;
+  min-height: 576px;
+}
+
+.role-management > .ant-card:first-child {
+  align-self: start;
+  min-height: 0;
+}
+
+.role-management > .ant-card:first-child .ant-card-body {
+  padding: 16px;
+}
+
+.role-management .ant-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0;
+  border: 0;
+}
+
+.role-management .ant-list-item > .ant-btn {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  justify-content: flex-start;
+  padding: 4px 12px;
+  font-size: 12px;
+  text-align: left;
+  white-space: normal;
+}
+
+.role-management .ant-list-item > .ant-btn[aria-pressed='true'] {
+  background: transparent;
+  color: var(--ant-color-primary, #5b21b6);
+  box-shadow: none;
+}
+
+.role-management .ant-list-item-action {
+  margin-left: auto;
+}
+
+.role-management .ant-list-item-action .ant-btn {
+  padding-inline: 4px;
+  font-size: 11px;
+}
+.role-list-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.role-list-filters > .ant-input {
+  flex: 1;
+  min-width: 0;
+}
+.role-list-filters > .ant-select {
+  flex: 0 0 112px;
+}
+.role-management .role-option {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 60px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.role-management .role-option--selected {
+  border-color: color-mix(in srgb, var(--ui-brand) 20%, transparent);
+  background: var(--ant-color-primary-bg, #ede9fe);
+}
+.role-management .role-option > .ant-btn {
+  flex: 1;
+  align-self: stretch;
+  padding: 4px;
+}
+.role-management .role-option > .ant-btn > .role-option__identity {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  gap: 2px;
+  text-align: left;
+}
+.role-option__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.role-option__status,
+.role-option__id {
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.role-option__id {
+  overflow-wrap: anywhere;
+}
+.role-management .ant-list-item-action .role-member-count {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: var(--ant-color-bg-container, #fff);
+}
+
+.role-management > .ant-card:last-child h4 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.role-management > .ant-card:last-child .ant-card-body {
+  padding: 24px;
+}
+.role-management--users > .ant-card:last-child {
+  align-self: start;
+  min-height: 0;
+}
+.role-users__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.role-users__toolbar > .ant-input {
+  width: min(100%, 240px);
+}
+.role-users__count {
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+.role-users .settings-help {
+  margin: 16px 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+.role-management .role-users__list .ant-list-item {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+.role-users__list .ant-list-item[data-selected='true'] {
+  background: var(--ant-color-primary-bg, #ede9fe);
+}
+.role-users__list .ant-checkbox-wrapper {
+  align-items: center;
+  min-width: 0;
+}
+.role-users__list .ant-checkbox + span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.role-users__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border: 1px solid var(--ui-border);
+  border-radius: 50%;
+  color: var(--ui-brand);
+  background: var(--ant-color-bg-container, #fff);
+}
+.role-users__identity {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.role-users__identity strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 20px;
+}
+.role-users__identity small,
+.role-users__state {
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+.role-users__state {
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .role-management {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .monitor-settings-toolbar .ant-form-item {
+    width: 100% !important;
+    flex: 1 0 100%;
+  }
+
+  .monitor-settings-toolbar > .ant-btn-primary {
+    margin-left: auto;
+  }
+}
+
+/* 설정 시안의 1440px 기준선과 목록 밀도 공유 */
+@media (min-width: 768px) {
+  .monitor-settings-heading {
+    padding-bottom: 13px;
+    margin-bottom: 26px;
+  }
+  .settings-content .monitor-settings-toolbar {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .settings-content .monitor-settings-toolbar .ant-form-item {
+    flex: none;
+    margin: 0;
+  }
+  .settings-content .monitor-settings-toolbar .ant-form-item-label {
+    height: 22px;
+    padding: 0 0 2px;
+    box-sizing: border-box;
+    line-height: 20px;
+  }
+  .settings-content .monitor-settings-toolbar .ant-form-item-label > label {
+    height: 20px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .settings-content .monitor-settings-toolbar :is(.ant-select, .ant-input) {
+    height: 38px;
+  }
+  .settings-content .monitor-settings-toolbar > .ant-btn {
+    height: 37px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .settings-content .settings-search {
+    width: 72px;
+  }
+  .settings-content .monitor-settings-count {
+    margin: 0 0 12px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .settings-content .ant-pro-table.settings-list-table {
+    overflow: hidden;
+    border: 0;
+    border-radius: 9px;
+    outline: 1px solid var(--ui-border);
+    outline-offset: -1px;
+    box-shadow: inset 0 0 0 1px var(--ui-border);
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-table {
+    background: var(--ui-surface);
+    border-radius: 0;
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-table-container::after {
+    position: static;
+    display: block;
+    width: 100%;
+    height: 22px;
+    background: var(--ui-surface);
+    box-shadow: none;
+    content: '';
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-table-thead > tr > th {
+    height: 49px;
+    padding: 14px 20px 15px;
+    border: 0;
+    color: var(--ui-muted);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 20px;
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-table-thead > tr > th::before {
+    display: none;
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-table-tbody > tr > td {
+    height: var(--settings-row-height, 66px);
+    padding: 18px 8px 18px 20px;
+    border-color: var(--ui-border);
+    vertical-align: top;
+    color: var(--ui-muted);
+    font-size: 13px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-table-tbody > tr > td:first-child {
+    color: var(--ui-text);
+    font-weight: 700;
+  }
+  .settings-content .ant-pro-table.settings-list-table :is(.ant-btn, .ant-tag) {
+    height: 20px;
+    min-height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 20px;
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-btn:not(.ant-btn-dangerous) {
+    color: var(--ui-muted);
+  }
+  .settings-content .ant-pro-table.settings-list-table code {
+    font: inherit;
+  }
+  .settings-projects .monitor-settings-toolbar .ant-form-item {
+    width: 232px;
+  }
+  .settings-projects {
+    --settings-note-gap: 57px;
+  }
+  .settings-projects .monitor-settings-toolbar > .ant-btn-primary {
+    min-width: 162px;
+  }
+  .settings-instances {
+    --settings-row-height: 72px;
+    --settings-note-gap: 25px;
+  }
+  .settings-instances .monitor-settings-toolbar .ant-form-item:nth-child(2) {
+    width: 190px;
+  }
+  .settings-instances .monitor-settings-toolbar > .ant-btn-primary {
+    min-width: 168px;
+  }
+  .settings-certificates .monitor-settings-toolbar .ant-form-item:first-child {
+    width: 238px;
+  }
+  .settings-certificates {
+    --settings-note-gap: 59px;
+  }
+  .settings-certificates .monitor-settings-toolbar .ant-form-item:nth-child(2) {
+    width: 186px;
+  }
+  .settings-certificates .monitor-settings-toolbar > .ant-btn-primary {
+    min-width: 188px;
+  }
+  .settings-users {
+    --settings-row-height: 69px;
+    --settings-note-gap: 48px;
+  }
+  .settings-users .monitor-settings-toolbar .ant-form-item:first-child {
+    width: 235px;
+  }
+  .settings-users .monitor-settings-toolbar .ant-form-item:nth-child(2) {
+    width: 185px;
+  }
+  .settings-users .monitor-settings-toolbar > .ant-btn-primary {
+    min-width: 150px;
+  }
+  .settings-roles {
+    padding-top: 4px;
+  }
+  .settings-roles .role-management > .ant-card:first-child {
+    border: 0;
+    outline: 1px solid var(--ui-border);
+    outline-offset: -1px;
+  }
+  .settings-roles .role-management > .ant-card:first-child .ant-card-head {
+    position: relative;
+    min-height: 60px;
+    padding: 22px 20px 10px 22px;
+  }
+  .settings-roles .role-management > .ant-card:first-child .ant-card-head-title {
+    font-size: 18px;
+    line-height: 28px;
+  }
+  .settings-roles .role-management > .ant-card:first-child .ant-card-extra {
+    position: absolute;
+    top: 18px;
+    right: 21px;
+  }
+  .settings-roles .role-management > .ant-card:first-child .ant-card-extra .ant-btn {
+    width: 75px;
+    height: 37px;
+    min-width: 0;
+  }
+  .settings-roles .role-management > .ant-card:first-child .ant-card-body {
+    padding: 10px 20px 10px 22px;
+  }
+  .settings-roles .role-list-filters {
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .settings-roles .role-list-filters .ant-form-item {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .settings-roles .role-list-filters .ant-form-item:last-child {
+    flex: 0 0 126px;
+  }
+  .settings-roles .role-list-filters .ant-form-item-label {
+    height: 22px;
+    padding: 0 0 2px;
+    line-height: 20px;
+  }
+  .settings-roles .role-list-filters .ant-form-item-label > label {
+    height: 20px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .settings-roles .role-list-filters :is(.ant-input, .ant-select) {
+    width: 100%;
+    height: 38px;
+  }
+  .settings-roles .role-management > .ant-card:first-child .ant-list {
+    margin-left: -8px;
+    margin-right: -6px;
+  }
+  .settings-roles .role-management .role-option {
+    min-height: 58px;
+    margin-top: 6px;
+    padding-block: 0;
+  }
+  .settings-roles .role-management .role-option:first-child {
+    margin-top: 0;
+  }
+  .role-detail-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 32px;
+  }
+  .role-detail-heading > .ant-btn {
+    height: 37px;
+    width: 108px;
+    flex-shrink: 0;
+  }
+  .settings-roles .role-management > .ant-card:last-child {
+    border: 0;
+    outline: 1px solid var(--ui-border);
+    outline-offset: -1px;
+  }
+  .settings-roles .role-management:not(.role-management--users) > .ant-card:last-child {
+    min-height: 577px;
+  }
+  .role-permissions > .ant-pro-table {
+    min-height: 325px;
+    border: 0;
+    border-radius: 0;
+    overflow: hidden;
+    background: var(--ui-surface);
+  }
+  .settings-roles .role-permissions .ant-table-wrapper .ant-table-thead > tr > th {
+    height: 40px;
+    padding: 8px 6px 8px 18px;
+    font-size: 12px;
+    line-height: 22px;
+  }
+  .role-permissions .ant-table-thead > tr > th::before {
+    display: none;
+  }
+  .settings-roles .role-permissions .ant-table-wrapper .ant-table-tbody > tr > td {
+    height: 64px;
+    padding: 20px 6px 20px 18px;
+    font-size: 12px;
+    line-height: 22px;
+  }
+  .role-permission-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 32px;
+  }
+  .role-permission-actions > .ant-btn {
+    width: 125px;
+    height: 37px;
+  }
+  .settings-menus > .ant-typography:first-child {
+    margin: 12px 0 28px;
+    font-size: 13px;
+    line-height: 23px;
+  }
+  .settings-menus {
+    --settings-note-gap: 55px;
+  }
+  .settings-audit {
+    --settings-row-height: 67px;
+  }
+  .settings-audit .monitor-settings-toolbar {
+    padding-top: 6px;
+    margin-bottom: 51px;
+  }
+  .settings-audit .monitor-settings-toolbar .ant-form-item:first-child {
+    width: 230px;
+  }
+  .settings-audit .settings-search {
+    width: 80px;
+  }
+  .settings-audit-refresh {
+    margin-left: auto;
+    color: var(--ui-muted);
+    font-size: 12px;
+    line-height: 38px;
+  }
+  .settings-audit .ant-collapse {
+    border-color: var(--ui-border);
+    border-radius: 6px;
+    background: var(--ui-surface);
+  }
+  .settings-audit .ant-collapse > .ant-collapse-item > .ant-collapse-header {
+    align-items: center;
+    min-height: 24px;
+    padding: 0 10px;
+    font-size: 12px;
+    line-height: 22px;
+  }
+  .settings-audit .ant-collapse-expand-icon {
+    height: 22px;
+  }
+  .settings-audit > .settings-help {
+    margin: 12px 0 0;
+    color: var(--ui-muted);
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .settings-audit-note {
+    margin: 21px 0 0;
+    color: var(--ui-muted);
+    font-size: 11px;
+    line-height: 20px;
+  }
+}
+.settings-list-note {
+  margin: var(--settings-note-gap, 54px) 0 0;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 20px;
+}
+.settings-status[data-enabled='true'] {
+  color: var(--ui-success);
+}
+.settings-status[data-enabled='false'] {
+  color: var(--ui-danger);
+}
+
+/* 등록은 공통 32px 필드, 상세 수정은 시안의 넓은 입력 규격 적용 */
+.monitor-form-modal:has(#create-instance-form) .ant-form-item-extra {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.monitor-dialog-note {
+  margin: 0 auto 0 0;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 19px;
+}
+.instance-edit-compact-note {
+  display: none;
+}
+.monitor-form-modal:has(#user-settings-form.monitor-form-stack) .ant-modal-header {
+  min-height: 74px;
+  padding-left: 31px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.monitor-form-modal:has(#user-settings-form.monitor-form-stack) .ant-modal-title {
+  font-size: 22px;
+  line-height: 33px;
+}
+.monitor-form-modal:has(#user-settings-form.monitor-form-stack) .ant-modal-body {
+  padding: 20px 31px 16px;
+}
+.monitor-form-modal #user-settings-form.monitor-form-stack {
+  gap: 0;
+}
+.monitor-form-modal #user-settings-form.monitor-form-stack > .ant-form-item {
+  min-height: 92px;
+}
+.monitor-form-modal #user-settings-form.monitor-form-stack .ant-form-item-label {
+  height: 24px;
+  padding: 0 0 4px;
+  line-height: 20px;
+}
+.monitor-form-modal #user-settings-form.monitor-form-stack .ant-form-item-label > label {
+  height: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.monitor-form-modal #user-settings-form.monitor-form-stack :is(.ant-input, .ant-select) {
+  height: 42px;
+}
+.monitor-form-modal #user-settings-form.monitor-form-stack .ant-form-item-extra {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 18px;
+  min-height: 18px;
+}
+.user-security-note {
+  margin-top: 8px;
+  min-height: 71px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ant-color-bg-layout, #f5f7fb);
+  box-sizing: border-box;
+}
+.user-security-note strong {
+  display: block;
+  font-size: 13px;
+  line-height: 21px;
+}
+.user-security-note p {
+  margin: 6px 0 0;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+.monitor-form-modal:has(#user-settings-form.monitor-form-stack) .ant-modal-footer {
+  min-height: 86px;
+  padding-inline: 31px;
+  border-top: 1px solid var(--ui-border);
+}
+.monitor-form-modal:has(#user-settings-form.monitor-form-stack) .ant-modal-footer .ant-btn {
+  min-width: 86px;
+  height: 39px;
+}
+.monitor-form-modal:has(#user-settings-form.monitor-form-stack) .ant-modal-footer .ant-btn-primary {
+  min-width: 96px;
+}
+.monitor-form-modal:has(#user-settings-form.monitor-form-stack)
+  .ant-modal-footer
+  .ant-space-item
+  + .ant-space-item {
+  margin-left: 5px;
+}
+.monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-header {
+  padding-left: 32px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-title {
+  font-size: 22px;
+  line-height: 32px;
+}
+.monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-body {
+  padding: 20px 32px 0;
+}
+.monitor-form-modal form[id^='edit-instance'] .ant-form-item {
+  margin: 0;
+}
+.monitor-form-modal form[id^='edit-instance'] .ant-form-item-label {
+  height: 23px;
+  padding: 0 0 4px;
+  line-height: 19px;
+}
+.monitor-form-modal form[id^='edit-instance'] .ant-form-item-label > label {
+  height: 19px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 19px;
+}
+.monitor-form-modal form[id^='edit-instance'] :is(.ant-input, .ant-input-number, .ant-select) {
+  height: 40px;
+}
+.monitor-form-modal form[id^='edit-instance'] .ant-input-number-input {
+  height: 38px;
+}
+.monitor-form-modal form[id^='edit-instance'] .ant-form-item-extra {
+  margin-top: 5px;
+  min-height: 18px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.monitor-form-modal form[id^='edit-instance'] .monitor-form-section {
+  margin: 0;
+  padding-top: 18px;
+  font-size: 16px;
+  line-height: 25px;
+}
+.monitor-form-modal form[id^='edit-instance'] .instance-edit-basics {
+  padding: 0;
+  border: 0;
+}
+.monitor-form-modal form[id^='edit-instance'] .instance-edit-checks {
+  padding-top: 13px;
+}
+.instance-edit-transport {
+  position: relative;
+  min-height: 76px;
+  margin-bottom: 18px;
+  padding: 9px 15px;
+  border-radius: 8px;
+  background: var(--ant-color-primary-bg, #ede9fe);
+  box-sizing: border-box;
+}
+.instance-edit-transport > span:first-child {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ui-brand);
+  line-height: 21px;
+}
+.instance-edit-transport .transport-panel-heading > [role='status'] {
+  position: absolute;
+  top: 9px;
+  left: 106px;
+}
+.instance-edit-transport .transport-panel {
+  position: static;
+}
+.instance-edit-transport .transport-panel-heading > .ant-btn {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  width: 112px;
+  height: 38px;
+}
+.instance-edit-transport .transport-panel > .ant-card-body > .ant-typography {
+  display: none;
+}
+.instance-edit-transport > .field-help {
+  margin: 3px 128px 0 0;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+.instance-edit-transport .ant-alert {
+  margin-top: 48px;
+}
+.instance-edit-enabled .ant-form-item-extra {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.monitor-form-modal:has(.instance-edit-error) .ant-modal-body > .ant-alert-error {
+  display: none;
+}
+.instance-edit-error.ant-alert {
+  min-height: 58px;
+  padding: 10px 14px;
+}
+.instance-edit-error .ant-alert-title,
+.instance-edit-error .ant-alert-description {
+  font-size: 11px;
+  line-height: 18px;
+}
+.instance-edit-error .ant-alert-description {
+  margin-top: 2px;
+}
+.settings-delete-dialog .ant-modal-header {
+  min-height: 74px;
+  padding-inline: 28px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.settings-delete-dialog .ant-modal-title {
+  font-size: 24px;
+  line-height: 33px;
+}
+.settings-delete-dialog .ant-modal-body {
+  min-height: 243px;
+  padding: 24px 28px 22px;
+  box-sizing: border-box;
+}
+.settings-delete-content > strong {
+  display: block;
+  color: var(--ui-danger);
+  font-size: 19px;
+  line-height: 27px;
+}
+.settings-delete-content > p {
+  margin: 14px 0 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 19px;
+}
+.settings-delete-content > .settings-delete-target {
+  margin-top: 15px;
+  color: var(--ui-text);
+  font-size: 14px;
+  line-height: 22px;
+}
+.settings-delete-warning {
+  min-height: 79px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--ant-color-error-border, #ffccc7);
+  border-radius: 8px;
+  background: var(--ant-color-error-bg, #fff2f0);
+  box-sizing: border-box;
+}
+.settings-delete-warning p {
+  margin: 0;
+  color: var(--ui-danger);
+  font-size: 12px;
+  line-height: 19px;
+}
+.settings-delete-warning p + p {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.settings-delete-dialog .ant-modal-footer {
+  min-height: 89px;
+  padding-inline: 28px;
+  border-top: 1px solid var(--ui-border);
+}
+.settings-delete-dialog .ant-modal-footer .ant-btn {
+  min-width: 84px;
+  height: 38px;
+}
+@media (min-width: 1101px) {
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-body {
+    height: 789px;
+  }
+  .monitor-form-modal form[id^='edit-instance'] {
+    gap: 0 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows:
+      38px minmax(97px, auto) minmax(81px, auto) minmax(87px, auto) 58px minmax(93px, auto)
+      minmax(94px, auto) 53px minmax(90px, auto) minmax(78px, auto);
+    grid-template-areas: 'basics basics' 'id name' 'environment url' 'token token' 'connection connection' 'mode poll' 'transport transport' 'checks checks' 'xlog api' 'enabled error';
+  }
+  .instance-edit-basics {
+    grid-area: basics;
+  }
+  .instance-edit-id {
+    grid-area: id;
+  }
+  .instance-edit-name {
+    grid-area: name;
+  }
+  .instance-edit-environment {
+    grid-area: environment;
+  }
+  .instance-edit-url {
+    grid-area: url;
+  }
+  .instance-edit-token {
+    grid-area: token;
+  }
+  .instance-edit-connection {
+    grid-area: connection;
+  }
+  .instance-edit-mode {
+    grid-area: mode;
+  }
+  .instance-edit-poll {
+    grid-area: poll;
+  }
+  .instance-edit-transport {
+    grid-area: transport;
+  }
+  .instance-edit-checks {
+    grid-area: checks;
+  }
+  .instance-edit-xlog {
+    grid-area: xlog;
+  }
+  .instance-edit-api {
+    grid-area: api;
+  }
+  .instance-edit-enabled {
+    grid-area: enabled;
+  }
+  .instance-edit-error {
+    grid-area: error;
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-footer {
+    min-height: 93px;
+    align-items: flex-start;
+    padding: 16px 32px 37px;
+    border-top: 1px solid var(--ui-border);
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-footer .ant-btn {
+    height: 38px;
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .monitor-dialog-note {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 1100px) {
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-header {
+    min-height: 70px;
+    padding-left: 24px;
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-title {
+    font-size: 22px;
+    line-height: 30px;
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-body {
+    padding-inline: 24px;
+    height: 482px;
+    max-height: calc(100dvh - 286px);
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-footer {
+    min-height: 88px;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 4px 0;
+    padding: 14px 24px;
+    border-top: 1px solid var(--ui-border);
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .monitor-dialog-note {
+    flex: 0 0 100%;
+    margin: 0;
+    text-align: left;
+    line-height: 20px;
+  }
+  .instance-edit-wide-note {
+    display: none;
+  }
+  .instance-edit-compact-note {
+    display: block;
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-footer .ant-btn {
+    height: 36px;
+    min-width: 90px;
+  }
+  .monitor-form-modal:has(form[id^='edit-instance']) .ant-modal-footer .ant-btn-primary {
+    min-width: 108px;
+  }
+  .monitor-form-modal:has(form[id^='edit-instance'])
+    .ant-modal-footer
+    .ant-space-item
+    + .ant-space-item {
+    margin-left: 4px;
+  }
+}
+
+/* 설정 폼의 입력 타이포그래피는 공통 피그마 필드와 동일하게 유지 */
+.monitor-form-modal:has(
+  form[id*='instance'],
+  #user-settings-form,
+  #create-project-form,
+  #role-settings-form,
+  #menu-settings-form
+),
+.certificate-form-dialog {
+  --ant-font-size: 13px;
+}
+.monitor-form-modal:has(
+    form[id*='instance'],
+    #user-settings-form,
+    #create-project-form,
+    #role-settings-form,
+    #menu-settings-form
+  )
+  :is(.ant-input, .ant-select, .ant-input-number-input),
+.certificate-form-dialog :is(.ant-input, .ant-select, .ant-input-number-input) {
+  font-size: 13px;
+}
+@media (min-width: 1200px) {
+  .settings-roles .role-permissions .ant-table-wrapper .ant-table-thead > tr > th {
+    font-weight: 400;
+  }
+  .settings-content .ant-pro-table.settings-list-table .ant-table-tbody > tr > td:first-child {
+    font-weight: 400;
+  }
+  :is(.settings-projects, .settings-instances, .settings-users)
+    > .ant-pro-table.settings-list-table
+    .ant-table-tbody
+    > tr
+    > td:first-child {
+    font-weight: 700;
+  }
+  .settings-roles .role-permissions .ant-checkbox-checked {
+    background: transparent;
+    border-color: transparent;
+  }
+  .settings-roles .role-permissions .ant-checkbox-checked::after {
+    border-color: var(--ui-brand);
+  }
+}
+
+.settings-roles .role-permissions .ant-table-thead > tr > th:first-child {
+  border-start-start-radius: 0;
+}
+.settings-roles .role-permissions .ant-table-thead > tr > th:last-child {
+  border-start-end-radius: 0;
+}
+
+.user-management-tabs > .ant-tabs-nav {
+  margin: 0 0 16px;
+  min-height: 40px;
+}
+.user-management-tabs > .ant-tabs-nav .ant-tabs-tab {
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 22px;
+}
+.registration-count {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  margin-left: 6px;
+  background: var(--ant-color-primary-bg, #f1ebff);
+  color: var(--ant-color-primary, #5b21b6);
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 20px;
+}
+.registration-toolbar .ant-form-item:first-child {
+  width: 300px;
+}
+.registration-toolbar .ant-form-item:nth-child(2) {
+  width: 200px;
+}
+.registration-requests > .ant-alert {
+  margin-bottom: 16px;
+}
+.settings-content .registration-list-table .ant-table-tbody > tr > td {
+  height: 72px;
+  overflow-wrap: anywhere;
+}
+.registration-review .ant-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.registration-applicant {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px;
+  background: var(--ant-color-bg-layout, #f5f7fb);
+  border: 0;
+  border-radius: 8px;
+}
+.registration-applicant > div {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.registration-applicant span {
+  color: var(--ant-color-text-secondary, #64748b);
+  font-size: 12px;
+}
+.registration-assignments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.registration-review .ant-select {
+  width: 100%;
+}
+.registration-review .ant-form-item {
+  margin: 0;
+}
+.registration-review .field-help {
+  margin: 0;
+}
+.registration-outcome p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 575px) {
+  .registration-assignments {
+    grid-template-columns: 1fr;
+  }
+}
+
+.registration-review .ant-modal-title {
+  font-size: 22px;
+  line-height: 32px;
+}
+.registration-review .ant-modal-footer {
+  min-height: 72px;
+  border-top: 1px solid var(--ant-color-border, #b9c7d8);
+  gap: 8px;
+}
+.registration-review .ant-modal-footer .ant-btn {
+  height: 38px;
+  line-height: 22px;
+  margin: 0;
+}
+.registration-review
+  .ant-modal-footer
+  .ant-btn-primary:not(.ant-btn-dangerous) {
+  min-width: 96px;
+}
+.registration-applicant strong {
+  font-size: 18px;
+  line-height: 26px;
+}
+.registration-applicant > .ant-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px;
+  height: 26px;
+  margin: 0;
+  border: 0;
+}
+.registration-applicant > div > span:first-of-type {
+  font-size: 13px;
+}
+
+.registration-review .ant-modal-footer .ant-btn + .ant-btn {
+  margin-inline-start: 0;
+}

@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -11,6 +19,10 @@ vi.mock('./components/chartEngine', () => ({
 }));
 
 import settingsPageSource from './pages/SettingsPage.tsx?raw';
+
+// 실제 AntD 셸·표·모달을 함께 렌더링하므로 JSDOM의 CSS 계산과 비동기 조회에 여유 제공
+vi.setConfig({ testTimeout: 40_000 });
+configure({ asyncUtilTimeout: 15_000 });
 
 const requests: string[] = [];
 const methods: string[] = [];
@@ -283,7 +295,7 @@ test('renders eight top-level navigation choices including incident management',
   for (const label of [
     '종합 현황',
     '장애 관리',
-    '프로젝트',
+    '자원 현황',
     'API 모니터링',
     '인증서 관리',
     '설정',
@@ -294,11 +306,11 @@ test('renders eight top-level navigation choices including incident management',
 
 test('official ProLayout navigation keeps scoped links and the current route', async () => {
   app('/api-monitoring?project=sample-a');
-  await screen.findByRole('heading', { name: 'API 모니터링' });
+  await screen.findByRole('heading', { name: 'API 모니터링 · 점검 상세' });
   const layout = document.querySelector('.ant-pro-layout');
   expect(layout).toBeInTheDocument();
   expect(layout?.querySelector('.ant-pro-sider')).toBeInTheDocument();
-  expect(layout?.querySelector('.ant-pro-sider .anticon')).toBeInTheDocument();
+  expect(layout?.querySelectorAll('.ant-pro-sider .workspace-navigation-icon')).toHaveLength(8);
   expect(screen.getByRole('link', { name: 'API 모니터링' })).toHaveAttribute(
     'href',
     '/api-monitoring?project=sample-a',
@@ -321,7 +333,7 @@ test('settings navigation expands on click and becomes inaccessible when collaps
 
 test('shell exposes Monitoring brand without filler and keeps skip navigation and active location', async () => {
   app('/api-monitoring');
-  await screen.findByRole('heading', { name: 'API 모니터링' });
+  await screen.findByRole('heading', { name: 'API 모니터링 · 점검 상세' });
   expect(screen.getByRole('link', { name: '본문으로 건너뛰기' })).toHaveAttribute(
     'href',
     '#main-content',
@@ -367,37 +379,28 @@ test('mobile brand keeps a single link and a 34px decorative logo', async () => 
   expect(logo).toHaveStyle({ width: '34px', height: '34px' });
 });
 
-test('mobile page heading fits the compact 32px height constraint', async () => {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn((media: string) => ({
-      matches: media.startsWith('(max-width:'),
-      media,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-    })),
-  );
+test('page heading keeps the Figma title and breadcrumb accessible', async () => {
   app('/api-monitoring');
-  const heading = await screen.findByRole('heading', { name: 'API 모니터링' });
-  expect(heading).toHaveStyle({ fontSize: '24px' });
-  expect(
-    Number.parseFloat(heading.style.fontSize) * Number(heading.style.lineHeight),
-  ).toBeLessThanOrEqual(32);
+  const heading = await screen.findByRole('heading', { name: 'API 모니터링 · 점검 상세' });
+  expect(heading.tagName).toBe('H1');
+  expect(screen.getByRole('navigation', { name: '현재 위치' })).toHaveTextContent(
+    '점검 / API 모니터링',
+  );
 });
 
 // Vitest의 첫 lazy route 변환은 병렬 실행 시 10초 이상 걸릴 수 있음. 링크 계약은 그대로 검증.
 test('instance pages provide deterministic accessible parent links', async () => {
   app('/projects/sample-a');
-  const projectsBack = await screen.findByRole(
-    'link',
-    { name: '프로젝트 목록으로' },
-    { timeout: 25_000 },
+  expect(await screen.findByRole('heading', { name: '자원 현황' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '자원 현황' })).toHaveAttribute(
+    'href',
+    '/resources?project=sample-a',
   );
-  expect(projectsBack).toHaveAttribute('href', '/projects?project=');
-  projectsBack.focus();
-  expect(projectsBack).toHaveFocus();
+  await waitFor(() =>
+    expect(screen.getByLabelText('인스턴스 선택').closest('.ant-select')).toHaveTextContent(
+      'Live Agent',
+    ),
+  );
 
   cleanup();
   app('/projects/sample-a/instances/live-01');
@@ -409,7 +412,7 @@ test('instance pages provide deterministic accessible parent links', async () =>
   expect(instancesBack).toHaveAttribute('href', '/projects/sample-a');
   instancesBack.focus();
   expect(instancesBack).toHaveFocus();
-  expect(screen.getByRole('heading', { name: 'sample-a / live-01' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Live Agent' })).toBeInTheDocument();
 }, 40_000);
 
 test('instance disk chart uses the exact title and summary prefix without the disk identifier', async () => {
@@ -454,48 +457,52 @@ test('mobile shell marks operational mutation as desktop-only while keeping moni
   ).toHaveLength(8);
 });
 
-test('loads project instances from the authenticated production API without fixtures', async () => {
+test('legacy project address opens resources using the authenticated instance API', async () => {
   app('/projects/sample-a');
-  expect(await screen.findByText('Live Agent')).toBeInTheDocument();
-  expect(
-    screen.getByRole('table', { name: '인스턴스 목록' }).closest('.ant-pro-table'),
-  ).toBeInTheDocument();
-  expect(requests.some((url) => url.includes('/api/v1/projects/sample-a/instances'))).toBe(true);
-  expect(screen.queryByText('샘플 A 1')).not.toBeInTheDocument();
+  await screen.findByRole('heading', { name: '자원 현황' });
+  await waitFor(() =>
+    expect(screen.getByLabelText('인스턴스 선택').closest('.ant-select')).toHaveTextContent(
+      'Live Agent',
+    ),
+  );
+  expect(requests.some((url) => url.includes('/projects/sample-a/instances'))).toBe(true);
 });
 
 test('API filters and drawer operate on API results', async () => {
   app('/api-monitoring');
-  expect(await screen.findByRole('cell', { name: /외부 API.*Partner API/ })).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: /Partner API/ })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: 'Partner API' }));
   expect(await screen.findByRole('heading', { name: 'Partner API' })).toBeInTheDocument();
   expect(screen.getByLabelText('프로젝트 필터')).toBeInTheDocument();
   expect(screen.getByLabelText('인스턴스 필터')).toBeInTheDocument();
   expect(screen.getByLabelText('내외부 필터')).toBeInTheDocument();
   expect(screen.getByLabelText('상태 필터')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('검색·점검 관리·안내'));
   expect(screen.getByLabelText('API 이름')).toBeInTheDocument();
 });
 
-test('API filters have persistent visible labels associated with every control', async () => {
+test('API filters keep visible labels and expandable name search', async () => {
   app('/api-monitoring');
   await screen.findByRole('button', { name: 'Partner API' });
-  for (const label of ['프로젝트', '인스턴스', '구분', '상태', 'API 이름']) {
+  for (const label of ['사용 여부', '프로젝트', '인스턴스', '내외부', '상태']) {
     const visibleLabel = screen
       .getAllByText(label, { selector: 'label' })
-      .find((item) => item.getAttribute('for') !== 'global-project-select')!;
+      .find(
+        (item) => item.closest('.api-filter-fields') && !item.classList.contains('visually-hidden'),
+      )!;
     expect(visibleLabel).toBeVisible();
-    expect(visibleLabel).toHaveAttribute('for');
     expect(document.getElementById(visibleLabel.getAttribute('for')!)).toBeInTheDocument();
   }
   expect(screen.getByLabelText('프로젝트 필터')).toBeEnabled();
   expect(screen.getByLabelText('인스턴스 필터')).toBeDisabled();
+  fireEvent.click(screen.getByText('검색·점검 관리·안내'));
   expect(screen.getByText('입력 즉시 결과에 적용됩니다.')).toBeVisible();
 });
 
 test('certificate filters and existing certificate settings rows keep visible associated labels', async () => {
   app('/certificates');
-  await screen.findByRole('button', { name: '지금 확인' });
-  for (const label of ['프로젝트', '상태']) {
+  await screen.findByRole('table', { name: '인증서 목록' });
+  for (const label of ['만료 대상', '상태']) {
     const visibleLabel = screen
       .getAllByText(label, { selector: 'label' })
       .find((item) => item.getAttribute('for') !== 'global-project-select')!;
@@ -519,13 +526,13 @@ test('instance settings use labeled controls, guidance, and concise actions', as
   expect(screen.queryByLabelText('소속 프로젝트 ID')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('인스턴스 ID')).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '인스턴스 등록' }));
   for (const label of [
     '인스턴스 ID',
     '표시명',
     '환경',
     'Collector Base URL',
-    'Collector 토큰',
+    '등록용 토큰',
     '폴링 간격(초)',
   ]) {
     expect(screen.getAllByText(label, { selector: 'label' })[0]).toBeVisible();
@@ -562,13 +569,13 @@ test('instance rows read as text until editing is requested', async () => {
 
 test('settings polish uses labeled selects, boolean payloads, and compact action groups', async () => {
   app('/settings/instances');
-  fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 수정' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '인스턴스 live-01 수정' }, { timeout: 15_000 }),
+  );
   const api = screen.getByLabelText('인스턴스 live-01 API 자동 점검');
   const status = screen.getByLabelText('인스턴스 live-01 수집 상태');
   expect(
-    screen.getAllByText(
-      '이 인스턴스의 API 자동 실행을 허용합니다. 각 API의 사용 여부와 주기는 API 모니터링에서 설정합니다.',
-    ).length,
+    screen.getAllByText('개별 API의 사용 여부와 주기는 API 모니터링에서 설정합니다.').length,
   ).toBeGreaterThan(0);
   expect(api).toHaveAttribute('role', 'combobox');
   expect(status).toHaveAttribute('role', 'combobox');
@@ -591,11 +598,11 @@ test('settings polish uses labeled selects, boolean payloads, and compact action
 test('project settings rows expose project ID, XLog usage and delete action', async () => {
   app('/settings/projects');
   const table = await screen.findByRole('table', { name: '프로젝트 설정' });
-  expect(table.querySelectorAll('th')).toHaveLength(3);
+  expect(table.querySelectorAll('th')).toHaveLength(5);
   expect(table).toHaveTextContent('XLog 수집');
   expect(table).toHaveTextContent('프로젝트');
   expect(table).toHaveTextContent('작업');
-  expect(table).not.toHaveTextContent('표시명');
+  expect(table).toHaveTextContent('표시명');
   expect(table).not.toHaveTextContent('프로젝트 상태');
   expect(screen.queryByLabelText('프로젝트 sample-a 표시명')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('프로젝트 sample-a 프로젝트 상태')).not.toBeInTheDocument();
@@ -608,10 +615,14 @@ test('project settings rows expose project ID, XLog usage and delete action', as
 
 test('list connection management starts and stops without saving settings or running a diagnostic', async () => {
   app('/settings/instances');
-  const manage = await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' });
+  const manage = await screen.findByRole(
+    'button',
+    { name: '인스턴스 live-01 연결 관리' },
+    { timeout: 15_000 },
+  );
   expect(requests.some((url) => url.endsWith('/connection'))).toBe(false);
   fireEvent.click(manage);
-  const dialog = within(screen.getByRole('dialog', { name: '인스턴스 live-01 연결 관리' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '인스턴스 live-01 연결 관리' }));
   const start = await dialog.findByRole('button', { name: '연결 시작' });
   expect(requests.some((url) => url.endsWith('/connection/start'))).toBe(false);
   fireEvent.click(start);
@@ -635,7 +646,9 @@ test('list connection management starts and stops without saving settings or run
 test('successful connection tests are acknowledged', async () => {
   cleanup();
   app('/settings/instances');
-  fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }, { timeout: 15_000 }),
+  );
   fireEvent.click(await screen.findByRole('button', { name: '연결 확인' }));
   await waitFor(() => expect(screen.getByText('연결 테스트에 성공했습니다.')).toBeVisible());
 });
@@ -647,14 +660,14 @@ test('settings tables and threshold toolbar retain complete labels', async () =>
 
   cleanup();
   app('/settings/thresholds');
-  expect(await screen.findByRole('combobox', { name: '프로젝트' })).toBeVisible();
+  expect(await screen.findByRole('combobox', { name: '프로젝트 선택' })).toBeVisible();
   expect(screen.getByLabelText('인스턴스')).toBeDisabled();
 });
 
 test('project permanent delete is default-safe and calls the explicit endpoint after confirmation', async () => {
   app('/settings/projects');
   fireEvent.click(await screen.findByRole('button', { name: '삭제' }));
-  expect(screen.getByRole('dialog', { name: '프로젝트 sample-a 영구 삭제' })).toBeVisible();
+  expect(await screen.findByRole('dialog', { name: '프로젝트 sample-a 영구 삭제' })).toBeVisible();
   expect(screen.getByText(/하위 인스턴스, 인증서, 모든 기록과 설정/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
   expect(requests.some((url) => url.endsWith('/projects/sample-a/permanent'))).toBe(false);
@@ -671,7 +684,7 @@ test('project permanent delete is default-safe and calls the explicit endpoint a
 test('instance permanent delete names its target and calls the explicit endpoint', async () => {
   app('/settings/instances');
   fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 삭제' }));
-  expect(screen.getByRole('dialog', { name: '인스턴스 live-01 영구 삭제' })).toBeVisible();
+  expect(await screen.findByRole('dialog', { name: '인스턴스 live-01 영구 삭제' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '인스턴스 live-01 영구 삭제 확인' }));
   await waitFor(() =>
     expect(
@@ -692,13 +705,15 @@ test('instance project dropdown uses enabled projects and deterministic first se
     expect(project.closest('.ant-select')).toHaveTextContent('Sample A (sample-a)'),
   );
   expect(requests.some((url) => url.includes('/api/v1/projects'))).toBe(true);
-  expect(screen.getByRole('button', { name: '등록' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '인스턴스 등록' })).toBeEnabled();
 });
 
 test('connection test translates safe code and never exposes server details', async () => {
   connectionFailureCode = 'AUTH_ERROR';
   app('/settings/instances');
-  fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }, { timeout: 15_000 }),
+  );
   fireEvent.click(await screen.findByRole('button', { name: '연결 확인' }));
   await waitFor(() =>
     expect(
@@ -711,7 +726,9 @@ test('connection test translates safe code and never exposes server details', as
 test('connection test explains an invalid allowlist file without exposing server details', async () => {
   connectionFailureCode = 'ALLOWLIST_CONFIG_ERROR';
   app('/settings/instances');
-  fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }, { timeout: 15_000 }),
+  );
   fireEvent.click(await screen.findByRole('button', { name: '연결 확인' }));
   await waitFor(() =>
     expect(
@@ -744,7 +761,9 @@ test('an internal check can run from instance detail and refresh its result', as
 test('connection test shows safe guidance without a structured error code', async () => {
   connectionFailureCode = '';
   app('/settings/instances');
-  fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '인스턴스 live-01 연결 관리' }, { timeout: 15_000 }),
+  );
   fireEvent.click(await screen.findByRole('button', { name: '연결 확인' }));
   await waitFor(() =>
     expect(
@@ -755,14 +774,14 @@ test('connection test shows safe guidance without a structured error code', asyn
 
 test('registration starts from a toolbar action rather than an always-open form', async () => {
   app('/settings/instances');
-  const button = await screen.findByRole('button', { name: '등록' });
+  const button = await screen.findByRole('button', { name: '인스턴스 등록' });
   expect(screen.getByRole('group', { name: '인스턴스 등록 작업' })).toContainElement(button);
   expect(button).toBeVisible();
   await waitFor(() => expect(button).toBeEnabled());
   expect(document.getElementById('create-instance-form')).toBeNull();
 
   fireEvent.click(button);
-  expect(screen.getByRole('dialog', { name: '인스턴스 등록' })).toContainElement(
+  expect(await screen.findByRole('dialog', { name: '인스턴스 등록' })).toContainElement(
     document.getElementById('create-instance-form'),
   );
 });
@@ -770,11 +789,12 @@ test('registration starts from a toolbar action rather than an always-open form'
 test('API filter request transmits project, instance, direction, status, and name together', async () => {
   app('/api-monitoring');
   await screen.findByRole('button', { name: 'Partner API' });
-  await selectOption(screen.getByLabelText('프로젝트 필터'), 'Sample A (sample-a)');
+  await selectOption(screen.getByLabelText('프로젝트 필터'), 'Sample A');
   await waitFor(() => expect(screen.getByLabelText('인스턴스 필터')).toBeEnabled());
-  await selectOption(screen.getByLabelText('인스턴스 필터'), 'Live Agent (live-01)');
+  await selectOption(screen.getByLabelText('인스턴스 필터'), 'Live Agent');
   await selectOption(screen.getByLabelText('내외부 필터'), '내부 API');
   await selectOption(screen.getByLabelText('상태 필터'), '장애');
+  fireEvent.click(screen.getByText('검색·점검 관리·안내'));
   fireEvent.change(screen.getByLabelText('API 이름'), { target: { value: 'Partner API' } });
 
   await waitFor(() =>
@@ -791,7 +811,7 @@ test('API filter request transmits project, instance, direction, status, and nam
       }),
     ).toBe(true),
   );
-});
+}, 40_000);
 
 test('API project and instance filters use registered dependent options and clear stale instance', async () => {
   app('/api-monitoring');
@@ -801,12 +821,12 @@ test('API project and instance filters use registered dependent options and clea
   await waitFor(() => expect(project.closest('.ant-select')).toHaveTextContent('전체 프로젝트'));
   expect(instance).toBeDisabled();
   expect(instance.closest('.ant-select')).toHaveTextContent('프로젝트를 먼저 선택하세요');
-  await selectOption(project, 'Sample A (sample-a)');
+  await selectOption(project, 'Sample A');
   instance = await screen.findByLabelText('인스턴스 필터');
   project = screen.getByLabelText('프로젝트 필터');
   await waitFor(() => expect(instance).toBeEnabled());
-  expect(instance.closest('.ant-select')).toHaveTextContent('전체 인스턴스');
-  await selectOption(instance, 'Live Agent (live-01)');
+  expect(instance.closest('.ant-select')).toHaveTextContent('전체');
+  await selectOption(instance, 'Live Agent');
   await waitFor(() =>
     expect(
       requests.some(
@@ -818,16 +838,17 @@ test('API project and instance filters use registered dependent options and clea
   instance = await screen.findByLabelText('인스턴스 필터');
   expect(instance.closest('.ant-select')).toHaveTextContent('프로젝트를 먼저 선택하세요');
   await waitFor(() => expect(requests.slice(-1)[0]).not.toContain('instance=live-01'));
-});
+}, 40_000);
 
-test('certificate list uses registered project select and explains project scope', async () => {
+test('certificate list uses only the header project scope', async () => {
   app('/certificates');
-  const project = await screen.findByLabelText('프로젝트 필터');
+  const project = await screen.findByLabelText('프로젝트 선택');
+  expect(screen.queryByLabelText('프로젝트 필터')).not.toBeInTheDocument();
   expect(project).toHaveAttribute('role', 'combobox');
   await waitFor(() => expect(project.closest('.ant-select')).toHaveTextContent('전체 프로젝트'));
-  expect(screen.getByText('프로젝트별 인증서를 관리합니다.')).toBeVisible();
+  expect(screen.queryByRole('link', { name: '인증서 설정 →' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/인스턴스 필터/)).not.toBeInTheDocument();
-  await selectOption(project, 'Sample A (sample-a)');
+  await selectOption(project, 'Sample A');
   await waitFor(() =>
     expect(
       requests.some(
@@ -850,12 +871,12 @@ test('certificate settings require a registered project select', async () => {
   expect(project.closest('.ant-select')).toHaveTextContent('Sample A (sample-a)');
 });
 
-test('certificate creation uses ProTable and an Ant Design Modal with ProForm', async () => {
+test('certificate creation uses ProTable and an Ant Design Modal with a labeled form', async () => {
   app('/settings/certificates');
   fireEvent.click(await screen.findByRole('button', { name: '인증서 대상 등록' }));
-  const dialog = screen.getByRole('dialog', { name: '인증서 대상 등록' });
+  const dialog = await screen.findByRole('dialog', { name: '인증서 대상 등록' });
   expect(dialog.closest('.ant-modal')).toBeInTheDocument();
-  expect(dialog.querySelector('.ant-pro-form')).toBeInTheDocument();
+  expect(dialog.querySelector('form.monitor-form-grid')).toBeInTheDocument();
   expect(
     screen.getByRole('table', { name: '인증서 대상 설정' }).closest('.ant-pro-table'),
   ).toBeInTheDocument();
@@ -865,7 +886,9 @@ test('certificate edit preserves the target and persists its interval', async ()
   app('/settings/certificates');
   fireEvent.click(await screen.findByRole('button', { name: '인증서 41 수정' }));
   expect(
-    screen.getByRole('dialog', { name: '인증서 대상 수정' }).querySelector('.ant-pro-form'),
+    (await screen.findByRole('dialog', { name: '인증서 대상 수정' })).querySelector(
+      'form.monitor-form-grid',
+    ),
   ).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('인증서 41 점검 간격'), { target: { value: '120' } });
   fireEvent.click(screen.getByRole('button', { name: '인증서 41 저장' }));
@@ -882,19 +905,19 @@ test('certificate edit preserves the target and persists its interval', async ()
 test('settings never repopulates an agent token', async () => {
   app('/settings/instances');
   await screen.findByText('live-01');
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
-  const token = screen.getByLabelText(/Collector 토큰/);
+  fireEvent.click(screen.getByRole('button', { name: '인스턴스 등록' }));
+  const token = screen.getByLabelText('등록용 토큰');
   expect(token).toHaveAttribute('type', 'password');
   expect(token).toHaveValue('');
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
   fireEvent.click(screen.getByRole('button', { name: '인스턴스 live-01 수정' }));
-  expect(screen.getByRole('dialog', { name: '인스턴스 수정' })).toBeInTheDocument();
+  expect(await screen.findByRole('dialog', { name: '인스턴스 수정' })).toBeInTheDocument();
   expect(screen.queryByText('표시명 (live-01)')).not.toBeInTheDocument();
   const existing = screen.getByLabelText('새 토큰');
   expect(existing).toHaveAttribute('type', 'password');
   expect(existing).toHaveValue('');
-});
+}, 40_000);
 
 test('project list removal of edit controls cannot issue a project update', async () => {
   app('/settings/projects');
@@ -906,13 +929,13 @@ test('project list removal of edit controls cannot issue a project update', asyn
 test('instance create rejects a token shorter than 32 UTF-8 bytes without sending it', async () => {
   app('/settings/instances');
   await screen.findByText('live-01');
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '인스턴스 등록' }));
   fireEvent.change(screen.getByLabelText('인스턴스 ID'), { target: { value: 'new-one' } });
   fireEvent.change(screen.getByLabelText('인스턴스 표시명'), { target: { value: 'New one' } });
   fireEvent.change(screen.getByLabelText('Collector Base URL'), {
     target: { value: 'https://agent.example' },
   });
-  fireEvent.change(screen.getByLabelText(/Collector 토큰/), {
+  fireEvent.change(screen.getByLabelText('등록용 토큰'), {
     target: { value: '1234567890123456789012345678901' },
   });
   fireEvent.submit(document.getElementById('create-instance-form')!);
@@ -921,11 +944,13 @@ test('instance create rejects a token shorter than 32 UTF-8 bytes without sendin
   ).toBeInTheDocument();
   expect(methods).not.toContain('POST');
   expect(JSON.stringify(bodies)).not.toContain('1234567890123456789012345678901');
-});
+}, 40_000);
 
 test('instance edit saves every editable field and clears the write-only token after success', async () => {
   app('/settings/instances');
-  fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 수정' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '인스턴스 live-01 수정' }, { timeout: 15_000 }),
+  );
   fireEvent.change(screen.getByLabelText('인스턴스 live-01 환경'), {
     target: { value: 'production' },
   });
@@ -947,32 +972,38 @@ test('instance edit saves every editable field and clears the write-only token a
   await waitFor(() => expect(screen.queryByLabelText('새 토큰')).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: '인스턴스 live-01 수정' }));
   expect(screen.getByLabelText('새 토큰')).toHaveValue('');
-});
+}, 40_000);
 
 test('threshold management requires project then instance selection', async () => {
   app('/settings/thresholds');
   expect(await screen.findByLabelText('인스턴스')).toBeDisabled();
   expect(screen.queryByLabelText('CPU 사용률 경고')).not.toBeInTheDocument();
-  await selectOption(screen.getByRole('combobox', { name: '프로젝트' }), 'Sample A');
+  await waitFor(() =>
+    expect(screen.getByRole('combobox', { name: '프로젝트 선택' })).toBeEnabled(),
+  );
+  await selectOption(screen.getByRole('combobox', { name: '프로젝트 선택' }), 'Sample A');
   await waitFor(() => expect(screen.getByLabelText('인스턴스')).toBeEnabled());
   expect(screen.queryByLabelText('CPU 사용률 경고')).not.toBeInTheDocument();
   await selectOption(screen.getByLabelText('인스턴스'), 'Live Agent');
-  expect(await screen.findByText(/등록된 임계치가 없습니다/)).toBeVisible();
-  expect(screen.getByRole('button', { name: '추가' })).toBeEnabled();
+  expect(await screen.findByText(/선택한 조건의 등록된 규칙이 없습니다/)).toBeVisible();
+  expect(screen.getByRole('button', { name: '규칙 등록' })).toBeEnabled();
   expect(screen.queryByText('기본값 사용')).not.toBeInTheDocument();
   expect(screen.queryByText('공통 기본값')).not.toBeInTheDocument();
 });
 
 test('threshold management saves the selected server without choosing a setting mode', async () => {
   app('/settings/thresholds');
-  await selectOption(await screen.findByRole('combobox', { name: '프로젝트' }), 'Sample A');
+  await waitFor(() =>
+    expect(screen.getByRole('combobox', { name: '프로젝트 선택' })).toBeEnabled(),
+  );
+  await selectOption(await screen.findByRole('combobox', { name: '프로젝트 선택' }), 'Sample A');
   await waitFor(() => expect(screen.getByLabelText('인스턴스')).toBeEnabled());
   await selectOption(screen.getByLabelText('인스턴스'), 'Live Agent');
-  fireEvent.click(await screen.findByRole('button', { name: '추가' }));
+  fireEvent.click(await screen.findByRole('button', { name: '규칙 등록' }));
   await selectOption(screen.getByLabelText('항목'), 'CPU 사용률');
   fireEvent.change(screen.getByLabelText('경고 기준'), { target: { value: '75' } });
   fireEvent.change(screen.getByLabelText('위험 기준'), { target: { value: '90' } });
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '규칙 등록' }));
   await waitFor(() => expect(methods).toContain('PUT'));
   expect(bodies).toContainEqual(
     expect.objectContaining({
@@ -991,11 +1022,14 @@ test('threshold management saves the selected server without choosing a setting 
 
 test('clearing project selection clears the selected instance and form', async () => {
   app('/settings/thresholds');
-  await selectOption(await screen.findByRole('combobox', { name: '프로젝트' }), 'Sample A');
+  await waitFor(() =>
+    expect(screen.getByRole('combobox', { name: '프로젝트 선택' })).toBeEnabled(),
+  );
+  await selectOption(await screen.findByRole('combobox', { name: '프로젝트 선택' }), 'Sample A');
   await waitFor(() => expect(screen.getByLabelText('인스턴스')).toBeEnabled());
   await selectOption(screen.getByLabelText('인스턴스'), 'Live Agent');
-  await screen.findByText(/등록된 임계치가 없습니다/);
-  await selectOption(screen.getByRole('combobox', { name: '프로젝트' }), '프로젝트 선택');
+  await screen.findByText(/선택한 조건의 등록된 규칙이 없습니다/);
+  await selectOption(screen.getByRole('combobox', { name: '프로젝트 선택' }), '전체 프로젝트');
   expect(screen.queryByLabelText('CPU 사용률 경고')).not.toBeInTheDocument();
   expect(screen.getByLabelText('인스턴스')).toBeDisabled();
 });
@@ -1023,18 +1057,19 @@ test('settings page delegates each route to a dedicated tab component', () => {
     'InstanceSettingsTab',
     'ThresholdSettingsTab',
     'CertificateSettingsTab',
+    'SmtpSettingsTab',
   ]) {
     expect(source).toContain(`import ${component}`);
-    expect(source).toContain(`<${component} />`);
+    expect(source).toMatch(new RegExp(`<${component}(?:\\s|/>)`));
   }
 });
 
 test('the top bar names the current section and exposes the signed-in account', async () => {
   app('/certificates');
-  await screen.findByRole('heading', { name: '인증서 관리' });
+  await screen.findByRole('heading', { name: '인증서 관리 · 상세' });
   const trigger = await screen.findByRole('button', { name: /admin/ });
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.getByRole('heading', { name: '인증서 관리', level: 1 })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '인증서 관리 · 상세', level: 1 })).toBeInTheDocument();
   expect(screen.queryByRole('menu', { name: '계정 메뉴' })).not.toBeInTheDocument();
 });
 
@@ -1056,7 +1091,7 @@ test('ProLayout sidebar can collapse and expand from keyboard-accessible control
   );
 });
 
-test('mobile ProLayout menu closes after navigating to a project', async () => {
+test('mobile ProLayout menu closes after navigating to resources', async () => {
   vi.stubGlobal(
     'matchMedia',
     vi.fn((media: string) => ({
@@ -1071,8 +1106,8 @@ test('mobile ProLayout menu closes after navigating to a project', async () => {
   app('/?project=sample-a');
   const open = await screen.findByRole('button', { name: '메뉴 열기' });
   fireEvent.click(open);
-  fireEvent.click(await screen.findByRole('link', { name: '프로젝트' }));
-  expect(await screen.findByRole('table', { name: '인스턴스 목록' })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('link', { name: '자원 현황' }));
+  expect(await screen.findByRole('heading', { name: '자원 현황' })).toBeInTheDocument();
   await waitFor(() =>
     expect(screen.getByRole('button', { name: '메뉴 열기' })).toBeInTheDocument(),
   );
@@ -1178,32 +1213,28 @@ function response(body: unknown) {
   } as Response;
 }
 
-test('project menu opens the selected project directly and the all-projects choice shows the list', async () => {
+test('resource menu retains the selected project and opens CPU details directly', async () => {
   app('/xlog?project=sample-a');
   await waitFor(() =>
     expect(screen.getByLabelText('프로젝트 선택').closest('.ant-select')).toHaveTextContent(
       'Sample A',
     ),
   );
-  fireEvent.click(screen.getByRole('link', { name: '프로젝트' }));
-
-  expect(await screen.findByRole('table', { name: '인스턴스 목록' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Live Agent' })).toHaveAttribute(
-    'href',
-    '/projects/sample-a/instances/live-01',
+  fireEvent.click(screen.getByRole('link', { name: '자원 현황' }));
+  await screen.findByRole('heading', { name: '자원 현황' });
+  await waitFor(() =>
+    expect(screen.getByLabelText('인스턴스 선택').closest('.ant-select')).toHaveTextContent(
+      'Live Agent',
+    ),
   );
-  expect(screen.queryByRole('table', { name: '프로젝트 목록' })).not.toBeInTheDocument();
-
-  await selectOption(screen.getByLabelText('프로젝트 선택'), '전체 프로젝트');
-  expect(await screen.findByRole('table', { name: '프로젝트 목록' })).toBeInTheDocument();
-
-  await selectOption(screen.getByLabelText('프로젝트 선택'), 'Sample A');
-  expect(await screen.findByRole('table', { name: '인스턴스 목록' })).toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole('link', { name: '프로젝트 목록으로' }));
-  expect(await screen.findByRole('table', { name: '프로젝트 목록' })).toBeInTheDocument();
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: '자원 분류' })).getByRole('button', {
+      name: 'CPU',
+    }),
+  );
+  expect(await screen.findByRole('region', { name: 'CPU 사용률 추이 그래프' })).toBeInTheDocument();
   expect(screen.getByLabelText('프로젝트 선택').closest('.ant-select')).toHaveTextContent(
-    '전체 프로젝트',
+    'Sample A',
   );
 });
 
@@ -1221,17 +1252,21 @@ test('live logs instance filter is presented in an Ant Design form', async () =>
   app('/logs?project=sample-a');
   const instance = await screen.findByLabelText('인스턴스 선택');
   expect(instance.closest('.ant-select')).toBeInTheDocument();
-  expect(instance.closest('form.ant-form')).toBeInTheDocument();
+  expect(instance.closest('[aria-label="로그 조회 범위"]')).toBeInTheDocument();
 });
 
 test('instance edit stages collection changes until save and discards them on cancel', async () => {
   app('/settings/instances');
-  const edit = await screen.findByRole('button', { name: '인스턴스 live-01 수정' });
+  const edit = await screen.findByRole(
+    'button',
+    { name: '인스턴스 live-01 수정' },
+    { timeout: 15_000 },
+  );
   expect(
     screen.queryByRole('button', { name: '인스턴스 live-01 수집 설정' }),
   ).not.toBeInTheDocument();
   fireEvent.click(edit);
-  const dialog = within(screen.getByRole('dialog', { name: '인스턴스 수정' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '인스턴스 수정' }));
   const mode = dialog.getByLabelText('수집 방식');
   const xlog = dialog.getByLabelText('XLog 수집');
   await waitFor(() => expect(mode).toBeEnabled());
@@ -1243,7 +1278,7 @@ test('instance edit stages collection changes until save and discards them on ca
   expect(methods).not.toContain('PUT');
 
   fireEvent.click(edit);
-  const reopened = within(screen.getByRole('dialog', { name: '인스턴스 수정' }));
+  const reopened = within(await screen.findByRole('dialog', { name: '인스턴스 수정' }));
   expect(reopened.getByLabelText('수집 방식').closest('.ant-select')).toHaveTextContent(
     '웹소켓 연결',
   );
@@ -1263,8 +1298,10 @@ test('instance edit stages collection changes until save and discards them on ca
 
 test('instance edit keeps ID read-only and controls websocket connections without saving the form', async () => {
   app('/settings/instances');
-  fireEvent.click(await screen.findByRole('button', { name: '인스턴스 live-01 수정' }));
-  const dialog = screen.getByRole('dialog', { name: '인스턴스 수정' });
+  fireEvent.click(
+    await screen.findByRole('button', { name: '인스턴스 live-01 수정' }, { timeout: 15_000 }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: '인스턴스 수정' });
   const edit = within(dialog);
   const id = edit.getByRole('textbox', { name: '인스턴스 ID' });
   expect(id).toHaveValue('live-01');
@@ -1300,4 +1337,26 @@ test('brand navigates from settings to the dashboard', async () => {
   expect(brand).toHaveAttribute('href', '/');
   fireEvent.click(brand);
   expect(await screen.findByRole('heading', { name: '종합 현황' })).toBeVisible();
+});
+
+test('project settings save the selected project and refresh the project list', async () => {
+  app('/settings/projects');
+  fireEvent.click(await screen.findByRole('button', { name: 'Sample A 설정' }));
+  const dialog = await screen.findByRole('dialog', { name: '프로젝트 설정' });
+  const before = requests.filter((url) => url.includes('/projects?')).length;
+  fireEvent.change(within(dialog).getByLabelText('표시명'), {
+    target: { value: 'Updated Project' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(bodies).toContainEqual({
+      projectId: 'sample-a',
+      displayName: 'Updated Project',
+      enabled: true,
+    }),
+  );
+  await waitFor(() =>
+    expect(requests.filter((url) => url.includes('/projects?')).length).toBeGreaterThan(before),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });

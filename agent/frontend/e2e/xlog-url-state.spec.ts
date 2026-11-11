@@ -10,7 +10,7 @@ test('XLog browser history restores checkbox and real API filter', async ({ page
   await page.goto('/login');
   await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
   await page.locator('input[name="password"]').fill(credentials.password);
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: '로그인' }).click();
   await expect(page.getByRole('heading', { name: '종합 현황' })).toBeVisible();
 
   const requests: boolean[] = [];

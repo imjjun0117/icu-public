@@ -1,6 +1,8 @@
 # Self-hosted brand fonts
 
-Outfit Variable and Noto Sans KR Variable are distributed through Fontsource under the SIL Open Font License 1.1. Their original license files are included in `assets/fonts/outfit-LICENSE.txt` and `assets/fonts/noto-sans-kr-LICENSE.txt`.
+Pretendard Variable v1.3.9 is distributed under the SIL Open Font License 1.1. The original license is included in `assets/fonts/Pretendard-LICENSE.txt`. Source: https://github.com/orioncactus/pretendard/tree/v1.3.9.
+
+로그 원문에 사용하는 JetBrains Mono Regular는 SIL Open Font License 1.1로 배포합니다. 원문 라이선스는 `assets/fonts/JetBrainsMono-LICENSE.txt`에 포함합니다. 출처: https://github.com/JetBrains/JetBrainsMono.
 
 # TailAdmin React template (historical chart presentation)
 
@@ -22,7 +24,7 @@ copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+FITNESS FOR A PARTMonitoringLAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE

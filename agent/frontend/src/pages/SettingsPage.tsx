@@ -11,17 +11,29 @@ import CertificateSettingsTab from './settings/CertificateSettingsTab';
 import InstanceSettingsTab from './settings/InstanceSettingsTab';
 import ProjectSettingsTab from './settings/ProjectSettingsTab';
 import ThresholdSettingsTab from './settings/ThresholdSettingsTab';
+import SmtpSettingsTab from './settings/SmtpSettingsTab';
+import './settings/settings.css';
 
 export default function SettingsPage() {
   const { token } = theme.useToken();
   const section = useLocation().pathname.split('/').at(-1) ?? 'projects';
   const mobileReadonly = useMobileReadonly();
-  const { isAdmin, canWrite } = usePermissions();
-  if (
-    !isAdmin &&
-    ['projects', 'users', 'menus', 'permissions', 'roles', 'audit'].includes(section)
-  ) {
+  const { isAdmin, canWrite, menus } = usePermissions();
+  if (section === 'settings' || !section) {
+    const first = isAdmin
+      ? '/settings/projects'
+      : menus?.find((menu) => menu.menuId.startsWith('settings_') && menu.canRead)?.route;
+    return first ? (
+      <Navigate to={first} replace />
+    ) : (
+      <Alert type="warning" title="설정 메뉴 접근 권한이 없습니다." />
+    );
+  }
+  if (!isAdmin && ['users', 'menus', 'permissions', 'roles', 'audit'].includes(section)) {
     return <Navigate to="/settings/instances" replace />;
+  }
+  if (section === 'thresholds') {
+    return <ThresholdSettingsTab readOnly={mobileReadonly} />;
   }
   return (
     <>
@@ -37,7 +49,7 @@ export default function SettingsPage() {
       )}
       {!canWrite && <Alert type="info" title="조회 전용 계정입니다. 설정을 변경할 수 없습니다." />}
       <fieldset
-        className="settings-content"
+        className={`settings-content settings-${section}`}
         disabled={
           (!canWrite && section !== 'thresholds') || (mobileReadonly && section !== 'audit')
         }
@@ -45,8 +57,8 @@ export default function SettingsPage() {
       >
         {section === 'projects' && <ProjectSettingsTab />}
         {section === 'instances' && <InstanceSettingsTab />}
-        {section === 'thresholds' && <ThresholdSettingsTab />}
         {section === 'certificates' && <CertificateSettingsTab />}
+        {section === 'smtp' && <SmtpSettingsTab />}
         {isAdmin && section === 'users' && <UserSettingsTab />}
         {isAdmin && section === 'audit' && <AuditSettingsTab />}
         {isAdmin && section === 'menus' && <MenuSettingsTab />}

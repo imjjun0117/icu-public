@@ -7,6 +7,72 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /settings/smtp:
+    get:
+      operationId: getSmtpSettings
+      responses:
+        '200':
+          description: Global SMTP settings without the saved password
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SmtpSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: saveSmtpSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SmtpSettingsWrite' }
+      responses:
+        '200':
+          description: Saved SMTP settings; an omitted password preserves the saved secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SmtpSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /settings/smtp/connect:
+    post:
+      operationId: testSmtpConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SmtpSettingsWrite' }
+      responses:
+        '200':
+          description: Connection result for the supplied unsaved settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SmtpTestResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /settings/smtp/send-test:
+    post:
+      operationId: sendSmtpTestMail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [settings, recipient]
+              properties:
+                settings: { $ref: '#/components/schemas/SmtpSettingsWrite' }
+                recipient: { type: string, format: email, maxLength: 254 }
+      responses:
+        '200':
+          description: Result of one explicitly requested test email
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SmtpTestResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /incidents:
     get:
       operationId: listIncidents
@@ -86,6 +152,11 @@ paths:
         - {name: path, in: query, schema: {type: string, maxLength: 200, default: ''}}
         - {name: errorsOnly, in: query, schema: {type: boolean, default: false}}
         - {name: beforeId, in: query, schema: {type: integer, format: int64, minimum: 0, default: 0}}
+        - name: page
+          in: query
+          description: Zero-based request-list page. Omit to return the latest 1000 chart samples.
+          schema: {type: integer, minimum: 0}
+        - {name: size, in: query, schema: {type: integer, enum: [20, 50, 100], default: 20}}
       responses:
         '200':
           description: Retained collected requests in the permitted project scope, not total traffic.
@@ -442,6 +513,119 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/SessionUser'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+  /registrations:
+    post:
+      operationId: submitRegistration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationSubmission'}
+      responses:
+        '201':
+          description: Registration response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistrationApplication'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /registrations/current:
+    get:
+      operationId: getRegistration
+      security: []
+      responses:
+        '200':
+          description: Registration response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistrationApplication'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    put:
+      operationId: resubmitRegistration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationSubmission'}
+      responses:
+        '200':
+          description: Registration response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistrationApplication'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /settings/registrations:
+    get:
+      operationId: listRegistrations
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - name: status
+          in: query
+          schema: {type: string, default: PENDING}
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 254}
+      responses:
+        '200':
+          description: Registration response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistrationPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /settings/registrations/{id}/approve:
+    post:
+      operationId: approveRegistration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationApproval'}
+      responses:
+        '204':
+          description: Registration response
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /settings/registrations/{id}/reject:
+    post:
+      operationId: rejectRegistration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationRejection'}
+      responses:
+        '204':
+          description: Registration response
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /settings/users:
     get:
       operationId: listUsers
@@ -1037,6 +1221,39 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
   schemas:
+    SmtpSettingsWrite:
+      type: object
+      required: [host, port, security, authentication, username, senderEmail, senderName, enabled]
+      properties:
+        host: { type: string, maxLength: 253 }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        security: { type: string, enum: [NONE, STARTTLS, SSL] }
+        authentication: { type: boolean }
+        username: { type: string, maxLength: 254 }
+        password: { type: string, maxLength: 4096, writeOnly: true }
+        senderEmail: { type: string, format: email, maxLength: 254 }
+        senderName: { type: string, maxLength: 100 }
+        enabled: { type: boolean }
+    SmtpSettings:
+      type: object
+      required: [host, port, security, authentication, username, passwordConfigured, senderEmail, senderName, enabled]
+      properties:
+        host: { type: string }
+        port: { type: integer }
+        security: { type: string, enum: [NONE, STARTTLS, SSL] }
+        authentication: { type: boolean }
+        username: { type: string }
+        passwordConfigured: { type: boolean }
+        senderEmail: { type: string }
+        senderName: { type: string }
+        enabled: { type: boolean }
+    SmtpTestResult:
+      type: object
+      required: [state, code, checkedAt]
+      properties:
+        state: { type: string, enum: [CONNECTED, SENT, FAILED] }
+        code: { type: string }
+        checkedAt: { type: string, format: date-time }
     Incident:
       type: object
       additionalProperties: false
@@ -1351,6 +1568,47 @@ components:
         project_ids: {type: array, items: {type: string}}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+    RegistrationSubmission:
+      type: object
+      required: [username, name, email, password]
+      properties:
+        username: {type: string, maxLength: 80}
+        name: {type: string, maxLength: 80}
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, format: password, writeOnly: true, minLength: 12}
+    RegistrationApplication:
+      type: object
+      required: [id, username, name, email, status, createdAt, updatedAt]
+      properties:
+        id: {type: integer, format: int64}
+        username: {type: string}
+        name: {type: string}
+        email: {type: string}
+        status: {type: string, enum: [PENDING, APPROVED, REJECTED]}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        reviewedAt: {type: [string, 'null'], format: date-time}
+        reviewedBy: {type: [string, 'null']}
+        rejectionReason: {type: [string, 'null']}
+    RegistrationPage:
+      allOf:
+        - {$ref: '#/components/schemas/PageMetadata'}
+        - type: object
+          required: [items, pendingCount]
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/RegistrationApplication'}}
+            pendingCount: {type: integer, format: int64}
+    RegistrationApproval:
+      type: object
+      required: [role, projectIds]
+      properties:
+        role: {type: string}
+        projectIds: {type: array, minItems: 1, maxItems: 200, uniqueItems: true, items: {type: string}}
+    RegistrationRejection:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
     UserWrite:
       type: object
       required: [username, role, enabled, projectIds]
@@ -1578,6 +1836,7 @@ components:
         status: {$ref: '#/components/schemas/Status'}
         status_reason: {type: [string, 'null']}
         central_received_at: {type: string, format: date-time}
+        java_version: {type: [string, 'null']}
         pid: {type: [integer, 'null'], format: int64, minimum: 1}
         jvm_start_time: {type: [string, 'null'], format: date-time}
         uptime_ms: {type: [integer, 'null'], format: int64, minimum: 0}

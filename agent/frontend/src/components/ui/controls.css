@@ -1,0 +1,56 @@
+/* 컨트롤의 정렬·옵션 간격은 화면 전용 CSS에서 재정의하지 않음 */
+:root {
+  --ui-control-inset: 12px;
+  --ui-control-gap: 8px;
+  --ui-control-radius: 6px;
+  --ui-control-icon-size: 16px;
+  --ui-control-line-height: 22px;
+  --ui-option-height: 32px;
+  --ui-menu-inset: 4px;
+}
+
+.ui-action.ant-btn {
+  align-items: center;
+  justify-content: center;
+  line-height: var(--ui-control-line-height);
+}
+
+.ui-action.ant-btn > span:not(.ant-btn-icon) {
+  text-align: center;
+}
+
+.ui-select.ant-select {
+  text-align: left;
+}
+
+.ui-select.ant-select .ant-select-suffix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--ui-control-icon-size);
+  height: var(--ui-control-icon-size);
+  font-size: 12px;
+  line-height: var(--ui-control-icon-size);
+}
+
+.ui-select-menu.ant-select-dropdown {
+  padding: var(--ui-menu-inset);
+}
+
+.ui-select-menu .ant-select-item-option {
+  display: flex;
+  align-items: center;
+  min-height: var(--ui-option-height);
+  padding: 5px var(--ui-control-inset);
+  line-height: var(--ui-control-line-height);
+}
+
+.ui-select-menu .ant-select-item-option-content {
+  text-align: left;
+  line-height: var(--ui-control-line-height);
+}
+
+.ui-input.ant-input {
+  text-align: left;
+}

@@ -12,6 +12,13 @@ vi.mock('../../generated', async (importOriginal) => {
     ...original,
     DefaultService: {
       ...original.DefaultService,
+      listRegistrations: vi.fn(async () => ({
+        items: [],
+        total: 0,
+        pendingCount: 0,
+        page: 0,
+        size: 50,
+      })),
       listRoles: vi.fn(async () =>
         ['ADMIN', 'OPERATOR', 'VIEWER'].map((roleId) => ({
           roleId,
@@ -74,8 +81,8 @@ test('creates a scoped viewer and never fills the editing form with an existing 
   fireEvent.click(screen.getByRole('button', { name: '사용자 등록' }));
   fireEvent.change(screen.getByLabelText('계정 ID'), { target: { value: 'reader' } });
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'test-password-123' } });
-  fireEvent.click(await screen.findByRole('checkbox', { name: /Alpha/ }));
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await selectOption(screen.getByRole('combobox', { name: '담당 프로젝트' }), 'Alpha (alpha)');
+  fireEvent.click(screen.getByRole('button', { name: '등록' }));
   await waitFor(() =>
     expect(createUser).toHaveBeenCalledWith({
       username: 'reader',
@@ -98,14 +105,14 @@ test('selecting administrator clears project assignments and rejects a short pas
   fireEvent.click(screen.getByRole('button', { name: '사용자 등록' }));
   fireEvent.change(screen.getByLabelText('계정 ID'), { target: { value: 'manager' } });
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'short' } });
-  fireEvent.click(await screen.findByRole('checkbox', { name: /Alpha/ }));
+  await selectOption(screen.getByRole('combobox', { name: '담당 프로젝트' }), 'Alpha (alpha)');
   await selectOption(screen.getByLabelText('역할'), '관리자');
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '등록' }));
   expect(createUser).not.toHaveBeenCalled();
   expect(screen.getByRole('alert')).toHaveTextContent('12자 이상');
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'test-password-123' } });
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '등록' }));
   await waitFor(() =>
     expect(createUser).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'ADMIN', projectIds: [] }),

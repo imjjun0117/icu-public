@@ -1,15 +1,17 @@
 package com.monitoring.agent.security;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.util.HtmlUtils;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.util.HtmlUtils;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 // 로그인 화면 요청 처리
 @Controller
@@ -22,7 +24,9 @@ public class LoginPageController {
         }
     }
 
-    @GetMapping(value = "/login", produces = "text/html;charset=UTF-8")
+    @GetMapping(
+            value = {"/login", "/signup", "/signup/status"},
+            produces = "text/html;charset=UTF-8")
     @ResponseBody
     String login(HttpServletRequest request) {
         CsrfToken csrf = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
@@ -36,7 +40,20 @@ public class LoginPageController {
                 "true".equals(error)
                         ? "<p class=\"login-error\" role=\"alert\">아이디 또는 비밀번호를 확인해 주세요.</p>"
                         : "";
-        return template.replace("{{CSRF_TOKEN}}", token)
+        String page = request.getRequestURI().equals("/signup")
+                ? "signup" : request.getRequestURI().equals("/signup/status") ? "status" : "login";
+        String content = template;
+        if (!"login".equals(page)) {
+            // 공개 신청 화면에서 로그인 기본 폼이 순간적으로 노출되지 않도록 대체
+            content =
+                    content.replaceFirst(
+                            "(?s)<form method=\"post\".*?</form>",
+                            "<h1 id=\"login-title\">회원가입</h1><noscript><p>회원가입은 JavaScript를 켜고"
+                                + " 이용해주세요.</p><a href=\"/login\">로그인으로</a></noscript>");
+        }
+        return content.replace("{{AUTH_PAGE}}", page)
+                .replace("{{PANEL_CLASS}}", "login".equals(page) ? "" : "auth-panel--" + page)
+                .replace("{{CSRF_TOKEN}}", token)
                 .replace("{{LOGIN_ERROR}}", error)
                 .replace("{{ERROR}}", errorNotice);
     }

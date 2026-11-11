@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -271,10 +272,17 @@ vi.mock('../components/MetricChart', () => ({
   default: ({
     title,
     series,
+    headingAction,
   }: {
+    headingAction?: ReactNode;
     title: string;
     series: Array<{ name: string; styleIndex: number; points: object[] }>;
-  }) => <div data-testid={`chart-${title}`}>{JSON.stringify(series)}</div>,
+  }) => (
+    <>
+      <div data-testid={`chart-${title}`}>{JSON.stringify(series)}</div>
+      {headingAction}
+    </>
+  ),
 }));
 
 beforeEach(() => {
@@ -347,19 +355,27 @@ test('initial dashboard selects one project and one instance without querying ev
   expect(screen.queryByRole('region', { name: '전체 프로젝트 자원 추이' })).toBeNull();
   for (const title of ['CPU', 'RAM', 'JVM Heap', '디스크']) {
     const series = JSON.parse(within(panel).getByTestId('chart-' + title).textContent!);
-    expect(series).toHaveLength(title === '디스크' ? 2 : 1);
+    expect(series).toHaveLength(1);
   }
 });
 
-test('dashboard shows selected pool operations without replacing missing idle with zero', async () => {
+test('overview displays DB pools for the selected instance', async () => {
   view();
   await ready();
-  const pools = await screen.findByRole('region', { name: 'DB 연결 풀' });
-  expect(getDbPools).toHaveBeenCalledWith('alpha', 'up', '15m');
-  expect(within(pools).getByText('Main')).toBeVisible();
-  expect(within(pools).getByText('3 / 10')).toBeVisible();
+  const pools = await screen.findByRole('region', { name: 'DB Connection' });
+  expect(pools).toBeVisible();
+  expect(pools).toHaveTextContent(/3\s*\/\s*10/);
+  expect(within(pools).getByRole('heading', { name: 'DB Connection' })).toBeVisible();
+  expect(within(pools).getByRole('progressbar', { name: 'Main DB 연결 사용률' })).toHaveAttribute(
+    'aria-valuenow',
+    '30',
+  );
   expect(within(pools).getByText('미수집')).toBeVisible();
-  expect(within(pools).getByText('2')).toBeVisible();
+  expect(getDbPools).toHaveBeenCalledWith('alpha', 'up', '15m');
+  expect(within(pools).getByRole('link', { name: '풀 상세 →' })).toHaveAttribute(
+    'href',
+    '/resources?project=alpha&instance=up&period=15m&tab=db',
+  );
 });
 
 test('resource request failure without cached observations never claims last good data', async () => {
@@ -372,36 +388,13 @@ test('resource request failure without cached observations never claims last goo
   ).not.toBeInTheDocument();
 });
 
-test('dashboard queue shows incident handling separately from collection and limits page counts', async () => {
-  state.queue = true;
-  view();
-  await ready();
-  const queue = await screen.findByRole('region', { name: '지금 처리할 장애' });
-  expect(getIncidents).toHaveBeenCalledWith('alpha', 'ACTIVE', 0);
-  expect(within(queue).getByText('조치 중')).toBeVisible();
-  expect(within(queue).getByText('operator')).toBeVisible();
-  expect(within(queue).getByRole('link', { name: /JVM Heap/ })).toHaveAttribute(
-    'href',
-    '/incidents/17?project=alpha',
-  );
-  expect(within(queue).getByText(/첫 페이지에서 선택 인스턴스 1건/)).toBeVisible();
-  expect(within(queue).queryByText('101건')).not.toBeInTheDocument();
-  expect(screen.getByText('수집 상태')).toBeVisible();
-});
-
 test('dashboard-only operator sees permission states without denied incident or project requests and links', async () => {
   view('/', {
     isAdmin: false,
     menus: [menu('dashboard', true), menu('incidents', false), menu('projects', false)],
   });
   const summary = await screen.findByLabelText('선택 인스턴스 요약');
-  expect(summary.querySelectorAll(':scope > .ant-card')).toHaveLength(2);
-  expect(screen.getByRole('region', { name: '지금 처리할 장애' })).toHaveTextContent(
-    '장애 목록 조회 권한이 없습니다.',
-  );
-  expect(screen.getByRole('region', { name: 'DB 연결 풀' })).toHaveTextContent(
-    'DB 연결 풀 조회 권한이 없습니다.',
-  );
+  expect(summary.querySelectorAll(':scope > .ui-surface')).toHaveLength(4);
   expect(screen.getByRole('region', { name: 'Alpha / Up' })).toHaveTextContent(
     '인스턴스 자원 조회 권한이 없습니다.',
   );
@@ -413,47 +406,17 @@ test('dashboard-only operator sees permission states without denied incident or 
   expect(getResources).not.toHaveBeenCalled();
 });
 
-test.each([
-  ['allowed operator', false, true],
-  ['admin override', true, false],
-])('%s retains incident, DB pool, and resource data', async (_, isAdmin, canRead) => {
-  state.queue = true;
-  view('/', {
-    isAdmin,
-    menus: [menu('dashboard', true), menu('incidents', canRead), menu('projects', canRead)],
-  });
-  await ready();
-  expect(await screen.findByText('Main')).toBeVisible();
-  expect(screen.getByRole('link', { name: '장애 관리대장 →' })).toBeVisible();
-  expect(screen.getByRole('link', { name: /JVM Heap/ })).toBeVisible();
-  expect(getIncidents).toHaveBeenCalledWith('alpha', 'ACTIVE', 0);
-  expect(getDbPools).toHaveBeenCalledWith('alpha', 'up', '15m');
-  expect(getResources).toHaveBeenCalledWith('alpha', 'up', '15m');
-});
-
-test('dashboard queue reports malformed incident pages without crashing or claiming zero incidents', async () => {
-  state.malformedQueue = true;
-  view();
-  await ready();
-  const queue = await screen.findByRole('region', { name: '지금 처리할 장애' });
-  expect(await within(queue).findByText('장애 목록을 불러오지 못했습니다.')).toBeVisible();
-  expect(within(queue).queryByText(/첫 페이지에서 선택 인스턴스 0건/)).not.toBeInTheDocument();
-});
-
-test('dashboard displays operational summaries in official Ant Design cards without changing links', async () => {
+test('dashboard displays operational summaries in shared surfaces without changing links', async () => {
   view();
   await ready();
   const period = screen.getByRole('combobox', { name: '관제 조회 기간' });
   const periodLabel = document.querySelector('label[for="dashboard-period"]');
-  const periodHelp = screen.getByText('최근 수집 데이터 기준');
   expect(periodLabel).toBeVisible();
   expect(periodLabel).toHaveTextContent('조회 기간');
-  expect(periodLabel).toContainElement(periodHelp);
-  expect(periodHelp).toBeVisible();
   expect(period).toHaveAccessibleDescription('최근 수집 데이터 기준');
   const summary = screen.getByLabelText('선택 인스턴스 요약');
-  expect(summary.querySelectorAll(':scope > .ant-card')).toHaveLength(2);
-  expect(summary.querySelectorAll('.ant-statistic')).toHaveLength(3);
+  expect(summary.querySelectorAll(':scope > .ui-surface')).toHaveLength(4);
+  expect(summary.querySelectorAll('.ui-kpi__value')).toHaveLength(4);
   expect(within(summary).getByRole('link', { name: '실패 API 0개 목록' })).toHaveAttribute(
     'href',
     '/api-monitoring?project=alpha&instance=up&status=DOWN&usage=used',
@@ -477,21 +440,17 @@ test('dashboard keeps three scoped filter fields in one toolbar', async () => {
   expect(within(toolbar).getByRole('combobox', { name: '관제 조회 기간' })).toBeVisible();
 });
 
-test('priority and monitoring cards follow the dashboard reading order', async () => {
+test('overview places four summaries before evidence and resource charts', async () => {
   view();
   const panel = await ready();
-  const priority = screen.getByRole('region', { name: '지금 처리할 장애' });
   const summary = screen.getByLabelText('선택 인스턴스 요약');
-  const pool = await screen.findByRole('region', { name: 'DB 연결 풀' });
   const issues = screen.getByRole('region', { name: '상태 이상 목록' });
-  expect(priority.closest('.dashboard-priority-grid')).toContainElement(summary);
-  expect(summary).toHaveTextContent('외부 서비스 정보');
-  expect(priority.compareDocumentPosition(pool) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(panel).toContainElement(pool);
-  expect(panel.compareDocumentPosition(issues) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(summary.compareDocumentPosition(issues) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(issues.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(
     within(panel).getByTestId('chart-CPU').closest('.dashboard-resource-grid'),
   ).toContainElement(within(panel).getByTestId('chart-디스크'));
+  expect(screen.getByRole('region', { name: 'DB Connection' })).toBeVisible();
 });
 
 test('dropdown search selects another project then its first instance and clears the previous target', async () => {
@@ -572,7 +531,17 @@ test('zero usage, per-sample capacities and separate disk volumes remain accurat
     0.25,
     null,
   ]);
-  expect(read('디스크')).toHaveLength(2);
+  expect(read('디스크')).toHaveLength(1);
+  expect(read('디스크')[0].id).toBe('data');
+  expect(read('디스크')[0].points.map((point: { value: unknown }) => point.value)).toEqual([0.5]);
+  await selectOption(screen.getByLabelText('디스크 볼륨'), 'E:/logs');
+  expect(read('디스크')).toHaveLength(1);
+  expect(read('디스크')[0].id).toBe('logs');
+  expect(read('디스크')[0].points.map((point: { value: unknown }) => point.value)).toEqual([
+    0.5,
+    null,
+  ]);
+  expect(getResources).toHaveBeenCalledTimes(1);
 });
 
 test('selected instance errors do not fetch a different server or plot false zero values', async () => {

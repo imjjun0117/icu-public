@@ -1,6 +1,8 @@
+import { Button, FactList } from '../components/ui';
 // API 요청·응답 증적 및 최근 결과 표시
-import { ProDescriptions } from '@ant-design/pro-components';
-import { Alert, Button, Drawer, Space } from 'antd';
+import { Alert, Space } from 'antd';
+import DetailPanel from '../components/DetailPanel';
+import CheckSettingsButton from '../components/CheckSettingsButton';
 import type { ApiCheck } from '../api';
 import { usePermissions } from '../components/PermissionContext';
 import MetricChart from '../components/MetricChart';
@@ -27,7 +29,7 @@ const descriptions: Record<string, string> = {
   'sms-seesaw':
     '시소톡 SMS 서버의 HTTPS 응답만 확인합니다. 계정 인증·문자 발송·잔액 조회를 확인하는 점검은 아닙니다. 잔액 조회 API 규격이 확인되기 전에는 잔액을 표시하지 않습니다.',
   'push-fcm':
-    '샘플 앱에서 사용하는 FCM API 주소의 GET 응답을 확인합니다. 실제 푸시를 발송하지 않으며 계정 인증·POST 발송·앱 수신 성공은 확인하지 않습니다. 404 응답이면 기존 연동 주소를 확인해야 합니다.',
+    'FCM API 주소의 GET 응답을 확인합니다. 실제 푸시를 발송하지 않으며 계정 인증·POST 발송·앱 수신 성공은 확인하지 않습니다. 404 응답이면 기존 연동 주소를 확인해야 합니다.',
   'sns-facebook':
     '기존 DB에 저장된 페이지 ID와 인증값으로 최근 Facebook 게시물 1개를 읽습니다. 게시물이 없어도 올바른 목록 응답이면 정상이며, 게시물을 등록하거나 DB 수집 배치를 실행하지 않습니다.',
   'sns-instagram':
@@ -43,6 +45,8 @@ export default function ApiCheckDetail({
   running,
   waiting,
   timedOut,
+  toggleUsage,
+  savingUsage,
 }: {
   check: ApiCheck;
   close: () => void;
@@ -50,28 +54,31 @@ export default function ApiCheckDetail({
   running: boolean;
   waiting: boolean;
   timedOut: boolean;
+  toggleUsage?: () => void;
+  savingUsage?: boolean;
 }) {
   const http = check.http;
   const history = (check.history ?? []).filter((point) => point.duration_ms != null);
   const name = checkName(check);
   const { canWrite } = usePermissions();
+  const checkedTime = check.checked_at ? new Date(check.checked_at) : undefined;
   return (
-    <Drawer
+    <DetailPanel
       open
+      className="api-detail-panel"
       title="API 점검 상세"
       size={720}
       aria-label="API 점검 상세"
       onClose={close}
       closable={false}
-      extra={<Button onClick={close}>상세 닫기</Button>}
+      extra={
+        <Button intent="text" onClick={close}>
+          상세 닫기
+        </Button>
+      }
     >
-      <div>
+      <div className="api-check-detail-content">
         <h2>{name}</h2>
-        <p className="api-purpose">
-          {check.service_profile?.description ||
-            descriptions[check.check_id] ||
-            '설정한 요청의 응답과 정상 판정 기준을 확인합니다.'}
-        </p>
         {check.monitoring_enabled === false && (
           <Alert
             type="info"
@@ -79,37 +86,43 @@ export default function ApiCheckDetail({
             description="자동·수동 점검과 장애 집계에서 제외되어 있습니다. 아래 내용은 마지막 점검 기록이며, 목록에서 사용으로 전환할 수 있습니다."
           />
         )}
-        <Space>
+        <Space className="api-check-result">
           {check.monitoring_enabled === false && <span>마지막 점검 결과</span>}
           <StatusLabel status={check.status} />
-          <span>
-            {check.checked_at
-              ? new Date(check.checked_at).toLocaleString('ko-KR')
+          <time
+            dateTime={check.checked_at ?? undefined}
+            title={checkedTime?.toLocaleString('ko-KR')}
+          >
+            {checkedTime
+              ? `최근 점검 ${checkedTime.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}`
               : '실행 기록 없음'}
-          </span>
+          </time>
         </Space>
-        <p className="api-outcome">{checkOutcome(check)}</p>
-        <ProDescriptions
-          column={1}
-          bordered
-          dataSource={{
-            server: check.instance_name ?? check.instance_id,
-            duration:
-              check.duration_ms == null
-                ? '미수집'
-                : `${check.duration_ms.toLocaleString('ko-KR')} ms (${(check.duration_ms / 1000).toFixed(3)}초)`,
-            result: check.result_code || check.message || '미수집',
-          }}
-          columns={[
-            { title: '실행 서버', dataIndex: 'server' },
-            { title: '걸린 시간', dataIndex: 'duration' },
-            { title: '결과 코드', dataIndex: 'result', render: (value) => <code>{value}</code> },
-          ]}
-        />
+        <div className="api-check-facts">
+          <FactList
+            items={[
+              ['실행 서버', check.instance_name ?? check.instance_id],
+              [
+                '걸린 시간',
+                check.duration_ms == null
+                  ? '미수집'
+                  : `${check.duration_ms.toLocaleString('ko-KR')} ms (${(check.duration_ms / 1000).toFixed(3)}초)`,
+              ],
+              [
+                '결과 코드',
+                <code>
+                  {http?.status_code == null
+                    ? check.result_code || check.message || '미수집'
+                    : `HTTP ${http.status_code}`}
+                </code>,
+              ],
+            ]}
+          />
+        </div>
         <div className="api-run-action">
           {canWrite && (
             <Button
-              type="primary"
+              intent="text"
               loading={running}
               disabled={waiting || check.monitoring_enabled === false}
               onClick={run}
@@ -118,7 +131,6 @@ export default function ApiCheckDetail({
             </Button>
           )}
           <ServiceSettingsButton check={check} />
-          <p>이 서버에서 같은 요청을 한 번 더 보내고, 아래 결과를 새로 갱신합니다.</p>
         </div>
         {waiting && <Alert type="info" title="테스트 결과를 기다리고 있습니다." />}
         {timedOut && (
@@ -135,50 +147,23 @@ export default function ApiCheckDetail({
           <>
             <section className="api-evidence-section">
               <h3>보낸 요청</h3>
-              <ProDescriptions
-                column={1}
-                bordered
-                dataSource={{
-                  method: http.method ?? '미수집',
-                  url: http.url ?? '주소 설정 확인 필요',
-                  timeout: `연결 ${(http.connect_timeout_ms ?? 0) / 1000}초 · 응답 ${(http.read_timeout_ms ?? 0) / 1000}초`,
-                  expected: http.expected ?? '미수집',
-                }}
-                columns={[
-                  { title: '요청 방식', dataIndex: 'method' },
-                  { title: '요청 주소', dataIndex: 'url', render: (value) => <code>{value}</code> },
-                  { title: '제한 시간', dataIndex: 'timeout' },
-                  { title: '정상 판정 기준', dataIndex: 'expected' },
-                ]}
-              />
-              <JsonBlock title="주소에 붙인 입력값" value={http.request_query} />
-              <JsonBlock title="요청 헤더" value={http.request_headers} />
-              <BodyBlock
-                title="요청 본문"
-                body={http.request_body}
-                truncated={http.request_body_truncated}
-                empty="요청 본문 없음"
-              />
+              <div className="api-check-facts">
+                <FactList
+                  items={[
+                    ['요청 방식', http.method ?? '미수집'],
+                    ['요청 주소', <code>{http.url ?? '주소 설정 확인 필요'}</code>],
+                    ['정상 판정 기준', http.expected ?? '미수집'],
+                  ]}
+                />
+              </div>
             </section>
             <section className="api-evidence-section">
-              <h3>받은 응답</h3>
-              <ProDescriptions
-                column={1}
-                bordered
-                dataSource={{
-                  code:
-                    http.status_code == null ? '응답 코드를 받지 못함' : `HTTP ${http.status_code}`,
-                  bytes:
-                    http.response_bytes == null
-                      ? '미수집'
-                      : `${http.response_bytes.toLocaleString('ko-KR')} bytes`,
-                }}
-                columns={[
-                  { title: 'HTTP 응답 코드', dataIndex: 'code' },
-                  { title: '본문 크기', dataIndex: 'bytes' },
-                ]}
-              />
-              <JsonBlock title="응답 헤더" value={http.response_headers} />
+              <h3>받은 응답 · 원문</h3>
+              <p className="api-detail-note">
+                {http.status_code == null
+                  ? '응답 코드를 받지 못함'
+                  : `응답 코드 ${http.status_code}`}
+              </p>
               <BodyBlock
                 title="응답 본문"
                 body={http.response_body}
@@ -204,6 +189,56 @@ export default function ApiCheckDetail({
             />
           )
         )}
+        <details className="api-purpose">
+          <summary>점검 설명</summary>
+          <p>
+            {check.service_profile?.description ||
+              descriptions[check.check_id] ||
+              '설정한 요청의 응답과 정상 판정 기준을 확인합니다.'}
+          </p>
+          <p className="api-outcome">{checkOutcome(check)}</p>
+        </details>
+        <details className="api-advanced-evidence">
+          <summary>요청·응답 상세 정보</summary>
+          {http && (
+            <>
+              <p>
+                제한 시간 · 연결 {(http.connect_timeout_ms ?? 0) / 1000}초 · 응답{' '}
+                {(http.read_timeout_ms ?? 0) / 1000}초
+              </p>
+              <p>
+                결과 코드 · {check.result_code ?? '미수집'} · 본문 크기{' '}
+                {http.response_bytes == null
+                  ? '미수집'
+                  : `${http.response_bytes.toLocaleString('ko-KR')} bytes`}
+              </p>
+              <JsonBlock title="주소에 붙인 입력값" value={http.request_query} />
+              <JsonBlock title="요청 헤더" value={http.request_headers} />
+              <BodyBlock
+                title="요청 본문"
+                body={http.request_body}
+                truncated={http.request_body_truncated}
+                empty="요청 본문 없음"
+              />
+              <JsonBlock title="응답 헤더" value={http.response_headers} />
+            </>
+          )}
+        </details>
+        {canWrite && (
+          <details className="api-detail-management">
+            <summary>점검 설정·사용 여부</summary>
+            <CheckSettingsButton check={check} />
+            {toggleUsage && (
+              <Button
+                disabled={savingUsage}
+                onClick={toggleUsage}
+                aria-label={`${name} ${check.monitoring_enabled === false ? '사용으로 전환' : '미사용으로 전환'}`}
+              >
+                {check.monitoring_enabled === false ? '사용 재개' : '사용 중지'}
+              </Button>
+            )}
+          </details>
+        )}
         {history.length >= 2 ? (
           <MetricChart
             title="점검에 걸린 시간 · 최근 24시간"
@@ -218,13 +253,9 @@ export default function ApiCheckDetail({
               </p>
             }
           />
-        ) : (
-          <p className="api-detail-note">
-            시간 비교 차트는 점검 기록이 2개 이상 쌓이면 표시됩니다.
-          </p>
-        )}
+        ) : null}
       </div>
-    </Drawer>
+    </DetailPanel>
   );
 }
 

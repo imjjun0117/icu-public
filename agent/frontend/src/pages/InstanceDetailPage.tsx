@@ -1,9 +1,10 @@
+import { Button, Select } from '../components/ui';
 // 인스턴스 자원·점검·로그 조회 화면
 import { chartPeriods, liveWindowMs, type ChartPeriod } from '../utils/chartPeriod';
-import { Alert, Button, Card, Select, Space, Tabs, Tag, Typography } from 'antd';
+import { Alert, Card, Space, Tabs, Tag, Typography } from 'antd';
 import { ProDescriptions, ProTable } from '@ant-design/pro-components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   getDbPools,
   getInternalChecks,
@@ -48,10 +49,11 @@ export default function InstanceDetailPage() {
   const canReadXlog =
     isAdmin || Boolean(menus?.some((menu) => menu.menuId === 'xlog' && menu.canRead));
   return (
-    <>
+    <div className="monitor-instance-detail">
       <PageBackLink to={`/projects/${projectId}`}>{`${projectId} 인스턴스 목록으로`}</PageBackLink>
       <TransportPanel projectId={projectId} instanceId={instanceId} compact showSettingsLink />
       <Tabs
+        className="monitor-instance-tabs"
         activeKey={current}
         onChange={(key) => setSearch({ tab: key })}
         items={[
@@ -118,7 +120,7 @@ export default function InstanceDetailPage() {
             : []),
         ]}
       />
-    </>
+    </div>
   );
 }
 
@@ -162,6 +164,7 @@ function Resources({ projectId, instanceId }: { projectId: string; instanceId: s
       </div>
       <div className="chart-grid">
         <MetricChart
+          presentation="bar"
           key={`cpu/${period}`}
           liveWindow={liveWindowMs(period)}
           title="시스템 CPU"
@@ -179,6 +182,7 @@ function Resources({ projectId, instanceId }: { projectId: string; instanceId: s
           }
         />
         <MetricChart
+          presentation="bar"
           key={`ram/${period}`}
           liveWindow={liveWindowMs(period)}
           title="물리 메모리 사용량"
@@ -197,6 +201,7 @@ function Resources({ projectId, instanceId }: { projectId: string; instanceId: s
           }
         />
         <MetricChart
+          presentation="bar"
           key={`heap/${period}`}
           liveWindow={liveWindowMs(period)}
           title="JVM Heap 사용량"
@@ -216,6 +221,7 @@ function Resources({ projectId, instanceId }: { projectId: string; instanceId: s
         />
         {data.disks.map((disk) => (
           <MetricChart
+            presentation="bar"
             key={`${disk.path_id}/${period}`}
             liveWindow={liveWindowMs(period)}
             title={
@@ -240,7 +246,7 @@ function Resources({ projectId, instanceId }: { projectId: string; instanceId: s
           />
         ))}
       </div>
-      <Card title="디스크 상세">
+      <Card size="small" className="monitor-list-card" title="디스크 상세">
         <ProTable<(typeof data.disks)[number]>
           aria-label="디스크"
           rowKey="path_id"
@@ -257,33 +263,36 @@ function Resources({ projectId, instanceId }: { projectId: string; instanceId: s
           scroll={{ x: 'max-content' }}
         />
       </Card>
-      <ProDescriptions
-        title="JVM 실행 정보"
-        column={2}
-        dataSource={latest}
-        columns={[
-          { title: 'PID', render: () => formatCount(latest.pid) },
-          {
-            title: 'JVM 시작',
-            render: () =>
-              latest.jvm_start_time
-                ? new Date(latest.jvm_start_time).toLocaleString('ko-KR')
-                : '미지원',
-          },
-          { title: '가동시간', render: () => formatDuration(latest.uptime_ms) },
-          { title: '프로세스 CPU', render: () => formatPercent(latest.process_cpu_ratio) },
-          { title: 'Non-Heap', render: () => formatBytes(latest.non_heap_used_bytes) },
-          {
-            title: 'Threads Live/Peak',
-            render: () =>
-              `${formatCount(latest.thread_live_count)} / ${formatCount(latest.thread_peak_count)}`,
-          },
-          {
-            title: 'GC Count/Time',
-            render: () => `${formatCount(latest.gc_count)} / ${formatDuration(latest.gc_time_ms)}`,
-          },
-        ]}
-      />
+      <Card size="small" className="monitor-list-card" title="JVM 실행 정보">
+        <ProDescriptions
+          title={undefined}
+          column={2}
+          dataSource={latest}
+          columns={[
+            { title: 'PID', render: () => formatCount(latest.pid) },
+            {
+              title: 'JVM 시작',
+              render: () =>
+                latest.jvm_start_time
+                  ? new Date(latest.jvm_start_time).toLocaleString('ko-KR')
+                  : '미지원',
+            },
+            { title: '가동시간', render: () => formatDuration(latest.uptime_ms) },
+            { title: '프로세스 CPU', render: () => formatPercent(latest.process_cpu_ratio) },
+            { title: 'Non-Heap', render: () => formatBytes(latest.non_heap_used_bytes) },
+            {
+              title: 'Threads Live/Peak',
+              render: () =>
+                `${formatCount(latest.thread_live_count)} / ${formatCount(latest.thread_peak_count)}`,
+            },
+            {
+              title: 'GC Count/Time',
+              render: () =>
+                `${formatCount(latest.gc_count)} / ${formatDuration(latest.gc_time_ms)}`,
+            },
+          ]}
+        />
+      </Card>
     </div>
   );
 }
@@ -320,6 +329,7 @@ function Pools({ projectId, instanceId }: { projectId: string; instanceId: strin
         />
       </div>
       <ProTable<(typeof data.items)[number]>
+        cardProps={{ title: 'DB Pool · 현재 상태', className: 'monitor-list-card', size: 'small' }}
         aria-label="DB Pool"
         rowKey="pool_id"
         columns={[
@@ -341,6 +351,7 @@ function Pools({ projectId, instanceId }: { projectId: string; instanceId: strin
       />
       <div className="chart-grid">
         <MetricChart
+          presentation="bar"
           key={`pool-active/${period}`}
           liveWindow={liveWindowMs(period)}
           title="DB Pool Active"
@@ -349,6 +360,7 @@ function Pools({ projectId, instanceId }: { projectId: string; instanceId: strin
           yKey="active"
         />
         <MetricChart
+          presentation="bar"
           key={`pool-idle/${period}`}
           liveWindow={liveWindowMs(period)}
           title="DB Pool Idle"
@@ -357,6 +369,7 @@ function Pools({ projectId, instanceId }: { projectId: string; instanceId: strin
           yKey="idle"
         />
         <MetricChart
+          presentation="bar"
           key={`pool-max/${period}`}
           liveWindow={liveWindowMs(period)}
           title="DB Pool Max"
@@ -376,7 +389,12 @@ function Checks({ projectId, instanceId }: { projectId: string; instanceId: stri
     queryFn: () => getInternalChecks(projectId, instanceId, usage),
     refetchInterval: 15_000,
   });
+  const [selectedId, setSelectedId] = useState<string>();
   const items = query.data?.items ?? [];
+  const selected =
+    items.find((item) => item.check_id === selectedId) ??
+    items.find((item) => item.status !== 'UP') ??
+    items[0];
   return (
     <>
       <p className="api-page-help">
@@ -405,10 +423,18 @@ function Checks({ projectId, instanceId }: { projectId: string; instanceId: stri
         <Empty />
       ) : (
         <ProTable<ApiCheck>
+          cardProps={{ title: '내부 점검 · 결과', className: 'monitor-list-card', size: 'small' }}
           aria-label="내부 점검"
           rowKey="check_id"
           columns={[
-            { title: '점검', render: (_, check) => checkName(check) },
+            {
+              title: '점검',
+              render: (_, check) => (
+                <Button type="link" onClick={() => setSelectedId(check.check_id)}>
+                  {checkName(check)}
+                </Button>
+              ),
+            },
             {
               title: '현재 상태 / 자동 실행',
               render: (_, check) => (
@@ -447,6 +473,23 @@ function Checks({ projectId, instanceId }: { projectId: string; instanceId: stri
           pagination={false}
           scroll={{ x: 'max-content' }}
         />
+      )}
+      {selected && (
+        <Card size="small" className="monitor-list-card" title="점검 결과 근거">
+          <p>
+            {checkName(selected)} · {checkOutcome(selected)}
+          </p>
+          <p className="field-help">
+            마지막 점검{' '}
+            {selected.checked_at ? new Date(selected.checked_at).toLocaleString('ko-KR') : '미수집'}{' '}
+            · 요청 ID: {selected.check_id}
+          </p>
+          <Link
+            to={`/api-monitoring?${new URLSearchParams({ project: projectId, instance: instanceId, check: selected.check_id })}`}
+          >
+            점검 상세·설정 확인 →
+          </Link>
+        </Card>
       )}
     </>
   );

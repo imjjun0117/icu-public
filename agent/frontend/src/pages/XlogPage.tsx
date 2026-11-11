@@ -1,34 +1,50 @@
+import { Checkbox, Form, Input, Select, Surface } from '../components/ui';
+import { SearchOutlined } from '@ant-design/icons';
+import './xlog.css';
 // 프로젝트·인스턴스·기간별 저장 요청 기록 조회
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
-import { ProjectSelector, useProjectScope } from '../components/ProjectScope';
+import { useProjectScope } from '../components/ProjectScope';
 import InstanceScope from '../components/InstanceScope';
 import XlogOverview from '../components/XlogOverview';
-import { Button, Card, Checkbox, Form, Input, Select } from 'antd';
 
 export default function XlogPage({
   projectId,
   instanceId,
 }: { projectId?: string; instanceId?: string } = {}) {
   const { project: scopedProject } = useProjectScope();
-  const client = useQueryClient();
   const project = projectId ?? scopedProject;
   const [params, setParams] = useSearchParams();
   const instance = instanceId ?? params.get('instance') ?? '';
   const requestedMinutes = Number(params.get('minutes') ?? 60);
   const minutes = [5, 15, 60, 360, 1440].includes(requestedMinutes) ? requestedMinutes : 60;
   const setMinutes = (value: number) => {
+    params.delete('page');
     params.set('minutes', String(value));
     setParams(params);
   };
-  const [path, setPath] = useState('');
-  const [searchPath, setSearchPath] = useState('');
+  const [path, setPath] = useState(params.get('path') ?? '');
+  const [searchPath, setSearchPath] = useState(params.get('path') ?? '');
+  useEffect(() => {
+    setPath(params.get('path') ?? '');
+  }, [params.get('path')]);
   const errorsOnly = params.get('errorsOnly') === 'true';
   useEffect(() => {
-    const timer = setTimeout(() => setSearchPath(path), 400);
+    const timer = setTimeout(() => {
+      setSearchPath(path);
+      if (path !== (params.get('path') ?? '')) {
+        const next = new URLSearchParams(params);
+        if (path) {
+          next.set('path', path);
+        } else {
+          next.delete('path');
+        }
+        next.delete('page');
+        setParams(next, { replace: true });
+      }
+    }, 400);
     return () => clearTimeout(timer);
-  }, [path]);
+  }, [path, params, setParams]);
   const filters = (
     <Form
       layout="vertical"
@@ -36,16 +52,12 @@ export default function XlogPage({
       className={instanceId ? 'xlog-inline-filters' : undefined}
     >
       <div className="query-filters">
-        {projectId === undefined && (
-          <Form.Item label="프로젝트" htmlFor="xlog-project-select">
-            <ProjectSelector id="xlog-project-select" ariaLabel="XLog 프로젝트 필터" />
-          </Form.Item>
-        )}
         {instanceId === undefined && (
           <InstanceScope
             project={project}
             instance={instance}
             onChange={(value) => {
+              params.delete('page');
               params.set('instance', value);
               params.set('project', project);
               setParams(params);
@@ -70,18 +82,17 @@ export default function XlogPage({
             ).map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
-        <Form.Item
-          label="요청 경로"
-          htmlFor="xlog-path"
-          extra="입력 후 잠시 기다리면 결과가 갱신됩니다."
-        >
+        <Form.Item label="요청 경로" htmlFor="xlog-path">
           <Input
             id="xlog-path"
             aria-label="요청 경로 검색"
             placeholder="요청 경로 검색"
             value={path}
             maxLength={200}
-            onChange={(event) => setPath(event.target.value)}
+            suffix={<SearchOutlined aria-hidden="true" />}
+            onChange={(event) => {
+              setPath(event.target.value);
+            }}
           />
         </Form.Item>
         <Form.Item label="HTTP 결과">
@@ -89,6 +100,7 @@ export default function XlogPage({
             checked={errorsOnly}
             onChange={(event) => {
               const next = new URLSearchParams(params);
+              next.delete('page');
               if (event.target.checked) {
                 next.set('errorsOnly', 'true');
               } else {
@@ -104,32 +116,18 @@ export default function XlogPage({
     </Form>
   );
   return (
-    <>
-      <div className="xlog-page-toolbar">
-        <p>저장된 요청의 응답시간과 HTTP 결과를 조회합니다.</p>
-        <Button
-          aria-label="XLog 새로고침"
-          onClick={() =>
-            void client.invalidateQueries({
-              queryKey: ['xlog', project, instance, minutes, searchPath, errorsOnly],
-            })
-          }
-        >
-          새로고침
-        </Button>
-      </div>
+    <div className={`xlog-page${instanceId ? ' xlog-page--embedded' : ''}`}>
       {instanceId ? (
         filters
       ) : (
-        <Card
-          size="small"
+        <Surface
           title="XLog 필터"
           role="region"
           aria-label="XLog 필터"
           className="xlog-filter-card"
         >
           {filters}
-        </Card>
+        </Surface>
       )}
       <XlogOverview
         key={`${project}/${instance}/${minutes}/${searchPath}/${errorsOnly}`}
@@ -140,6 +138,6 @@ export default function XlogPage({
         errorsOnly={errorsOnly}
         detailed
       />
-    </>
+    </div>
   );
 }

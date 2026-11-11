@@ -1,9 +1,10 @@
+import { Select } from './ui';
 // 상단 프로젝트 범위와 URL을 동기화하여 메뉴 이동 시 선택 유지
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Grid } from 'antd';
 import { getProjects } from '../api';
-import { Select } from 'antd';
 
 const Scope = createContext<{ project: string; select: (project: string) => void } | null>(null);
 export function useProjectScope() {
@@ -40,6 +41,10 @@ export function ProjectScopeProvider({ children }: { children: ReactNode }) {
     params.delete('instance');
     params.delete('page');
     params.delete('check');
+    params.delete('checkInstance');
+    params.delete('certificate');
+    params.delete('disk');
+    params.delete('pool');
     const path = pathProject
       ? value
         ? `/projects/${encodeURIComponent(value)}`
@@ -59,8 +64,10 @@ export function ProjectSelector({
   id?: string;
   ariaLabel?: string;
 }) {
+  const screens = Grid.useBreakpoint();
   const { project, select } = useProjectScope();
-  const dashboard = useLocation().pathname === '/';
+  const pathname = useLocation().pathname;
+  const dashboard = pathname === '/' || pathname === '/resources';
   const query = useQuery({ queryKey: ['projects'], queryFn: getProjects });
   const items = query.data?.items ?? [];
   useEffect(() => {
@@ -81,6 +88,8 @@ export function ProjectSelector({
       <Select
         id={id}
         aria-label={ariaLabel}
+        placement={screens.lg ? 'bottomLeft' : 'topLeft'}
+        listHeight={screens.lg ? 256 : 160}
         showSearch
         filterOption={(input, option) =>
           `${option?.label ?? ''} ${option?.value ?? ''}`

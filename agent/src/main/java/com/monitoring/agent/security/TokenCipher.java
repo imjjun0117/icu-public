@@ -3,6 +3,7 @@ package com.monitoring.agent.security;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
+
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -26,13 +27,21 @@ public final class TokenCipher {
         if (token == null || token.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalArgumentException("TOKEN_TOO_SHORT");
         }
+        return encryptSecret(token);
+    }
+
+    // 접속 비밀번호도 기존 master key와 AES-GCM으로 암호화
+    public EncryptedToken encryptSecret(String secret) {
+        if (secret == null || secret.isEmpty() || secret.length() > 4096) {
+            throw new IllegalArgumentException("SECRET_INVALID");
+        }
         try {
             byte[] initializationVector = new byte[IV_BYTES];
             random.nextBytes(initializationVector);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, initializationVector));
             return new EncryptedToken(
-                    cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)), initializationVector);
+                    cipher.doFinal(secret.getBytes(StandardCharsets.UTF_8)), initializationVector);
         } catch (Exception error) {
             throw new IllegalStateException("TOKEN_ENCRYPT_FAILED");
         }

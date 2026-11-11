@@ -1,3 +1,4 @@
+import { Button, Form, Input, Select } from '../../components/ui';
 // 장애 처리와 같은 시간대의 자원·점검·보관 로그·설정 변경 이력 조사
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -10,21 +11,7 @@ import MetricChart from '../../components/MetricChart';
 import StatusLabel from '../../components/StatusLabel';
 import { Empty, Failure, Loading, RefreshFailure } from '../../components/QueryState';
 import { ProTable } from '@ant-design/pro-components';
-import {
-  Alert,
-  Button,
-  Card,
-  Collapse,
-  Descriptions,
-  Flex,
-  Form,
-  Input,
-  Select,
-  Space,
-  Tabs,
-  Tag,
-  Timeline,
-} from 'antd';
+import { Alert, Card, Collapse, Descriptions, Flex, Space, Tabs, Tag, Timeline } from 'antd';
 import { checkFailure } from '../../utils/checkPresentation';
 import {
   incidentDuration,
@@ -333,7 +320,7 @@ function IncidentActions({ detail }: { detail: IncidentDetail }) {
   return (
     <Card title="장애 처리" className="incident-actions" aria-label="장애 처리">
       <p className="field-help">정상 상태가 확인되면 자동으로 복구 처리됩니다.</p>
-      <div className="incident-toolbar">
+      <div className="incident-toolbar incident-action-buttons">
         <Button
           disabled={detail.incident.state !== 'OPEN' || mutation.isPending}
           onClick={() => submit(IncidentAction.action.ACKNOWLEDGE)}
@@ -342,9 +329,10 @@ function IncidentActions({ detail }: { detail: IncidentDetail }) {
         </Button>
         <Button
           disabled={!['OPEN', 'ACKNOWLEDGED'].includes(detail.incident.state) || mutation.isPending}
+          type="primary"
           onClick={() => submit(IncidentAction.action.START)}
         >
-          조치 시작
+          {detail.incident.state === 'IN_PROGRESS' ? '조치 중' : '조치 시작'}
         </Button>
       </div>
       <Form layout="vertical" className="incident-action-form">

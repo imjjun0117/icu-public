@@ -1,0 +1,33 @@
+/* 페이지는 간격과 크기만 조정하고 기본 제목·도구 영역 구조는 공유 */
+:where(.ui-page-title) h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 40px;
+}
+
+:where(.ui-page-title) p {
+  margin: 0;
+}
+
+:where(.ui-toolbar) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+/* 배경 없는 점검 상태도 공통 의미색 유지 */
+.ui-status-label {
+  color: var(--ui-muted);
+  line-height: 22px;
+}
+.ui-status-label[data-status='UP'] {
+  color: var(--ui-success);
+}
+.ui-status-label[data-status='WARN'] {
+  color: var(--ui-warning);
+}
+.ui-status-label[data-status='DOWN'] {
+  color: var(--ui-danger);
+}

@@ -58,6 +58,15 @@ public class UserAdminController {
     @Transactional
     void create(@RequestBody UserWrite value) {
         validate(value, true);
+        db.execute("select pg_advisory_xact_lock(hashtext('hermes.user-administration'))");
+        if (Boolean.TRUE.equals(
+                db.queryForObject(
+                        "select exists(select 1 from registration_requests"
+                                + " where username = ? and status <> 'APPROVED')",
+                        Boolean.class,
+                        value.username()))) {
+            throw new RegistrationException(org.springframework.http.HttpStatus.CONFLICT, "USERNAME_TAKEN");
+        }
         db.update(
                 "insert into app_users(username,password_hash,role,enabled) values(?,?,?,?)",
                 value.username(),

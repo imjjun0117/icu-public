@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -52,6 +53,40 @@ class ProjectRolesIntegrationTest {
     @Autowired WebApplicationContext context;
     @Autowired TokenCipher tokenCipher;
     MockMvc mvc;
+
+    @Test
+    void resourceNavigationRetainsPermissionsAndReturnsCollectedJavaVersion() throws Exception {
+        assertEquals(
+                "/resources",
+                db.queryForObject(
+                        "select route from app_menus where menu_id = 'projects'", String.class));
+        assertEquals(
+                "자원 현황",
+                db.queryForObject(
+                        "select label from app_menus where menu_id = 'projects'", String.class));
+        db.update(
+                """
+                insert into instance_snapshot_latest(
+                    project_id
+                    ,instance_id
+                    ,central_received_at
+                    ,agent_observed_at
+                    ,status
+                    ,extra_json
+                )
+                values ('rbac-a', 'dev', now(), now(), 'UP', '{"java_version":"21.0.2"}'::jsonb)
+                on conflict (project_id, instance_id) do update
+                set extra_json = excluded.extra_json
+                """);
+        mvc.perform(get("/resources").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/api/v1/projects/rbac-a/instances/dev/resources").with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latest.java_version").value("21.0.2"));
+        mvc.perform(get("/api/v1/projects/rbac-b/instances/dev/resources").with(user("viewer")))
+                .andExpect(status().isForbidden());
+    }
 
     @Test
     void incidentsRespectProjectMenuLogPermissionsAndRejectConcurrentEdits() throws Exception {
@@ -305,6 +340,99 @@ class ProjectRolesIntegrationTest {
         }
     }
 
+    @Test
+    void delegatedMenuUsageAllowsChangesAndRetainsProjectScope() throws Exception {
+        db.update("update role_menu_permissions set can_read = false, can_write = false where role = 'OPERATOR' and menu_id like 'settings_%'");
+        assertFalse(new MenuAccess(db).menus("OPERATOR").stream()
+                .filter(menu -> menu.menuId().equals("settings"))
+                .findFirst().orElseThrow().canRead());
+        mvc.perform(get("/api/v1/settings/thresholds").with(user("operator")))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/projects/rbac-a/xlog-settings")
+                        .with(user("operator")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
+
+        db.update("update role_menu_permissions set can_read = true, can_write = false where role = 'OPERATOR' and menu_id = 'settings_projects'");
+        mvc.perform(get("/api/v1/projects/rbac-a/xlog-settings").with(user("operator")))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/projects/rbac-a/xlog-settings")
+                        .with(user("operator")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/projects/rbac-b/xlog-settings")
+                        .with(user("operator")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
+
+        db.update("update role_menu_permissions set can_read = false where role = 'OPERATOR' and menu_id = 'settings_projects'");
+        mvc.perform(put("/api/v1/projects/rbac-a/xlog-settings")
+                        .with(user("operator")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void menuUsageSaveKeepsOneGrantForReadAndWrite() throws Exception {
+        String grants =
+                new tools.jackson.databind.ObjectMapper()
+                        .writeValueAsString(
+                                db.queryForList(
+                                        """
+                                        select
+                                            menu_id as "menuId"
+                                            ,menu_id = 'settings_projects' as "canRead"
+                                            ,false as "canWrite"
+                                        from app_menus
+                                        """));
+        mvc.perform(
+                        put("/api/v1/settings/permissions/OPERATOR")
+                                .with(user("admin").roles("ADMIN"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(grants))
+                .andExpect(status().isNoContent());
+        assertTrue(
+                db.queryForObject(
+                        """
+                        select can_read and can_write
+                        from role_menu_permissions
+                        where
+                            role = 'OPERATOR'
+                            and menu_id = 'settings_projects'
+                        """,
+                        Boolean.class));
+        mvc.perform(
+                        put("/api/v1/projects/rbac-a/xlog-settings")
+                                .with(user("operator"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"enabled\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/api-checks").with(user("operator")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void delegatedSettingsCannotChangeAuthorizationOrCreateProjects() throws Exception {
+        for (String path : List.of("users", "roles", "permissions", "menus", "audit")) {
+            mvc.perform(get("/api/v1/settings/" + path).with(user("operator")))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(post("/api/v1/projects").with(user("operator")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectId\":\"unassigned-new\",\"displayName\":\"New\",\"enabled\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/projects/rbac-a/permanent")
+                        .with(user("operator")).with(csrf()))
+                .andExpect(status().isForbidden());
+        db.update("update role_menu_permissions set can_read = false, can_write = false where role = 'OPERATOR' and menu_id = 'settings_certificates'");
+        mvc.perform(post("/api/v1/certificates").with(user("operator")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectId\":\"rbac-a\",\"hostname\":\"example.org\",\"port\":443,\"sniHostname\":\"example.org\",\"enabled\":true,\"checkIntervalMinutes\":60}"))
+                .andExpect(status().isForbidden());
+    }
+
     @BeforeEach
     void setup() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -389,6 +517,54 @@ class ProjectRolesIntegrationTest {
                                 .param("minutes", "1441")
                                 .with(user("operator").roles("OPERATOR")))
                 .andExpect(status().isBadRequest());
+        // 페이지가 바뀌어도 권한 밖 프로젝트를 제외하고 전체 건수 유지
+        for (String project : List.of("rbac-a", "rbac-b")) {
+            db.update(
+                    """
+                    insert into collector_events(project_id, instance_id, kind, payload)
+                    select
+                        ?
+                        ,'dev'
+                        ,'XLOG'
+                        ,jsonb_build_object(
+                            'started_at', (extract(epoch from now()) * 1000)::bigint
+                            ,'duration_ms', sample
+                            ,'status', 200
+                            ,'method', 'GET'
+                            ,'path', '/paged/' || sample)
+                    from generate_series(1, 24) as sample
+                    order by sample
+                    """,
+                    project);
+        }
+        mvc.perform(
+                        get("/api/v1/xlog")
+                                .param("path", "/paged/")
+                                .param("page", "0")
+                                .param("size", "20")
+                                .with(user("operator").roles("OPERATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.count").value(24))
+                .andExpect(jsonPath("$.items.length()").value(20))
+                .andExpect(jsonPath("$.items[0].payload.path").value("/paged/24"))
+                .andExpect(jsonPath("$.items[0].project_id").value("rbac-a"));
+        mvc.perform(
+                        get("/api/v1/xlog")
+                                .param("path", "/paged/")
+                                .param("page", "1")
+                                .param("size", "20")
+                                .with(user("operator").roles("OPERATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.count").value(24))
+                .andExpect(jsonPath("$.items.length()").value(4))
+                .andExpect(jsonPath("$.items[0].payload.path").value("/paged/4"));
+        for (String invalidFilter : List.of("page", "size")) {
+            mvc.perform(
+                            get("/api/v1/xlog")
+                                    .param(invalidFilter, "-1")
+                                    .with(user("operator").roles("OPERATOR")))
+                    .andExpect(status().isBadRequest());
+        }
         db.update(
                 "update role_menu_permissions set can_read=false,can_write=false where role='OPERATOR' and menu_id='xlog'");
         mvc.perform(get("/api/v1/xlog").with(user("operator").roles("OPERATOR")))
@@ -462,7 +638,7 @@ class ProjectRolesIntegrationTest {
                                 .contentType("application/json")
                                 .content(
                                         "{\"monitoringEnabled\":false,\"automaticEnabled\":false,\"checkIntervalSeconds\":600}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNoContent());
         db.update(
                 "update role_menu_permissions set can_read=false where role='OPERATOR' and"
                         + " menu_id='api'");

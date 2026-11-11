@@ -319,7 +319,9 @@ test('narrow charts reserve separate rows for HTTP legend, tools and plot and re
   const narrow = option.media.find(
     (item: { query?: { maxWidth: number } }) => item.query?.maxWidth === 440,
   ).option;
-  expect(narrow.legend.right).toBe(0);
+  expect(narrow.legend.left).toBe(0);
+  expect(narrow.legend.right).toBe('auto');
+  expect(option.baseOption.legend.top).toBe(8);
   expect(narrow.toolbox.top).toBeGreaterThan(option.baseOption.legend.top);
   expect(narrow.grid.top).toBeGreaterThan(narrow.toolbox.top + 30);
   resized();

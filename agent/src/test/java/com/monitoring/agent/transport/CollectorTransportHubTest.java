@@ -73,7 +73,8 @@ class CollectorTransportHubTest {
                         db, cipher, json, mock(SnapshotPersistence.class), "127.0.0.1/32", "", "");
         try {
             assertEquals("IDLE", hub.status("sample-a", "prod").get("state"));
-            hub.start("sample-a", "prod");
+            assertTrue(hub.startOnStartup("sample-a", "prod"));
+            assertFalse(hub.startOnStartup("sample-a", "prod"));
             hub.start("sample-a", "prod");
             String ticket = tickets.poll(3, TimeUnit.SECONDS);
             assertNotNull(ticket);
@@ -120,12 +121,35 @@ class CollectorTransportHubTest {
                     .update(contains("insert into collector_events"), any(), any(), any(), any());
             hub.afterConnectionClosed(session, CloseStatus.NORMAL);
             assertEquals("CLOSED", hub.status("sample-a", "prod").get("state"));
+            assertFalse(hub.startOnStartup("sample-a", "prod"));
             assertThrows(
                     IllegalStateException.class, () -> hub.request(base, "snapshot", null, null));
             assertNull(tickets.poll(100, TimeUnit.MILLISECONDS));
         } finally {
             hub.destroy();
             collector.stop(0);
+        }
+    }
+
+    @Test
+    void startupPreservesManualStopBeforeItsTurn() throws Exception {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        TokenCipher cipher = new TokenCipher(Base64.getEncoder().encodeToString(new byte[32]));
+        CollectorTransportHub hub =
+                new CollectorTransportHub(
+                        db,
+                        cipher,
+                        new ObjectMapper(),
+                        mock(SnapshotPersistence.class),
+                        "127.0.0.1/32",
+                        "",
+                        "");
+        try {
+            hub.stop("sample-a", "prod");
+            assertFalse(hub.startOnStartup("sample-a", "prod"));
+            verifyNoInteractions(db);
+        } finally {
+            hub.destroy();
         }
     }
 

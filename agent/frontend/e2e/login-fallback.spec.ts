@@ -13,7 +13,7 @@ test('native login survives a blocked React bundle and submits bad then good cre
   await page.route('**/assets/login.js', (route) => route.abort());
   await page.goto('/login');
   await expect(page.locator('#login-root .native-login-fields')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Login' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' })).toHaveCount(1);
   await expect(page.locator('input[name="_csrf"]')).not.toHaveValue('');
   await expect(page.getByRole('textbox', { name: '아이디' })).toBeVisible();
   await expect(page.getByLabel('비밀번호')).toBeVisible();
@@ -22,14 +22,14 @@ test('native login survives a blocked React bundle and submits bad then good cre
 
   await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
   await page.getByLabel('비밀번호').fill('incorrect-password');
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: '로그인' }).click();
   await expect(page).toHaveURL(/\/login\?error(?:=|$)/);
   await expect(page.getByRole('alert')).toHaveText('아이디 또는 비밀번호를 확인해 주세요.');
-  await expect(page.getByRole('heading', { name: 'Login' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' })).toHaveCount(1);
 
   await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
   await page.getByLabel('비밀번호').fill(credentials.password);
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: '로그인' }).click();
   await expect(page.getByRole('heading', { name: '종합 현황' })).toBeVisible();
 });
 
@@ -43,7 +43,7 @@ test('native login also works with JavaScript disabled', async ({ browser }) => 
     // axe는 스크립트 주입이 필요하므로 번들 차단 테스트에서 같은 기본 폼 검사
     await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
     await page.getByLabel('비밀번호').fill(credentials.password);
-    await page.getByRole('button', { name: 'Login' }).click();
+    await page.getByRole('button', { name: '로그인' }).click();
     await expect(page).toHaveURL('/');
   } finally {
     await context.close();
@@ -61,36 +61,27 @@ for (const width of [320, 390, 1024, 1440]) {
         appearance,
       );
       await page.goto('/login');
-      await expect(page.locator('#login-root .ant-pro-card')).toBeVisible();
+      await expect(page.locator('#login-root .login-form-content')).toBeVisible();
       await expect(page.locator('#login-root .native-login-fields')).toHaveCount(0);
-      await expect(page.getByRole('heading', { name: 'Login' })).toHaveCount(1);
+      await expect(page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' })).toHaveCount(1);
       await expect(page.locator('input[name="_csrf"]')).not.toHaveValue('');
       await expect(page.locator('.login-brand')).toHaveText('Monitoring');
-      const introduction = page.getByRole('complementary', { name: 'Monitoring 소개' });
-      if (width >= 1024) {
-        await expect(introduction).toBeVisible();
-        await expect(introduction.getByText('System Monitoring')).toBeVisible();
-      } else {
-        await expect(introduction).toBeHidden();
-      }
+      await expect(page.locator('.login-theme-toggle')).toHaveText('');
+      await expect(page.locator('.login-description, .login-access-note')).toHaveCount(0);
+      await expect(page.locator('input[placeholder]')).toHaveCount(2);
       await page.evaluate(() => document.fonts.ready);
       const layout = await page.evaluate(() => {
         const content = document.querySelector('.login-content')!.getBoundingClientRect();
         const form = document.querySelector('form')!.getBoundingClientRect();
         const button = document.querySelector('button[type="submit"]')!.getBoundingClientRect();
-        const brand = document.querySelector('.login-brand img') as HTMLImageElement;
+        const card = document.querySelector('.login-panel')!.getBoundingClientRect();
         return {
           documentFits: document.documentElement.scrollWidth <= innerWidth,
           formFits: form.width <= 440 && form.left >= content.left && form.right <= content.right,
           buttonVisible: button.top >= 0 && button.bottom <= innerHeight,
-          originalLogo:
-            brand.complete &&
-            brand.naturalWidth > 0 &&
-            brand.getAttribute('src') === '/monitoring.svg',
-          splitLayout:
-            innerWidth < 1024 ||
-            content.right <=
-              document.querySelector('.login-brand-panel')!.getBoundingClientRect().left,
+          centeredCard:
+            Math.abs(card.x + card.width / 2 - innerWidth / 2) <= 1 &&
+            Math.abs(card.y + card.height / 2 - innerHeight / 2) <= 1,
         };
       });
       expect(Object.values(layout).every(Boolean)).toBe(true);

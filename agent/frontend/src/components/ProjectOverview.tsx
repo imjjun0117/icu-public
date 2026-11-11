@@ -1,6 +1,7 @@
+import { Button, Input, Select } from './ui';
 // 프로젝트 요약과 확인할 항목 표시
 import { ProTable, type ProColumns } from '@ant-design/pro-components';
-import { Button, Card, Empty, Input, Progress, Select, Space, Typography } from 'antd';
+import { Card, Empty, Progress, Space, Typography } from 'antd';
 import { useState } from 'react';
 import type { DashboardInstance, DashboardProject, DashboardStatusCause } from '../generated';
 import StatusLabel from './StatusLabel';

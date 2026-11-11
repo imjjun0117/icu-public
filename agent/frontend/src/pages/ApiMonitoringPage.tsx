@@ -1,27 +1,20 @@
+import { Button, Field, Input, Select, Surface, PageNavigation } from '../components/ui';
+import './api-monitoring.css';
 // 프로젝트별 API 점검 및 서비스 지표 조회 화면
-import { ProTable, type ProColumns } from '@ant-design/pro-components';
-import { Alert, Button, Form, Input, Select, Space, Tag } from 'antd';
+import { Alert } from 'antd';
 import { usePermissions } from '../components/PermissionContext';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  getApiChecks,
-  getInstances,
-  getProjects,
-  runApiCheck,
-  saveApiCheckUsage,
-  type ApiCheck,
-} from '../api';
-import ApiCheckDetail, { checkName, checkOutcome } from './ApiCheckDetail';
+import { getApiChecks, getInstances, runApiCheck, saveApiCheckUsage, type ApiCheck } from '../api';
+import ApiCheckDetail, { checkName } from './ApiCheckDetail';
 import { Empty, Failure, Loading, RefreshFailure } from '../components/QueryState';
 import StatusLabel, { statusLabels } from '../components/StatusLabel';
 import { useManualRerunPolling } from '../hooks/useManualRerunPolling';
 import CheckSettingsButton from '../components/CheckSettingsButton';
 import { scheduleLabel } from '../utils/checkPresentation';
-import ServiceInfoCard from '../components/ServiceInfoCard';
 import ServiceSettingsButton from '../components/ServiceSettingsButton';
-import { useProjectScope } from '../components/ProjectScope';
+import { ProjectSelector, useProjectScope } from '../components/ProjectScope';
 
 const initialFilters = {
   project: '',
@@ -33,18 +26,34 @@ const initialFilters = {
 };
 
 export default function ApiMonitoringPage() {
-  const { project: scopedProject, select: selectProject } = useProjectScope();
+  const { project: scopedProject } = useProjectScope();
+  const { canWrite } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [filters, setFilters] = useState(() => ({
+  const filters = {
     ...initialFilters,
-    project: searchParams.get('project') ?? scopedProject,
+    project: scopedProject || searchParams.get('project') || '',
     instance: searchParams.get('instance') ?? '',
+    direction: searchParams.get('direction') ?? '',
     status: searchParams.get('status') ?? '',
+    name: searchParams.get('name') ?? '',
     usage: searchParams.get('usage') ?? '',
-  }));
+  };
+  const setFilter = (key: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set(key, value);
+    next.set('project', filters.project);
+    next.delete('page');
+    next.delete('check');
+    next.delete('checkInstance');
+    setSearchParams(next, { replace: key === 'name' });
+    setSelected(undefined);
+  };
+  const resetFilters = () => {
+    setSearchParams(filters.project ? { project: filters.project } : {});
+    setSelected(undefined);
+  };
   const [selected, setSelected] = useState<ApiCheck>();
   const client = useQueryClient();
-  const projects = useQuery({ queryKey: ['projects'], queryFn: getProjects });
   const instances = useQuery({
     queryKey: ['instances', filters.project],
     queryFn: () => getInstances(filters.project),
@@ -63,13 +72,12 @@ export default function ApiMonitoringPage() {
         (check) =>
           check.check_id === checkId &&
           check.project_id === searchParams.get('project') &&
-          check.instance_id === searchParams.get('instance'),
+          check.instance_id === (searchParams.get('checkInstance') ?? searchParams.get('instance')),
       );
     if (target) {
       setSelected(target);
-      const next = new URLSearchParams(searchParams);
-      next.delete('check');
-      setSearchParams(next, { replace: true });
+    } else if (!checkId) {
+      setSelected(undefined);
     }
   }, [query.data, searchParams, setSearchParams]);
   const currentSelected =
@@ -105,140 +113,99 @@ export default function ApiMonitoringPage() {
       close={() => {
         polling.reset();
         setSelected(undefined);
+        const next = new URLSearchParams(searchParams);
+        next.delete('check');
+        next.delete('checkInstance');
+        setSearchParams(next, { replace: true });
       }}
       run={() => rerun.mutate(currentSelected)}
       running={rerun.isPending}
       waiting={polling.isPolling}
       timedOut={polling.didTimeOut}
+      toggleUsage={() => usage.mutate(currentSelected)}
+      savingUsage={usage.isPending}
     />
   ) : undefined;
+  const checks = query.data?.items ?? [];
+  const requestedPage = Number(searchParams.get('page') ?? 1);
+  const pageCount = Math.max(1, Math.ceil(checks.length / 20));
+  const page = Math.min(
+    pageCount,
+    Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
+  );
+  const choose = (check: ApiCheck) => {
+    polling.reset();
+    setSelected(check);
+    const next = new URLSearchParams(searchParams);
+    next.set('project', check.project_id);
+    next.set('checkInstance', check.instance_id);
+    next.set('check', check.check_id);
+    setSearchParams(next);
+  };
   return (
-    <>
-      <p className="api-page-help">API를 선택하면 요청·응답과 결과를 확인할 수 있습니다.</p>
-      <details className="api-management-help">
-        <summary>점검 안내</summary>
-        <p>
-          <strong>사용 중지</strong> 점검과 장애 집계에서 제외됩니다. 기존 기록은 유지됩니다.
-        </p>
-        <p>
-          <strong>자동 점검</strong> 설정에서 사용 여부와 주기를 정합니다. 자동 점검을 끄면 수동으로
-          실행할 수 있습니다.
-        </p>
-        <p>
-          자동 점검은 인스턴스의 API 자동 점검도 켜져 있어야 합니다. 진행 중인 점검은 완료될 수
-          있습니다.
-        </p>
-      </details>
-      {Object.values(filters).some(Boolean) && (
-        <div className="filter-actions">
-          <Button
-            type="link"
-            onClick={() => {
-              setFilters(initialFilters);
-              setSearchParams({}, { replace: true });
-            }}
-          >
-            필터 초기화
-          </Button>
-        </div>
-      )}
-      <Form layout="vertical">
-        <div className="query-filters">
-          <Form.Item label="사용 여부" htmlFor="api-usage-filter">
+    <div className="monitor-api-page api-monitoring-page">
+      <Surface className="api-filter-panel" title="점검 필터">
+        <div className="api-filter-fields" role="group" aria-label="API 점검 필터">
+          <Field id="api-usage-filter" label="사용 여부">
             <Select
               id="api-usage-filter"
               aria-label="사용 여부 필터"
               value={filters.usage}
-              onChange={(usage) => setFilters({ ...filters, usage })}
+              onChange={(value) => setFilter('usage', value)}
               options={[
                 { value: '', label: '전체 API' },
                 { value: 'used', label: '사용 API' },
                 { value: 'unused', label: '미사용 API' },
               ]}
-              style={{ minWidth: 150 }}
             />
-          </Form.Item>
-          <Form.Item label="프로젝트" htmlFor="api-project-filter">
-            <Select
-              id="api-project-filter"
-              aria-label="프로젝트 필터"
-              showSearch
-              optionFilterProp="label"
-              value={filters.project}
-              onChange={(project) => {
-                setFilters({ ...filters, project, instance: '' });
-                selectProject(project);
-              }}
-              disabled={projects.isPending || projects.isError}
-              options={[
-                {
-                  value: '',
-                  label: projects.isPending
-                    ? '프로젝트 불러오는 중…'
-                    : projects.isError
-                      ? '프로젝트를 불러오지 못했습니다'
-                      : projects.data?.items.length === 0
-                        ? '등록된 프로젝트가 없습니다'
-                        : '전체 프로젝트',
-                },
-                ...(projects.data?.items.map((project) => ({
-                  value: project.project_id,
-                  label: `${project.display_name} (${project.project_id})`,
-                })) ?? []),
-              ]}
-              style={{ minWidth: 200 }}
-            />
-          </Form.Item>
-          <Form.Item label="인스턴스" htmlFor="api-instance-filter">
+          </Field>
+          <Field id="api-project-filter" label="프로젝트">
+            <ProjectSelector id="api-project-filter" ariaLabel="프로젝트 필터" />
+          </Field>
+          <Field id="api-instance-filter" label="인스턴스">
             <Select
               id="api-instance-filter"
               aria-label="인스턴스 필터"
               showSearch
               optionFilterProp="label"
               value={filters.instance}
-              onChange={(instance) => setFilters({ ...filters, instance })}
               disabled={!filters.project || instances.isPending || instances.isError}
+              onChange={(value) => setFilter('instance', value)}
               options={[
                 {
                   value: '',
                   label: !filters.project
                     ? '프로젝트를 먼저 선택하세요'
-                    : instances.isPending
-                      ? '인스턴스 불러오는 중…'
-                      : instances.isError
-                        ? '인스턴스를 불러오지 못했습니다'
-                        : instances.data?.items.length === 0
-                          ? '등록된 인스턴스가 없습니다'
-                          : '전체 인스턴스',
+                    : instances.isError
+                      ? '인스턴스 조회 실패'
+                      : '전체',
                 },
-                ...(instances.data?.items.map((instance) => ({
-                  value: instance.instance_id,
-                  label: `${instance.display_name} (${instance.instance_id})`,
+                ...(instances.data?.items.map((i) => ({
+                  value: i.instance_id,
+                  label: i.display_name,
                 })) ?? []),
               ]}
-              style={{ minWidth: 200 }}
             />
-          </Form.Item>
-          <Form.Item label="구분" htmlFor="api-direction-filter">
+          </Field>
+          <Field id="api-direction-filter" label="내외부">
             <Select
               id="api-direction-filter"
               aria-label="내외부 필터"
               value={filters.direction}
-              onChange={(direction) => setFilters({ ...filters, direction })}
+              onChange={(value) => setFilter('direction', value)}
               options={[
                 { value: '', label: '전체' },
                 { value: 'INTERNAL', label: '내부 API' },
                 { value: 'EXTERNAL', label: '외부 API' },
               ]}
-              style={{ minWidth: 130 }}
             />
-          </Form.Item>
-          <Form.Item label="상태" htmlFor="api-status-filter">
+          </Field>
+          <Field id="api-status-filter" label="상태">
             <Select
               id="api-status-filter"
               aria-label="상태 필터"
               value={filters.status}
-              onChange={(status) => setFilters({ ...filters, status })}
+              onChange={(value) => setFilter('status', value)}
               options={[
                 { value: '', label: '전체' },
                 ...(['UP', 'WARN', 'DOWN', 'UNKNOWN'] as const).map((value) => ({
@@ -246,23 +213,10 @@ export default function ApiMonitoringPage() {
                   label: statusLabels[value],
                 })),
               ]}
-              style={{ minWidth: 130 }}
             />
-          </Form.Item>
-          <Form.Item
-            label="API 이름"
-            htmlFor="api-name-filter"
-            extra="입력 즉시 결과에 적용됩니다."
-          >
-            <Input
-              id="api-name-filter"
-              aria-label="API 이름"
-              value={filters.name}
-              onChange={(event) => setFilters({ ...filters, name: event.target.value })}
-            />
-          </Form.Item>
+          </Field>
         </div>
-      </Form>
+      </Surface>
       {rerun.isError && <Alert type="error" title="재점검 요청에 실패했습니다." />}
       {usage.isError && (
         <Alert type="error" title="사용 여부를 저장하지 못했습니다. 기존 설정을 유지합니다." />
@@ -277,37 +231,135 @@ export default function ApiMonitoringPage() {
           }
         />
       )}
-      {filters.project && query.data?.items.some((check) => check.service_info) && (
-        <div className="service-balance-grid api-balances">
-          {query.data.items
-            .filter((check) => check.service_info)
-            .map((check) => (
-              <ServiceInfoCard
-                key={`${check.project_id}/${check.instance_id}/${check.check_id}`}
-                check={check}
-                action={<Button onClick={() => setSelected(check)}>상세 · 다시 조회</Button>}
-              />
-            ))}
-        </div>
-      )}
       <RefreshFailure
         visible={query.isError && Boolean(query.data)}
         updatedAt={query.dataUpdatedAt}
         retry={() => void query.refetch()}
       />
-      <CheckTable
-        query={query}
-        filtered={Object.values(filters).some(Boolean)}
-        reset={() => {
-          setFilters(initialFilters);
-          setSearchParams({}, { replace: true });
-        }}
-        select={setSelected}
-        toggleUsage={(check) => usage.mutate(check)}
-        saving={usage.isPending}
-      />
-      {panel}
-    </>
+      <div className="api-check-workspace">
+        <Surface
+          className="api-list-panel"
+          title="API 점검 목록"
+          aria-label="API 점검 목록"
+          role="region"
+        >
+          {query.isPending ? (
+            <Loading />
+          ) : !query.data ? (
+            <Failure />
+          ) : !checks.length ? (
+            <Empty>
+              조건에 맞는 API가 없습니다.{' '}
+              <Button intent="text" onClick={resetFilters}>
+                필터 초기화
+              </Button>
+            </Empty>
+          ) : (
+            <>
+              <div className="api-check-table-scroll">
+                <table className="api-check-table" aria-label="API 점검 목록">
+                  <colgroup>
+                    <col />
+                    <col />
+                    <col />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col">API / 서버</th>
+                      <th scope="col">상태</th>
+                      <th scope="col">응답</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {checks.slice((page - 1) * 20, page * 20).map((check) => (
+                      <tr
+                        key={`${check.project_id}/${check.instance_id}/${check.check_id}`}
+                        aria-selected={Boolean(
+                          currentSelected && sameCheck(check, currentSelected),
+                        )}
+                      >
+                        <td>
+                          <Button intent="text" onClick={() => choose(check)}>
+                            {checkName(check)}
+                          </Button>
+                          <small>
+                            {check.instance_name ?? check.instance_id} · {scheduleLabel(check)}
+                          </small>
+                        </td>
+                        <td>
+                          {check.monitoring_enabled === false ? (
+                            <span className="api-check-unused">미사용</span>
+                          ) : (
+                            <StatusLabel status={check.status} />
+                          )}
+                        </td>
+                        <td>
+                          {check.duration_ms == null
+                            ? '—'
+                            : `${check.duration_ms.toLocaleString('ko-KR')} ms`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {pageCount > 1 && (
+                <PageNavigation
+                  page={page}
+                  pageCount={pageCount}
+                  label="API 점검 페이지 이동"
+                  onChange={(value) => {
+                    const next = new URLSearchParams(searchParams);
+                    next.set('page', String(value));
+                    setSearchParams(next);
+                  }}
+                />
+              )}
+            </>
+          )}
+          <details className="api-list-management">
+            <summary>검색·점검 관리·안내</summary>{' '}
+            <Field id="api-name-filter" label="API 이름" help="입력 즉시 결과에 적용됩니다.">
+              <Input
+                id="api-name-filter"
+                aria-label="API 이름"
+                value={filters.name}
+                onChange={(event) => setFilter('name', event.target.value)}
+              />
+            </Field>
+            <p>
+              사용 중지 시 자동·수동 점검과 장애 집계에서 제외됩니다. 기존 기록은 유지됩니다. 자동
+              점검을 꺼도 사용 중인 API는 수동으로 실행할 수 있습니다.
+            </p>
+            {Object.entries(filters).some(([key, value]) => key !== 'project' && value) && (
+              <Button intent="text" onClick={resetFilters}>
+                필터 초기화
+              </Button>
+            )}
+            {canWrite &&
+              checks.slice((page - 1) * 20, page * 20).map((check) => (
+                <div key={`${check.instance_id}/${check.check_id}`}>
+                  <span>{checkName(check)}</span>
+                  <CheckSettingsButton check={check} />
+                  <ServiceSettingsButton check={check} />
+                  <Button
+                    disabled={usage.isPending}
+                    onClick={() => usage.mutate(check)}
+                    aria-label={`${checkName(check)} ${check.monitoring_enabled === false ? '사용으로 전환' : '미사용으로 전환'}`}
+                  >
+                    {check.monitoring_enabled === false ? '사용 재개' : '사용 중지'}
+                  </Button>
+                </div>
+              ))}
+          </details>
+        </Surface>
+        {panel ?? (
+          <Surface className="api-detail-empty" title="API 점검 상세">
+            <Empty>왼쪽 목록에서 API를 선택하면 요청·응답과 결과를 확인할 수 있습니다.</Empty>
+          </Surface>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -316,135 +368,5 @@ function sameCheck(left: ApiCheck, right: ApiCheck) {
     left.project_id === right.project_id &&
     left.instance_id === right.instance_id &&
     left.check_id === right.check_id
-  );
-}
-
-function CheckTable({
-  query,
-  filtered,
-  reset,
-  select,
-  toggleUsage,
-  saving,
-}: {
-  filtered: boolean;
-  reset: () => void;
-  query: ReturnType<typeof useQuery<Awaited<ReturnType<typeof getApiChecks>>>>;
-  select: (check: ApiCheck) => void;
-  toggleUsage: (check: ApiCheck) => void;
-  saving: boolean;
-}) {
-  const { canWrite } = usePermissions();
-  if (query.isPending) {
-    return <Loading />;
-  }
-  if (query.isError && !query.data) {
-    return <Failure />;
-  }
-  const checks = query.data?.items ?? [];
-  if (checks.length === 0) {
-    return (
-      <Empty>
-        {filtered ? (
-          <>
-            조건에 맞는 API가 없습니다.{' '}
-            <Button type="link" onClick={reset}>
-              필터 초기화
-            </Button>
-          </>
-        ) : (
-          '등록된 API가 없습니다.'
-        )}
-      </Empty>
-    );
-  }
-  const columns: ProColumns<ApiCheck>[] = [
-    {
-      title: '프로젝트 / 실행 서버',
-      render: (_, check) => (
-        <>
-          <strong>{check.project_name ?? check.project_id}</strong>
-          <br />
-          {check.instance_name ?? check.instance_id}
-        </>
-      ),
-    },
-    {
-      title: 'API',
-      render: (_, check) => (
-        <>
-          {check.direction === 'INTERNAL'
-            ? '내부 API'
-            : check.direction === 'EXTERNAL'
-              ? '외부 API'
-              : '미지원'}
-          <br />
-          <Button type="link" onClick={() => select(check)}>
-            {checkName(check)}
-          </Button>
-        </>
-      ),
-    },
-    {
-      title: '현재 상태',
-      render: (_, check) => (
-        <>
-          {check.monitoring_enabled === false ? (
-            <Tag>미사용</Tag>
-          ) : (
-            <StatusLabel status={check.status} />
-          )}
-          <br />
-          {scheduleLabel(check)}
-        </>
-      ),
-    },
-    {
-      title: '응답시간',
-      render: (_, check) =>
-        check.duration_ms == null ? '미수집' : `${check.duration_ms.toLocaleString('ko-KR')} ms`,
-    },
-    {
-      title: '최근 점검',
-      render: (_, check) =>
-        check.checked_at ? new Date(check.checked_at).toLocaleString('ko-KR') : '미수집',
-    },
-    {
-      title: '실패 요약',
-      render: (_, check) =>
-        check.monitoring_enabled !== false && (check.status === 'DOWN' || check.status === 'WARN')
-          ? checkOutcome(check)
-          : '',
-    },
-    {
-      title: '관리',
-      render: (_, check) => (
-        <>
-          <CheckSettingsButton check={check} />
-          <ServiceSettingsButton check={check} />
-          {canWrite && (
-            <Button
-              disabled={saving}
-              onClick={() => toggleUsage(check)}
-              aria-label={`${checkName(check)} ${check.monitoring_enabled === false ? '사용으로 전환' : '미사용으로 전환'}`}
-            >
-              {check.monitoring_enabled === false ? '사용 재개' : '사용 중지'}
-            </Button>
-          )}
-        </>
-      ),
-    },
-  ];
-  return (
-    <ProTable<ApiCheck>
-      aria-label="API 점검 목록"
-      rowKey={(check) => `${check.project_id}/${check.instance_id}/${check.check_id}`}
-      columns={columns}
-      dataSource={checks}
-      search={false}
-      options={false}
-      pagination={false}
-      scroll={{ x: 'max-content' }}
-    />
   );
 }

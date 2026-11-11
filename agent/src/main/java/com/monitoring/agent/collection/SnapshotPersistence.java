@@ -13,10 +13,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 // 자원 수집 결과와 점검 정의를 트랜잭션으로 저장
 @Component
 public final class SnapshotPersistence {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final JdbcTemplate db;
     private final TransactionTemplate transaction;
     private final StatusEvaluator evaluator = new StatusEvaluator();
@@ -131,7 +133,9 @@ public final class SnapshotPersistence {
                 nullableLong(jvm, "gc_time_ms"),
                 nullableLong(system, "physical_memory_used_bytes"),
                 nullableLong(system, "physical_memory_total_bytes"),
-                "{}");
+                JSON.createObjectNode()
+                        .put("java_version", jvm.path("java_version").asString(null))
+                        .toString());
     }
 
     // 수신 시각별 자원 이력 등록 및 같은 수신 건의 재저장 차단

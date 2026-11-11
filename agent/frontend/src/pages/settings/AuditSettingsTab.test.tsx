@@ -22,6 +22,7 @@ vi.mock('../../api', () => ({
       },
     ],
     total: 51,
+    size: 50,
   })),
 }));
 afterEach(() => {
@@ -42,11 +43,11 @@ test('audit ProTable preserves actor filtering, diff inspection and 0-based serv
   expect(
     screen.getByRole('table', { name: '변경 이력' }).closest('.ant-table-content'),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByText('변경 내용 1건'));
+  fireEvent.click(screen.getByText('완료 · 변경 내용 1건'));
   await waitFor(() => expect(screen.getByText('아니오 → 예')).toBeVisible());
   fireEvent.change(screen.getByRole('textbox', { name: '변경자' }), { target: { value: 'other' } });
   fireEvent.click(screen.getByRole('button', { name: '검색' }));
   await waitFor(() => expect(getAudit).toHaveBeenLastCalledWith(0, '', 'other'));
-  fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+  fireEvent.click(await screen.findByRole('button', { name: '다음 페이지' }));
   await waitFor(() => expect(getAudit).toHaveBeenLastCalledWith(1, '', 'other'));
 });

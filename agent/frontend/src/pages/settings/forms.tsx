@@ -1,39 +1,14 @@
+import { Input, InputNumber, Select } from '../../components/ui';
 // 설정 화면의 입력·오류·등록 창 공통 구성
 import { usePermissions } from '../../components/PermissionContext';
-import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space } from 'antd';
-import { cloneElement, isValidElement, useEffect, useState } from 'react';
-import type { FormEvent, ReactElement, ReactNode } from 'react';
+import { Alert } from 'antd';
+import { useEffect, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { Empty, Failure, Loading } from '../../components/QueryState';
 
-export function LabeledField({
-  id,
-  label,
-  help,
-  children,
-}: {
-  id: string;
-  label: string;
-  help?: string;
-  children: ReactNode;
-}) {
-  const helpId = `${id}-help`;
-  const control =
-    help && isValidElement(children)
-      ? cloneElement(children as ReactElement<Record<string, unknown>>, {
-          'aria-describedby': helpId,
-        })
-      : children;
-  return (
-    <Form.Item
-      label={label}
-      htmlFor={id}
-      layout="vertical"
-      extra={help && <span id={helpId}>{help}</span>}
-    >
-      {control}
-    </Form.Item>
-  );
-}
+export { default as LabeledField } from '../../components/ui/Field';
+import LabeledField from '../../components/ui/Field';
+import FormDialog from '../../components/ui/FormDialog';
 
 export function BooleanSelect({
   id,
@@ -280,11 +255,14 @@ export function SettingsDialog({
   isOpen,
   isPending,
   submitDisabled = false,
+  wide = false,
+  width,
   onClose,
   onSubmit,
   validation,
   failed,
   error,
+  footerNote,
   children,
 }: {
   id: string;
@@ -294,68 +272,43 @@ export function SettingsDialog({
   isOpen: boolean;
   isPending: boolean;
   submitDisabled?: boolean;
+  wide?: boolean;
+  width?: number;
   onClose: () => void;
   onSubmit: () => void;
   validation?: string;
   failed: boolean;
   error?: unknown;
+  footerNote?: ReactNode;
   children: ReactNode;
 }) {
   const { canWrite } = usePermissions();
-  if (!isOpen) {
-    return null;
-  }
   return (
-    <Modal
+    <FormDialog
+      id={id}
       title={title}
-      open
-      destroyOnHidden
-      transitionName=""
-      maskTransitionName=""
-      mask={{ closable: false }}
-      closable={false}
-      keyboard={!isPending}
-      onCancel={() => {
-        if (!isPending) {
-          onClose();
-        }
-      }}
-      footer={
-        <Space>
-          <Button disabled={isPending} onClick={onClose}>
-            취소
-          </Button>
-          {canWrite && (
-            <Button
-              type={submitLabel === '삭제' ? 'default' : 'primary'}
-              danger={submitLabel === '삭제'}
-              htmlType="submit"
-              form={`${id}-form`}
-              aria-label={submitAriaLabel}
-              loading={isPending}
-              disabled={isPending || submitDisabled}
-            >
-              {submitLabel}
-            </Button>
-          )}
-        </Space>
+      submitLabel={submitLabel}
+      submitAriaLabel={submitAriaLabel}
+      isOpen={isOpen}
+      isPending={isPending}
+      canSubmit={canWrite}
+      submitDisabled={submitDisabled}
+      danger={submitLabel === '삭제'}
+      wide={wide}
+      width={width}
+      footerNote={footerNote}
+      onClose={onClose}
+      onSubmit={onSubmit}
+      scrollToFeedback={failed || Boolean(validation)}
+      feedback={
+        <>
+          <ValidationAlert message={validation} />
+          <MutationError failed={failed} error={error} />
+        </>
       }
     >
-      <form
-        id={`${id}-form`}
-        onSubmit={(event) =>
-          submit(event, () => {
-            if (canWrite) {
-              onSubmit();
-            }
-          })
-        }
-      >
-        {children}
-      </form>
-      <ValidationAlert message={validation} />
-      <MutationError failed={failed} error={error} />
-    </Modal>
+      {children}
+    </FormDialog>
   );
 }
 

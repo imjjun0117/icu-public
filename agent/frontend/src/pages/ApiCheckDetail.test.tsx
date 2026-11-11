@@ -10,7 +10,7 @@ vi.mock('../components/chartEngine', () => ({
 }));
 afterEach(cleanup);
 const base: ApiCheck = {
-  project_id: 'sample',
+  project_id: 'sample-service',
   instance_id: 'dev',
   check_id: 'nice',
   name: 'NICE 본인인증 서버 도달성',
@@ -39,13 +39,15 @@ function show(check: ApiCheck) {
       />
     </QueryClientProvider>,
   );
+  fireEvent.click(screen.getByText('점검 설명'));
+  fireEvent.click(screen.getByText('요청·응답 상세 정보'));
   return run;
 }
 test('detail uses the official Drawer and ProDescriptions without losing request evidence', () => {
   show({ ...base, http: { method: HttpCheckDetails.method.GET, url: 'https://nice.example/' } });
   const dialog = screen.getByRole('dialog', { name: 'API 점검 상세' });
   expect(dialog.closest('.ant-drawer')).toBeInTheDocument();
-  expect(dialog.querySelector('.ant-pro-descriptions')).toBeInTheDocument();
+  expect(dialog.querySelector('.ui-facts')).toBeInTheDocument();
   expect(screen.getByText('https://nice.example/')).toBeInTheDocument();
 });
 
@@ -178,7 +180,7 @@ test('unused API keeps its last result and blocks manual execution', () => {
 test('Seesaw HTTPS success does not claim working SMS authentication or a zero balance', () => {
   show({
     ...base,
-    project_id: 'sample-b',
+    project_id: 'sample-project',
     check_id: 'sms-seesaw',
     name: '시소톡 SMS 서버 HTTPS 연결',
     http: {
@@ -196,7 +198,7 @@ test('Seesaw HTTPS success does not claim working SMS authentication or a zero b
 test('SNS keeps provider authentication errors and masked request values visible', () => {
   show({
     ...base,
-    project_id: 'sample-b',
+    project_id: 'sample-project',
     check_id: 'sns-instagram',
     name: 'Instagram 미디어 API 조회',
     status: Status.DOWN,

@@ -1,0 +1,32 @@
+.ui-pagination {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  padding-block: 16px;
+}
+.ui-pagination__track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  margin-inline: auto;
+}
+.ui-pagination .ui-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 22px;
+}
+.ui-pagination .ui-button[aria-current='page'] {
+  border-color: var(--ui-brand);
+  background: var(--ui-brand-soft);
+  color: var(--ui-brand);
+}
+.ui-pagination .ui-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}

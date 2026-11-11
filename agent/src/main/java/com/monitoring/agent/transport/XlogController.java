@@ -31,10 +31,18 @@ public final class XlogController {
             @RequestParam(defaultValue = "60", name = "minutes") int minutes,
             @RequestParam(defaultValue = "", name = "path") String path,
             @RequestParam(defaultValue = "false", name = "errorsOnly") boolean errorsOnly,
-            @RequestParam(defaultValue = "0", name = "beforeId") long beforeId) {
-        if (minutes < 5 || minutes > 1440 || path.length() > 200 || beforeId < 0) {
+            @RequestParam(defaultValue = "0", name = "beforeId") long beforeId,
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(defaultValue = "20", name = "size") int size) {
+        if (minutes < 5
+                || minutes > 1440
+                || path.length() > 200
+                || beforeId < 0
+                || (page != null && page < 0)
+                || (size != 20 && size != 50 && size != 100)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_FILTER");
         }
+
         String filter =
                 """
                 from collector_events e
@@ -66,6 +74,10 @@ public final class XlogController {
         java.util.ArrayList<Object> pageArguments = new java.util.ArrayList<>(List.of(arguments));
         pageArguments.add(beforeId);
         pageArguments.add(beforeId);
+        // 차트의 기존 1,000건 조회 유지, 목록은 전체 권한 범위에서 지정 페이지 조회
+        pageArguments.add(page == null ? 1000 : size);
+        pageArguments.add(page == null ? 0L : (long) page * size);
+
         List<Map<String, Object>> items =
                 db.query(
                         """
@@ -73,7 +85,11 @@ public final class XlogController {
                     ,i.display_name as instance_name,e.received_at,e.payload::text
                 """
                                 + filter
-                                + " and (? = 0 or e.id < ?) order by e.id desc limit 1000",
+                                + """
+                                    and (? = 0 or e.id < ?)
+                                order by e.id desc
+                                limit ? offset ?
+                                """,
                         (rs, index) ->
                                 Map.of(
                                         "id",

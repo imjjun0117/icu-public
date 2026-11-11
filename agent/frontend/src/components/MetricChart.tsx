@@ -1,7 +1,10 @@
+import { TextButton, Button } from './ui';
+
 // 시간별 자원 및 응답시간 차트 표시
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Surface from './ui/Surface';
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, theme as antTheme } from 'antd';
+import { Card, theme as antTheme } from 'antd';
 import { useTheme, type Theme } from '../theme';
 import {
   byteUnitFor,
@@ -19,6 +22,7 @@ export type MetricSeriesStyle = {
   symbol: string;
 };
 export type NamedMetricSeries = {
+  id?: string;
   name: string;
   points: Point[];
   styleIndex?: number;
@@ -71,6 +75,11 @@ export default function MetricChart({
   showLegend = false,
   liveWindow,
   dense = false,
+  presentation = 'line',
+  headingAction,
+  headingIcon,
+  className = '',
+  emptyValue = '미수집',
 }: {
   title: string;
   points: Point[];
@@ -84,6 +93,11 @@ export default function MetricChart({
   showLegend?: boolean;
   liveWindow?: number;
   dense?: boolean;
+  presentation?: 'line' | 'bar';
+  headingAction?: ReactNode;
+  headingIcon?: ReactNode;
+  className?: string;
+  emptyValue?: string;
 }) {
   const { token } = antTheme.useToken();
   const theme = useTheme();
@@ -142,7 +156,12 @@ export default function MetricChart({
         const latest = item.entries.at(-1);
         return {
           name: item.name || undefined,
-          type: 'line' as const,
+          type: presentation,
+          barMaxWidth: 36,
+          itemStyle:
+            presentation === 'bar'
+              ? { color: token.colorPrimary, borderRadius: [3, 3, 0, 0] }
+              : undefined,
           color: style.color,
           symbol: style.symbol,
           showSymbol: item.entries.length <= 1,
@@ -151,28 +170,31 @@ export default function MetricChart({
           smooth: false,
           lineStyle: { width: 1.5, type: style.lineType, color: style.color },
           markPoint:
-            liveWindow && latest?.timestamp != null && latest.value != null
+            presentation === 'line' &&
+            liveWindow &&
+            latest?.timestamp != null &&
+            latest.value != null
               ? {
                   symbol: 'circle',
-                  symbolSize: 8,
+                  symbolSize: dense ? 4 : 8,
                   silent: true,
                   label: { show: false },
                   itemStyle: {
                     color: style.color,
                     borderColor: theme === 'dark' ? '#e7effa' : '#ffffff',
-                    borderWidth: 2,
-                    shadowBlur: 12,
+                    borderWidth: dense ? 1 : 2,
+                    shadowBlur: dense ? 0 : 12,
                     shadowColor: style.color,
                   },
                   data: [{ name: '최신 값', coord: [latest.timestamp, latest.value] }],
                 }
               : undefined,
           emphasis: { focus: 'series' as const, scale: 1.5 },
-          areaStyle: { opacity: isMulti ? 0.06 : 0.12, color: style.color },
+          areaStyle: { opacity: dense ? 0.12 : isMulti ? 0.06 : 0.12, color: style.color },
           data,
         };
       }),
-    [inputs, isMulti, timelines, theme, liveWindow],
+    [inputs, isMulti, timelines, theme, liveWindow, dense, presentation, token.colorPrimary],
   );
   const values = useMemo(
     () =>
@@ -249,8 +271,10 @@ export default function MetricChart({
       animationEasingUpdate: 'linear' as const,
       backgroundColor: 'transparent',
       color: seriesStyles.map((_, index) => metricSeriesStyle(index, theme).color),
-      textStyle: { fontFamily: 'sans-serif', fontSize: 12 },
-      grid: { left: 4, right: 12, top: showLegend ? 58 : 30, bottom: 8, containLabel: true },
+      textStyle: { fontFamily: token.fontFamily, fontSize: 10 },
+      grid: dense
+        ? { left: 28, right: 2, top: 24, bottom: 36 }
+        : { left: 4, right: 12, top: showLegend ? 58 : 30, bottom: 8, containLabel: true },
       ...(showLegend
         ? {
             legend: {
@@ -288,30 +312,39 @@ export default function MetricChart({
         axisLine: { show: false },
         axisTick: { show: false },
         splitLine: {
-          show: true,
+          show: !dense,
           lineStyle: { color: theme === 'dark' ? '#2c3038' : '#e2e8f0' },
         },
         axisLabel: {
           color: theme === 'dark' ? '#9fb2cc' : '#475467',
-          fontSize: 11,
-          margin: 14,
+          fontSize: dense ? 10 : 11,
+          margin: dense ? 9 : 14,
           hideOverlap: true,
-          formatter: (value: string | number) => axisTime(Number(value), timestamps),
+          formatter: (value: string | number) => {
+            const time = Number(value);
+            const min = liveWindow && liveEnd != null ? liveEnd - liveWindow : timestamps[0];
+            const max = liveEnd ?? timestamps.at(-1);
+            if (dense && min != null && max != null && time > min + 1 && time < max - 1) {
+              return '';
+            }
+            return axisTime(time, timestamps);
+          },
+          ...(dense ? { showMinLabel: true, showMaxLabel: true } : {}),
         },
       },
       yAxis: {
         type: 'value' as const,
         min: 0,
         max: axisMax,
-        splitNumber: 4,
-        name: displayUnit,
+        splitNumber: unit === 'ratio' ? 2 : 4,
+        name: dense ? '' : displayUnit,
         nameTextStyle: { color: theme === 'dark' ? '#9fb2cc' : '#475467', fontSize: 11 },
         splitLine: {
-          lineStyle: { color: theme === 'dark' ? '#2c3038' : '#e2e8f0', type: 'solid' as const },
+          lineStyle: { color: theme === 'dark' ? '#23364c' : '#e2e8f0', type: 'solid' as const },
         },
         axisLabel: {
           color: theme === 'dark' ? '#9fb2cc' : '#475467',
-          fontSize: 11,
+          fontSize: dense ? 10 : 11,
           margin: 12,
           formatter: (value: number) => formatValue(value, false),
         },
@@ -448,99 +481,179 @@ export default function MetricChart({
     }, 100);
     return () => window.clearInterval(timer);
   }, [liveWindow, following, reducedMotion]);
+  function resetZoom() {
+    if (liveWindow) {
+      exploredWindow.current = undefined;
+      setFollowing(true);
+      updating.current = latestOptions.current.animation;
+      currentChart.current?.setOption(latestOptions.current, {
+        replaceMerge: ['series'],
+      });
+    } else {
+      currentChart.current?.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
+    }
+  }
   const summaryText = summaries.join('; ');
   const accessibleTitle = context ? `${context} · ${title}` : title;
+  const statisticsTable = (
+    <div
+      className={dense ? 'ui-metric__statistics' : 'metric-chart-statistics'}
+      role="region"
+      tabIndex={0}
+      aria-label={`${accessibleTitle} 수집 표본 통계 스크롤`}
+    >
+      <table
+        aria-label={`${accessibleTitle} 수집 표본 통계`}
+        style={dense ? undefined : { fontSize: token.fontSizeSM }}
+      >
+        <caption style={{ color: token.colorTextSecondary }}>
+          {dense ? '조회 기간의 수집 표본 기준' : '조회 기간의 수집 표본 기준 · 확대 시에도 동일'}
+        </caption>
+        {dense && (
+          <colgroup>
+            <col style={{ width: 0 }} />
+            {[0, 1, 2, 3].map((column) => (
+              <col key={column} style={{ width: '25%' }} />
+            ))}
+          </colgroup>
+        )}
+        <thead>
+          <tr>
+            <th scope="col">지표</th>
+            <th scope="col">최소</th>
+            <th scope="col">최대</th>
+            <th scope="col">평균</th>
+            <th scope="col">최근</th>
+          </tr>
+        </thead>
+        <tbody>
+          {statistics.map((item, index) => (
+            <tr key={index}>
+              <th scope="row">
+                <span
+                  className="metric-chart-swatch"
+                  style={{
+                    borderColor: item.style.color,
+                    borderTopStyle: item.style.borderStyle,
+                  }}
+                  aria-hidden="true"
+                />
+                {item.name}
+              </th>
+              {[item.min, item.max, item.average, item.latest].map((value, column) => (
+                <td key={column}>
+                  {value == null
+                    ? emptyValue
+                    : formatValue(
+                        unit === 'ratio' || unit === 'bytes' ? value : Number(value.toFixed(2)),
+                      )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  if (dense) {
+    return (
+      <Surface
+        className={`ui-metric metric-chart-card ${className}`}
+        bodyClassName="ui-metric__body"
+        role="region"
+        aria-label={`${accessibleTitle} 그래프`}
+      >
+        <header className="ui-metric__header">
+          <h3 className="ui-icon-title">
+            {headingIcon && (
+              <span className="ui-title-icon" aria-hidden="true">
+                {headingIcon}
+              </span>
+            )}
+            <span className="ui-icon-title__text">{title}</span>
+          </h3>
+          <div className="ui-metric__actions">
+            {headingAction}
+            <TextButton
+              type="button"
+              className="ui-metric__reset"
+              aria-label={`${title} 확대 초기화`}
+              title="확대 초기화"
+              onClick={resetZoom}
+            >
+              <ReloadOutlined aria-hidden="true" />
+            </TextButton>
+          </div>
+        </header>
+        <div className="ui-metric__summary">{summary}</div>
+        <div
+          ref={container}
+          className="ui-metric__plot"
+          role="img"
+          aria-label={`${accessibleTitle}: ${summaryText}`}
+        />
+        {statisticsTable}
+        <p className="visually-hidden">
+          {title} 텍스트 요약: {summaryText}
+        </p>
+      </Surface>
+    );
+  }
   return (
     <Card
       size="small"
       styles={{
         header: { paddingInline: token.padding },
-        body: { padding: dense ? token.paddingXS : token.padding },
+        body: { padding: token.padding },
       }}
-      className="metric-chart-card"
+      className={`metric-chart-card${dense ? ' metric-chart-dense' : ''}${presentation === 'bar' ? ' metric-chart-bars' : ''}`}
       role="region"
       aria-label={`${accessibleTitle} 그래프`}
-      title={<h3 style={{ fontSize: token.fontSizeLG, margin: 0 }}>{title}</h3>}
+      title={
+        <h3 style={{ fontSize: token.fontSizeLG, margin: 0 }}>
+          {title}
+          {presentation === 'bar' && (
+            <>
+              {' '}
+              · 현재{' '}
+              {statistics[0]?.latest == null
+                ? '미수집'
+                : unit === 'bytes' && capacity
+                  ? formatPercent(statistics[0].latest / capacity)
+                  : formatValue(statistics[0].latest)}
+            </>
+          )}
+        </h3>
+      }
       extra={
         <Button
           type="text"
           aria-label={`${title} 확대 초기화`}
           title="초기화"
           icon={<ReloadOutlined />}
-          onClick={() => {
-            if (liveWindow) {
-              exploredWindow.current = undefined;
-              setFollowing(true);
-              updating.current = latestOptions.current.animation;
-              currentChart.current?.setOption(latestOptions.current, {
-                replaceMerge: ['series'],
-              });
-            } else {
-              currentChart.current?.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
-            }
-          }}
+          iconPlacement={dense ? 'end' : 'start'}
+          onClick={resetZoom}
         >
           초기화
         </Button>
       }
     >
-      {summary}
+      {presentation !== 'bar' && summary}
       <div
         ref={container}
         className="chart"
         role="img"
         aria-label={`${accessibleTitle}: ${summaryText}`}
       />
-      <div
-        className="metric-chart-statistics"
-        role="region"
-        tabIndex={0}
-        aria-label={`${accessibleTitle} 수집 표본 통계 스크롤`}
-      >
-        <table
-          aria-label={`${accessibleTitle} 수집 표본 통계`}
-          style={{ fontSize: token.fontSizeSM }}
-        >
-          <caption style={{ color: token.colorTextSecondary }}>
-            조회 기간의 수집 표본 기준 · 확대 시에도 동일
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">지표</th>
-              <th scope="col">최소</th>
-              <th scope="col">최대</th>
-              <th scope="col">평균</th>
-              <th scope="col">최근</th>
-            </tr>
-          </thead>
-          <tbody>
-            {statistics.map((item, index) => (
-              <tr key={index}>
-                <th scope="row">
-                  <span
-                    className="metric-chart-swatch"
-                    style={{
-                      borderColor: item.style.color,
-                      borderTopStyle: item.style.borderStyle,
-                    }}
-                    aria-hidden="true"
-                  />
-                  {item.name}
-                </th>
-                {[item.min, item.max, item.average, item.latest].map((value, column) => (
-                  <td key={column}>
-                    {value == null
-                      ? '미수집'
-                      : formatValue(
-                          unit === 'ratio' || unit === 'bytes' ? value : Number(value.toFixed(2)),
-                        )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {presentation === 'bar' ? (
+        <details className="metric-chart-details">
+          <summary>수집 표본 통계</summary>
+          {summary}
+          {statisticsTable}
+        </details>
+      ) : (
+        statisticsTable
+      )}
       <p className="metric-chart-summary">
         {title} 텍스트 요약: {summaryText}
       </p>
