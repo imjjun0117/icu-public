@@ -464,7 +464,6 @@ docs/file-manifest.txt
 docs/instance-threshold-settings.md
 docs/known-limitations.md
 docs/operations.md
-docs/portfolio-collector-transport.md
 docs/project-dashboard-and-log-guide.md
 docs/project-scoped-dashboard-plan.md
 docs/realtime-logs.md

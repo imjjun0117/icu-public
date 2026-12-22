@@ -1,36 +1,36 @@
-# 코드 작성 규칙
+# Coding conventions
 
-Collector, Agent 서버, 프론트엔드의 직접 작성한 코드에 적용합니다. 기존 Java 버전과 파일별 들여쓰기, 공개 API를 유지합니다.
+These rules apply to handwritten code in the Collector, Agent server, and frontend. Preserve Java versions, per-file indentation, and public APIs.
 
-## 이름과 구성
+## Naming and structure
 
-- 클래스와 React 컴포넌트는 PascalCase, 메서드·함수·변수는 camelCase, 상수는 UPPER_SNAKE_CASE 사용.
-- 이름은 수행하는 역할과 대상을 표현. 의미를 알기 어려운 축약어와 불필요한 접두어 사용 지양.
-- Java는 기존 4칸, TypeScript는 기존 2칸 들여쓰기 유지. 중괄호는 선언과 같은 줄에 배치.
-- 조건문과 반복문은 본문이 한 줄이어도 중괄호 사용. 메서드, try/catch, synchronized 본문을 한 줄에 압축하지 않음.
-- 긴 메서드 선언은 매개변수를 한 줄에 하나씩 배치하고 이어지는 줄은 8칸 들여쓰기. 짧은 선언은 한 줄 유지.
-- 요청 생성, 입력 검증, 반복 조회, 대기, 최종 반환 등 처리 단계 사이에 빈 줄 배치.
-- 긴 호출과 조건식은 인자·논리 연산 단위로 줄바꿈. Map의 키·값은 한 쌍씩 배치하여 대응 관계 표시.
-- SQL·문자열·정규식 내용은 줄바꿈 정리 과정에서 변경하지 않음.
-- 프론트엔드는 `.prettierrc.json`의 2칸 들여쓰기·100열 기준 적용. JSX 속성 및 자식 요소는 길이에 따라 여러 줄로 배치.
-- Java는 4칸 들여쓰기의 AOSP 포맷 기준 사용. import 순서·문자열·Javadoc 자동 변경은 제외하고 처리 단계별 빈 줄은 코드 의미에 맞게 보완.
-- Java SQL 텍스트 블록은 아래 SQL 배치 규칙 적용. 자동 포맷 후에도 SQL 내부 정렬과 처리 단계 사이의 빈 줄 유지.
-- 메서드는 하나의 역할을 담당하고, 입력 검증과 조기 반환을 통해 불필요한 중첩 축소.
-- 기존 코드의 이름과 구조는 실제 수정이 필요한 경우에만 변경. 주석 정리를 위해 동작과 API 변경 금지.
+- Use PascalCase for classes and React components, camelCase for methods, functions, and variables, and UPPER_SNAKE_CASE for constants.
+- Name the action and its target. Avoid obscure abbreviations and unnecessary prefixes.
+- Use four spaces in Java and two in TypeScript. Put opening braces on the declaration line.
+- Always use braces for conditionals and loops. Expand method, try/catch, and synchronized bodies across multiple lines.
+- Keep short method signatures on one line. In long signatures, put each parameter on a separate line with eight spaces of continuation indentation.
+- Separate steps such as request construction, validation, polling, waiting, and returning results with blank lines.
+- Wrap long calls between arguments and long conditions at logical operators. Keep each Map key and value together on its own line.
+- Preserve the contents of SQL, strings, and regular expressions when wrapping lines.
+- Follow `.prettierrc.json` in the frontend. Use two spaces and a print width of 100 columns. Wrap JSX attributes and children as needed.
+- Use AOSP formatting with four spaces in Java. Disable automatic changes to import order, strings, and Javadoc. Add blank lines where the logic changes.
+- Apply the SQL rules below to Java text blocks. Preserve SQL alignment and blank lines between steps after formatting.
+- Give each method one responsibility. Validate inputs early and use early returns to reduce nesting.
+- Change existing names and structure only when needed. Preserve behavior and APIs during comment cleanup.
 
-## SQL 배치와 처리 단계
+## SQL layout and processing steps
 
-- 직접 작성하는 SQL은 키워드를 소문자로 작성하고 `select`, `from`, `where`, `order by`, `update`, `set`, `returning` 절을 구분하여 줄바꿈.
-- `select`와 `returning`의 컬럼은 한 줄에 하나씩 배치. 첫 컬럼을 제외한 컬럼은 쉼표를 이름 앞에 배치하고 같은 깊이로 정렬.
-- `where` 조건은 다음 줄에서 한 단계 들여쓰기. 추가 조건은 `and`·`or`를 줄 앞에 배치하고, 긴 괄호 조건은 내부를 한 단계 더 들여쓰기.
-- `=`, `<=`, `-`, `*` 등 연산자 양옆에 공백 배치. 함수명과 여는 괄호 사이에는 공백을 넣지 않음.
-- SQL 텍스트 블록의 최상위 절은 닫는 `"""`와 같은 깊이로 정렬. 하위 쿼리와 컬럼·조건은 4칸씩 들여쓰기.
-- 포맷 수정 시 컬럼 순서, 조건, 잠금, SQL 리터럴의 값과 공백 유지. 문자열의 모든 공백을 일괄 치환하지 않음.
-- Java 처리 단계는 조회·검증·작업 등록·오류 처리 사이에 빈 줄 하나 배치. 빈 줄에는 공백을 넣지 않으며 중괄호 직전·직후에 불필요한 빈 줄을 넣지 않음.
-- 아래 예제처럼 짧은 호출은 한 줄로 유지하고 긴 호출은 인자별 줄바꿈. 조회와 검증은 같은 단계로 묶음.
+- Write SQL keywords in lowercase. Start each clause on its own line, including `select`, `from`, `where`, `order by`, `update`, `set`, and `returning`.
+- List one column per line in `select` and `returning`. Use the same indentation throughout and put a comma before each column after the first.
+- Start conditions on the line below `where`, indented one level. Begin additional conditions with `and` or `or`. Indent long parenthesized groups one more level.
+- Put spaces around operators such as `=`, `<=`, `-`, and `*`. Keep the opening parenthesis adjacent to the function name.
+- Align top-level SQL clauses with the closing `"""` of the text block. Indent subqueries, columns, and conditions by four spaces per level.
+- Preserve column order, predicates, locks, and the values and whitespace of SQL literals. Avoid global whitespace replacements in strings.
+- In Java, separate queries, validation, job submission, and error handling with a single blank line. Leave blank lines empty and avoid extra blank lines next to braces.
+- Keep short calls on one line and wrap long calls by argument. Group each fetch with its validation, as in the example below.
 
 ```java
-// 수집 주기가 지난 인스턴스 조회
+// Find instances due for collection
 List<Map<String, Object>> instances =
         db.queryForList(
                 """
@@ -49,52 +49,52 @@ List<Map<String, Object>> instances =
                 order by project_id, instance_id
                 """);
 
-// Collector 정보 조회 및 응답 검증
+// Fetch and validate Collector information
 byte[] infoBody = client.get(baseUrl, "info", token);
 validator.validateInfo(infoBody, projectId, instanceId);
 
-// Collector 자원 조회 및 응답 검증
+// Fetch and validate the resource snapshot
 byte[] snapshotBody = client.get(baseUrl, "snapshot", token);
 validator.validateSnapshot(snapshotBody, projectId, instanceId);
 ```
 
-## 주석 문투
+## Comment style
 
-- 메서드나 처리 구간 바로 위에 `//`로 한국어 역할 설명 작성.
-- ‘조회’, ‘반환’, ‘설정’, ‘검증’, ‘등록’, ‘차단’, ‘유지’처럼 간결한 문투 사용. ‘~합니다’, ‘~하기 위한 함수입니다’ 등의 설명형 종결 지양.
-- 조건이 있으면 ‘~이면’, ‘~시’, ‘~후’로 조건과 동작을 함께 표현.
-- 이름만 반복하는 주석보다 업무상 목적, 처리 조건, 호환성 제약 설명 우선.
-- 단순 getter, 생성자, 명확한 한 줄 위임에 기계적인 주석 추가 금지.
-- 긴 설명은 여러 줄의 `//`로 나눠 작성. 외부 공개 API의 문서가 필요하면 같은 문투의 Javadoc 사용.
-- 동시성, 권한, 자원 제한, 예외 처리의 이유는 생략하지 않음. 주석에 토큰과 실제 개인정보 기재 금지.
+- Write Korean `//` comments directly above the method or block they describe.
+- Use short action phrases such as fetch, return, configure, validate, register, block, or retain. Omit formal sentence endings and introductions such as “This function is used to…”.
+- Describe the condition and action together. Use the Korean equivalent of “if”, “when”, or “after” as appropriate.
+- Explain the business purpose, execution conditions, or compatibility constraints. Avoid repeating the name.
+- Skip boilerplate comments on simple getters, constructors, and obvious one-line delegations.
+- Split longer explanations across several `//` lines. Use the same concise style in Javadoc when a public API needs documentation.
+- Explain the rationale for concurrency controls, permissions, resource limits, and exception handling. Never include tokens or real personal data in comments.
 
 ```java
-// 수집 주기가 지난 인스턴스 조회 및 수집 작업 등록
+// Find instances due for collection and queue their jobs
 public void collect() {
     // ...
 }
 
-// 설정된 경로가 허용 폴더 밖이면 파일 접근 차단
-// 심볼릭 링크는 최종 실제 경로를 기준으로 검사
+// Block access if the configured path falls outside the allowed directory
+// Check symbolic links against the final resolved path
 ```
 
 ```typescript
-// 화면을 보고 있을 때만 로그 조회하고 탭 이동 시 요청 중단
+// Read logs only while the view is visible and cancel requests on tab changes
 useEffect(() => {
   // ...
 }, []);
 ```
 
-## 오류와 검증
+## Errors and verification
 
-- 빈 catch로 오류 숨김 금지. 의도적으로 무시하는 경우 이유와 유지되는 동작을 주석으로 명시.
-- 네트워크·파일·DB 작업은 기존 제한과 해제 처리를 유지. 예외 응답에 인증 정보 노출 금지.
-- 테스트는 구현을 반복 설명하지 않고 검증하는 조건과 기대 결과를 명확히 표현.
-- 자동 생성 API 클라이언트, 외부 라이선스 문구, TypeScript 참조 및 ESLint 지시문은 수동 변경 금지.
-- 주석만 변경하는 작업은 실행 코드가 동일한지 확인. 실행 코드 변경 시 해당 기능의 테스트 수행.
+- Never hide errors in an empty catch block. If you intentionally ignore an exception, explain why and what behavior remains in effect.
+- Preserve limits and cleanup for network, file, and database operations. Keep credentials out of error responses.
+- State the condition under test and the expected result. Avoid restating the implementation.
+- Leave generated API clients, third-party license text, TypeScript references, and ESLint directives intact.
+- For comment-only changes, verify that executable code is unchanged. Run the relevant tests whenever executable code changes.
 
-## 신규 작업 확인
+## Checklist
 
-- 프론트엔드: `npm run format`, `npm run format:check`, `npm run lint` 실행.
-- Java: 한 줄 제어문과 메서드 본문을 펼치고 4칸 들여쓰기 및 인자 줄바꿈 확인.
-- 포맷 작업도 문자열·SQL·JSX 표시 내용 유지 여부 확인하고 기존 테스트로 검증.
+- For frontend changes, run `npm run format`, `npm run format:check`, and `npm run lint`.
+- For Java changes, expand single-line control statements and method bodies. Check four-space indentation and argument wrapping.
+- After formatting, verify that strings, SQL, and rendered JSX text are unchanged. Run the existing tests.

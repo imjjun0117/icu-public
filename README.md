@@ -23,7 +23,7 @@ ICU는 여러 Java 웹 서비스의 상태를 한곳에서 확인하는 대시�
 | 데이터베이스 | PostgreSQL 17, Flyway |
 | [대시보드](agent/frontend/) | React 19, TypeScript, TanStack Query, Ant Design, ECharts |
 
-[수집 방식과 설계 배경](docs/portfolio-collector-transport.md) · [검증 기록](docs/collector-wss-verification.md) · [API 명세](contracts/center-api.openapi.yaml)
+[검증 기록](docs/collector-wss-verification.md) · [API 명세](contracts/center-api.openapi.yaml)
 
 ## 사용 방법
 
