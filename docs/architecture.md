@@ -1,17 +1,30 @@
-# 구조
+# ICU 구성
 
-Agent는 대시보드와 중앙 수집 서버이고, Collector는 대상 WAS에 설치하는 Java 7 호환 JAR입니다. Agent의 Java 패키지는 `com.monitoring.agent`, Collector는 `com.monitoring.collector`입니다.
+중앙 서버인 Agent는 대시보드를 제공하고 수집 결과를 PostgreSQL에 저장합니다. Collector는 각 웹 애플리케이션 안에서 실행되는 Java 라이브러리입니다.
 
 ```mermaid
 flowchart LR
-    Browser[대시보드 브라우저] --> Agent[Agent · 중앙 서버]
-    Agent --> DB[(PostgreSQL)]
-    Agent -->|토큰 인증 HTTP 요청| Collector[Collector · 대상 WAS의 JAR]
-    Collector --> Resources[CPU · RAM · JVM · 디스크 · 점검 · 로그]
+    UI[브라우저] -->|조회 및 설정| A[Agent]
+    A --> DB[(PostgreSQL)]
+    A -->|HTTPS 연결 승인| C[Collector]
+    C <-->|WSS 자원 전송 및 점검 명령| A
+    A -->|TLS 인증서 확인| T[인증서 점검 대상]
 ```
 
-Collector의 `/monitor/v1` API를 Agent가 인스턴스별 설정 주기에 따라 호출하고 PostgreSQL에 최신값과 이력을 저장합니다. 브라우저는 Collector에 직접 접속하지 않습니다. 실시간 로그 본문은 DB에 저장하지 않습니다.
+## 연결 과정
 
-식별자는 `project_id → instance_id` 두 단계뿐입니다. Agent는 Collector URL을 요청마다 한 번만 DNS resolve하고 모든 answer가 허용 정책을 만족하면 그 검증된 IP로 직접 연결합니다. HTTP `Host`와 HTTPS hostname verification/SNI에는 원래 hostname을 사용하며 redirect와 1MB 초과 응답을 거부합니다. metadata/link-local/any-local/multicast는 항상 차단하고 loopback은 IPv4 `/32` 또는 IPv6 `/128`로 정확히 허용해야 합니다. 토큰은 AES-256-GCM으로 저장합니다.
+1. Agent는 프로젝트 ID와 인스턴스 ID로 대상을 구분합니다. **연결 시작**을 누르면 허용 목록을 확인한 뒤 Collector에 일회용 연결 정보를 보냅니다.
+2. Collector가 설정 파일의 Agent 주소로 보안 WebSocket(WSS) 연결을 엽니다. 자원 지표와 점검 명령, 결과는 이 연결을 통해 오갑니다.
+3. Agent는 시작할 때와 이후 30초마다 연결이 끊긴 수집 대상을 확인합니다. **연결 종료**를 누른 인스턴스는 다시 시작할 때까지 제외합니다.
 
-인증서 즉시 검사는 bounded executor에 접수한 뒤 HTTP 202를 반환합니다. scheduler는 기본 60초마다 due target을 찾고 target별 `check_interval_minutes`(기본 360분)를 적용합니다. 성공 latest에는 leaf serial과 전체 validity window, chain/hostname 검증 및 상태를 저장하고 실패 latest에는 인증서 값 대신 NULL과 `DOWN`을 저장합니다.
+## 데이터별 수집 방식
+
+| 데이터 | 수집 시점 |
+| --- | --- |
+| 서버 자원 | 인스턴스에 설정한 주기마다 |
+| XLog | 프로젝트에서 수집을 켠 동안 필터를 거친 요청마다 |
+| 파일 로그 | 사용자가 조회를 시작하면 설정한 주기마다 추가된 구간만 |
+| API | 자동 점검 주기가 돌아오거나 사용자가 재점검할 때 |
+| 인증서 | 등록한 주기에 따라 Agent가 직접 연결하거나 사용자가 재검사할 때 |
+
+[Collector 설치](collector-wss-deployment.md) · [로그 보관](realtime-logs.md) · [모듈과 빌드 파일](roles-and-packages.md)

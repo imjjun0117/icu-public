@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="ICU"><rect width="32" height="32" rx="6" fill="#245f9e"/><path d="M10 6h12v4h-4v12h4v4H10v-4h4V10h-4Z" fill="white"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 114 114">
+  <style>.night{display:none}@media(prefers-color-scheme:dark){.night{display:inline}.day{display:none}}</style>
+  <g class="day"><path fill="#1b2b42" d="M8 9H28V55Q28 83 56 83T84 55V9H104V55C104 118 8 118 8 55Z"/><path fill="#e26030" d="M56 14l14 20-14 20-14-20Z"/></g>
+  <g class="night"><path fill="#edf1f6" d="M8 9H28V55Q28 83 56 83T84 55V9H104V55C104 118 8 118 8 55Z"/><path fill="#ffa75d" d="M56 14l14 20-14 20-14-20Z"/></g>
+</svg>

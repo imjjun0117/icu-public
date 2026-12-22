@@ -2,7 +2,7 @@
 
 ICU는 여러 Java 웹 서비스의 상태를 한곳에서 확인하는 대시보드입니다. 서비스가 느려진 시간대의 요청 기록과 서버 부하를 한 화면에서 비교할 수 있습니다.
 
-![가상 주문 서비스의 ICU 종합 현황](docs/screenshots/dashboard.png)
+[![가상 주문 서비스의 ICU 종합 현황](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
 
 ## 주요 기능
 
@@ -11,6 +11,18 @@ ICU는 여러 Java 웹 서비스의 상태를 한곳에서 확인하는 대시�
 - **실시간 로그** — 서버 로그에 새로 쌓이는 내용 조회
 - **API·인증서 점검** — API 응답 코드와 지연 시간, TLS 연결 상태와 인증서 만료일 확인
 - **장애 관리** — 관리자 규칙에 따른 장애 자동 등록, 조치 내용과 오탐 사유 기록
+
+## 주요 화면
+
+가상 주문 서비스의 데이터입니다. 이미지를 누르면 원본 크기로 볼 수 있습니다.
+
+| 자원 현황 | 장애 관리 |
+| --- | --- |
+| [![자원 사용률과 DB 연결 풀](docs/screenshots/resources.png)](docs/screenshots/resources.png) | [![장애 목록과 발생 당시 CPU 사용률](docs/screenshots/incidents.png)](docs/screenshots/incidents.png) |
+| **XLog** | **실시간 로그** |
+| [![HTTP 요청별 응답시간 분포와 요청 목록](docs/screenshots/xlog.png)](docs/screenshots/xlog.png) | [![주문 API의 실시간 로그](docs/screenshots/logs.png)](docs/screenshots/logs.png) |
+| **API 모니터링** | **인증서 관리** |
+| [![API별 점검 결과와 응답 본문](docs/screenshots/api-monitoring.png)](docs/screenshots/api-monitoring.png) | [![호스트별 인증서 만료일과 검증 결과](docs/screenshots/certificates.png)](docs/screenshots/certificates.png) |
 
 ## 기술 구성
 
@@ -33,8 +45,8 @@ ICU는 여러 Java 웹 서비스의 상태를 한곳에서 확인하는 대시�
 Windows PowerShell 7, JDK 21, Docker Compose가 필요합니다. Docker를 실행하고 `JAVA_HOME`을 JDK 21로 설정하세요.
 
 ```powershell
-git clone https://github.com/imjjun0117/icu-integration-public.git
-cd icu-integration-public
+git clone https://github.com/imjjun0117/icu-public.git
+cd icu-public
 ./scripts/setup-local.ps1
 ```
 
@@ -85,3 +97,7 @@ cd icu-integration-public
 [계정과 권한](docs/ui-and-access-management.md) · [실시간 로그](docs/realtime-logs.md) · [운영 및 백업](docs/operations.md) · [알려진 제약](docs/known-limitations.md)
 
 </details>
+
+## 라이선스
+
+이 저장소의 자체 작성 코드는 [MIT 라이선스](LICENSE)를 따릅니다. 외부 라이브러리와 글꼴에는 각각의 라이선스가 적용됩니다. [외부 저작물 고지](agent/frontend/THIRD_PARTY_NOTICES.md)에서 확인하세요.

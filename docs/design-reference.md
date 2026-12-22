@@ -1,5 +1,7 @@
 # Hermes Monitoring 디자인 근거
 
+> 초기 디자인 검토 자료입니다. 현재 구현 기준은 [공통 UI 사용 기준](../agent/frontend/src/components/ui/README.md)을 따릅니다.
+
 ## 조사 범위와 방법
 
 2026-09-07에 macOS 네이티브 Safari에서 `https://design.codeit.com/`을 직접 열어 공개 사이트임을 확인하고, 같은 공개 URL의 정적 HTML을 내려받아 토큰명·수치·동작 문구를 대조했다. Parallels의 Windows 브라우저는 사용하지 않았다. 공개 페이지에 없는 값은 추정하지 않았다.

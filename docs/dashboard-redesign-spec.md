@@ -1,5 +1,7 @@
 # Hermes Monitoring 대시보드 재설계 명세
 
+> 초기 화면 설계 기록입니다. 현재 화면은 [README](../README.md#주요-화면)에서 볼 수 있습니다.
+
 ## 1. 제품 목표
 
 Hermes Monitoring은 ‘지금 문제가 있는가 → 어디인가 → 왜인가 → 안전하게 무엇을 할 것인가’를 빠르게 판단하는 운영 제품이다. **Monitor(종합 현황·프로젝트·API 모니터링·인증서 관리)**를 1차, **Operate(설정)**를 2차로 둔다. 현재 API, 인증, CSRF, 쿠키, 상대 HTTPS redirect와 모든 route는 그대로 유지한다.

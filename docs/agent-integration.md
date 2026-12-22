@@ -1,12 +1,8 @@
-# Java 애플리케이션에 모니터링 SDK 적용하기
+# Java 애플리케이션에 Collector SDK 적용하기
 
-이 문서는 `collector.jar`를 기존 Java 웹 애플리케이션의 라이브러리로 등록하고, 개발자가 기존 Service·Controller·JSP 구조에 맞춰 모니터링 API를 작성하는 방법을 설명합니다.
+기본 수집을 설정하려면 [Collector 연결과 XLog 설정](collector-wss-deployment.md)부터 확인하세요. 현재 Agent는 WSS로 수집합니다. 아래 Spring MVC 예시는 기존 HTTP API를 유지하거나 SDK를 직접 호출하는 프로젝트를 위한 코드입니다. 이 예시만으로는 WSS 연결을 시작할 수 없습니다.
 
-- SDK 공개 패키지: `com.monitoring.collector`
-- Java bytecode: Java 7 호환
-- 권장 운영 폴링 주기: Agent 서버에서 인스턴스별 60초
-- SDK가 URL이나 Controller를 자동 생성하지 않음
-- `com.monitoring.collector.servlet.MonitorServlet` adapter는 선택 기능
+Collector는 Java 7과 호환되며 공개 패키지는 `com.monitoring.collector`입니다.
 
 ## 1. SDK 설치
 
@@ -567,25 +563,13 @@ public String monitorView(Model model) {
 
 이 관리 화면은 기존 관리자 인증과 권한 검사를 통과한 사용자에게만 노출합니다. Agent 수집용 token을 JSP, HTML, JavaScript에 출력하지 않습니다.
 
-## 8. 60초 폴링 설정
+## 8. 자원 수집 간격
 
-SDK 내부에는 scheduler를 만들지 않습니다. Agent Agent의 인스턴스 설정에서 다음 값을 저장합니다.
+**설정 → 프로젝트 관리**에서 인스턴스의 수집 간격을 정합니다. 예를 들어 `poll_interval_seconds`가 60이면 WSS 연결 중 60초마다 자원 지표를 전송합니다. API 점검은 **API 모니터링**에서 별도 주기를 지정합니다.
 
-```text
-poll_interval_seconds = 60
-```
+## 9. HTTP API의 Servlet adapter는 선택 기능
 
-SDK는 호출받을 때만 데이터를 수집합니다. 60초 설정 변경에는 애플리케이션 재배포나 Tomcat 재시작이 필요하지 않습니다. Agent의 stale/down 기준은 `max(폴링 주기 × 3, 60초)`이므로 60초 폴링에서는 180초입니다.
-
-## 9. Servlet adapter는 선택 기능
-
-기존 Controller를 만들 수 없는 Servlet 2.5 프로젝트만 다음 adapter를 선택할 수 있습니다.
-
-```text
-com.monitoring.collector.servlet.MonitorServlet
-```
-
-이 경우에만 `web.xml`에 Servlet과 `/monitor/v1/*` mapping을 추가합니다. Spring Controller나 프로젝트 전용 Servlet에서 SDK를 직접 호출한다면 공통 Servlet adapter 등록은 필요하지 않습니다.
+직접 작성한 Controller가 기존 HTTP API를 제공하면 같은 경로에 공통 Servlet을 중복 등록하지 마세요. WSS를 쓰려면 연결 승인 요청을 처리할 수 있도록 [MonitorServlet 설정](collector-wss-deployment.md#webxml-변경)을 확인하세요.
 
 ## 10. 배포 전 체크리스트
 
@@ -599,8 +583,8 @@ com.monitoring.collector.servlet.MonitorServlet
 - 네 JSON Schema 및 fixture 검증
 - 외부 API·배치·쓰기 점검 기본 비활성
 - Agent 서버 IP만 방화벽 허용
-- Agent 인스턴스 폴링 주기 60초
+- 인스턴스별 수집 간격 확인
 - 애플리케이션 종료 시 `runtime.shutdown()`
 - 기존 Controller/JSP/DB/Scouter regression 확인
 
-실제 프로젝트 확장 코드는 `pilot/sample`을 함께 참고하십시오.
+[프로젝트별 확장 예제](../pilot/sample/)
