@@ -57,7 +57,7 @@ fresh-context CLI 검토를 우선 시도했습니다. Codex read-only 실행은
 | Dependency | npm audit 0, npm license 211 packages PASS, Trivy production SBOM 104 packages/HIGH 0/CRITICAL 0/18.267초 |
 | Real E2E | native macOS Chrome + PostgreSQL 17 + 4 HTTP agents: 8/8 PASS, 2.0분 |
 | Accessibility | login axe serious 0, dashboard axe violation 0, 1440/1024/390 horizontal document overflow 0 |
-| Screenshots | `docs/screenshots/redesign/` login/dashboard 각 1440·1024·390, 총 6개 |
+| Screenshots | 로그인·종합 현황을 1440·1024·390px에서 확인. [현재 화면 캡처](dashboard-redesign-spec.md)는 이후 버전으로 갱신했습니다. |
 | External HTTPS | root HTML 302→상대 `/login`, login 200/custom Korean, unauth dashboard API 401 `UNAUTHORIZED`, tunnel 1개, agents 4개 |
 | Artifact | `.run/redesign/agent-redesign-final-v2.jar` 33,285,548 bytes, SHA-256 `880534c6f9f37e1e19616573c7c33f788585b44ff2db72957f81f27eaf9005f9` |
 | Bundle | static 2,302,074→2,179,838 bytes(-5.31%); initial JS -26.90%; initial CSS -49.89%. 각 artifact 1회 size 비교, render 미측정 |

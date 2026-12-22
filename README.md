@@ -24,6 +24,8 @@ ICU는 여러 Java 웹 서비스의 상태를 한곳에서 확인하는 대시�
 | **API 모니터링** | **인증서 관리** |
 | [![API별 점검 결과와 응답 본문](docs/screenshots/api-monitoring.png)](docs/screenshots/api-monitoring.png) | [![호스트별 인증서 만료일과 검증 결과](docs/screenshots/certificates.png)](docs/screenshots/certificates.png) |
 
+[화면 크기별 로그인과 종합 현황 보기](docs/dashboard-redesign-spec.md)
+
 ## 기술 구성
 
 기존 Java 웹 애플리케이션에 수집기(Collector)를 JAR로 추가하면 중앙 서버(Agent)가 WebSocket으로 수집 결과를 받습니다. 구형 서버에도 설치할 수 있도록 수집기는 Java 7 바이트코드로 빌드합니다.

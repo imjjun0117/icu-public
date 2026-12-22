@@ -1,6 +1,6 @@
-# Hermes Monitoring 디자인 근거
+# 초기 대시보드 디자인 참고 자료
 
-> 초기 디자인 검토 자료입니다. 현재 구현 기준은 [공통 UI 사용 기준](../agent/frontend/src/components/ui/README.md)을 따릅니다.
+> 초기 검토 당시의 화면과 출처를 기록했습니다. 현재 ICU 화면은 [화면 크기별 캡처](dashboard-redesign-spec.md)와 [공통 UI 사용 기준](../agent/frontend/src/components/ui/README.md)에서 확인하세요.
 
 ## 조사 범위와 방법
 
