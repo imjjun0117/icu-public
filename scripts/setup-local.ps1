@@ -24,7 +24,7 @@ $java = Get-Command java -ErrorAction SilentlyContinue
 if (-not $java) { throw "JDK 21이 필요합니다." }
 $JavaVersionOutput = (& java -version 2>&1)
 if ($LASTEXITCODE -ne 0) { throw "JDK 21이 필요합니다." }
-$version = ($JavaVersionOutput | Select-Object -First 1) -join ""
+$version = $JavaVersionOutput -match '^(openjdk|java) version "' | Select-Object -First 1
 if ($version -notmatch '"21[\.]') { throw "JDK 21이 필요합니다. 현재: $version" }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Docker가 필요합니다." }
 & docker compose version | Out-Null
@@ -37,7 +37,7 @@ if (-not (Test-Path .env)) {
     $master = New-Random 32
     $password = New-Random 18
     $sampleToken = New-Random 32
-    $hash = $password | & $Maven -q -pl agent -DskipTests exec:java -Dexec.mainClass=com.monitoring.agent.security.HashPasswordCli
+    $hash = $password | & $Maven -q -pl agent '-Dfrontend.skip=true' compile exec:java '-Dexec.mainClass=com.monitoring.agent.security.HashPasswordCli'
     if ($LASTEXITCODE -ne 0 -or -not $hash.StartsWith('$2')) { throw "BCrypt 해시 생성 실패" }
     @(
         "HERMES_DB_PASSWORD='$db'",
