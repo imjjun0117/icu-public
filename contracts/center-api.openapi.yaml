@@ -149,6 +149,8 @@ paths:
     get:
       operationId: getXlog
       parameters:
+        - {name: chart, in: query, schema: {type: boolean, default: false}, description: Return compact points instead of full request rows.}
+        - {name: search, in: query, schema: {type: string, maxLength: 200, default: ''}, description: Case-insensitive path or client IP filter. Complete addresses match exactly.}
         - name: include_timings
           in: query
           description: When false, skip average and P95 aggregation and return null for average_ms and p95_ms. Counts and time-window filters remain exact.
@@ -174,6 +176,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/XlogPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /xlog/rows:
+    get:
+      operationId: getXlogRows
+      description: Fetch up to six comma-separated IDs or page within a fixed time window and maximum ID.
+      parameters:
+        - {name: project, in: query, required: true, schema: {type: string}}
+        - {name: instance, in: query, required: true, schema: {type: string}}
+        - {name: ids, in: query, schema: {type: string, maxLength: 119}}
+        - {name: fromMs, in: query, schema: {type: integer, format: int64, minimum: 0}}
+        - {name: toMs, in: query, schema: {type: integer, format: int64, minimum: 0}}
+        - {name: maxId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: path, in: query, schema: {type: string, maxLength: 200, default: ''}}
+        - {name: search, in: query, schema: {type: string, maxLength: 200, default: ''}}
+        - {name: errorsOnly, in: query, schema: {type: boolean, default: false}}
+        - {name: slow, in: query, schema: {type: boolean, default: false}}
+        - {name: sort, in: query, schema: {type: string, enum: [started_at, duration_ms], default: started_at}}
+        - {name: asc, in: query, schema: {type: boolean, default: false}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, enum: [20, 50, 100], default: 20}}
+      responses:
+        '200':
+          description: Authorized retained request rows.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/XlogRequest'}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -1512,31 +1542,40 @@ components:
             errors: {type: integer}
             average_ms: {type: [number, 'null']}
             p95_ms: {type: [number, 'null']}
+        points:
+          type: array
+          description: Chart only. Each point contains ID, start epoch milliseconds, duration milliseconds and HTTP status in order. Items is empty.
+          items:
+            type: array
+            minItems: 4
+            maxItems: 4
+            items: {type: integer, format: int64}
         items:
           type: array
-          items:
-            type: object
-            required: [id, project_id, instance_id, project_name, instance_name, received_at, payload]
-            properties:
-              id: {type: integer, format: int64}
-              project_id: {type: string}
-              instance_id: {type: string}
-              project_name: {type: string}
-              instance_name: {type: string}
-              received_at: {type: string}
-              payload:
-                type: object
-                required: [started_at, duration_ms, method, path, status]
-                properties:
-                  started_at: {type: integer, format: int64}
-                  duration_ms: {type: integer, format: int64}
-                  method: {type: string}
-                  path: {type: string}
-                  client_ip:
-                    type: string
-                    maxLength: 64
-                    description: Remote address resolved by the target WAS; absent for older Collectors. Forwarded headers are not read directly.
-                  status: {type: integer}
+          items: {$ref: '#/components/schemas/XlogRequest'}
+    XlogRequest:
+      type: object
+      required: [id, project_id, instance_id, project_name, instance_name, received_at, payload]
+      properties:
+        id: {type: integer, format: int64}
+        project_id: {type: string}
+        instance_id: {type: string}
+        project_name: {type: string}
+        instance_name: {type: string}
+        received_at: {type: string}
+        payload:
+          type: object
+          required: [started_at, duration_ms, method, path, status]
+          properties:
+            started_at: {type: integer, format: int64}
+            duration_ms: {type: integer, format: int64}
+            method: {type: string}
+            path: {type: string}
+            client_ip:
+              type: string
+              maxLength: 64
+              description: Remote address resolved by the target WAS; absent for older Collectors. Forwarded headers are not read directly.
+            status: {type: integer}
     CollectorEventPage:
       type: object
       required: [items]
@@ -1958,6 +1997,24 @@ components:
         gc_time_ms: {type: [integer, 'null'], format: int64, minimum: 0}
         physical_memory_used_bytes: {type: [integer, 'null'], format: int64, minimum: 0}
         physical_memory_total_bytes: {type: [integer, 'null'], format: int64, minimum: 0}
+    HistoryRollup:
+      type: object
+      required: [minutes, samples, stats]
+      properties:
+        minutes: {type: integer, enum: [30, 1440]}
+        samples: {type: integer, minimum: 1}
+        stats:
+          type: object
+          additionalProperties:
+            type: object
+            required: [avg, min, max, max_at, count, sum]
+            properties:
+              avg: {type: [number, 'null']}
+              min: {type: [number, 'null']}
+              max: {type: [number, 'null']}
+              max_at: {type: [string, 'null'], format: date-time}
+              count: {type: integer, minimum: 0}
+              sum: {type: [number, 'null']}
     InstanceMetricSample:
       type: object
       additionalProperties: false
@@ -1965,6 +2022,7 @@ components:
         heap_used_bytes, heap_max_bytes, non_heap_used_bytes, physical_memory_used_bytes,
         physical_memory_total_bytes, thread_live_count, thread_peak_count, gc_count, gc_time_ms]
       properties:
+        rollup: {$ref: '#/components/schemas/HistoryRollup'}
         sampled_at: {type: string, format: date-time}
         project_id: {$ref: '#/components/schemas/Identifier'}
         instance_id: {$ref: '#/components/schemas/Identifier'}
@@ -1996,6 +2054,7 @@ components:
       additionalProperties: false
       required: [sampled_at, project_id, instance_id, path_id, used_bytes, total_bytes, status]
       properties:
+        rollup: {$ref: '#/components/schemas/HistoryRollup'}
         sampled_at: {type: string, format: date-time}
         project_id: {$ref: '#/components/schemas/Identifier'}
         instance_id: {$ref: '#/components/schemas/Identifier'}
@@ -2036,6 +2095,7 @@ components:
       required: [sampled_at, project_id, instance_id, pool_id, active, idle, max_size,
         min_idle, waiters, max_wait_ms, validation_latency_ms, status]
       properties:
+        rollup: {$ref: '#/components/schemas/HistoryRollup'}
         sampled_at: {type: string, format: date-time}
         project_id: {$ref: '#/components/schemas/Identifier'}
         instance_id: {$ref: '#/components/schemas/Identifier'}

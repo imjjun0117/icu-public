@@ -1,8 +1,14 @@
 package com.monitoring.agent.transport;
 
 import com.monitoring.agent.security.ProjectAccess;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,6 +23,27 @@ import tools.jackson.databind.ObjectMapper;
 // 대상 WAS를 호출하지 않고 권한 내 중앙 요청 기록 조회
 @RestController
 public class XlogController {
+    private static final String ROWS =
+            """
+            select
+                e.id
+                ,e.project_id
+                ,e.instance_id
+                ,p.display_name as project_name
+                ,i.display_name as instance_name
+                ,e.received_at
+                ,e.payload::text
+            """;
+    private static final String SCOPE =
+            """
+            from collector_events e
+            join projects p on p.project_id = e.project_id
+            join instances i on i.project_id = e.project_id and i.instance_id = e.instance_id
+            where
+                e.kind = 'XLOG'
+                and __ACCESS__
+            """;
+
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final CollectorTransportHub transport;
@@ -33,6 +60,8 @@ public class XlogController {
             @RequestParam(defaultValue = "", name = "project") String project,
             @RequestParam(defaultValue = "", name = "instance") String instance,
             @RequestParam(defaultValue = "60", name = "minutes") int minutes,
+            @RequestParam(defaultValue = "false", name = "chart") boolean chart,
+            @RequestParam(defaultValue = "", name = "search") String search,
             @RequestParam(defaultValue = "", name = "path") String path,
             @RequestParam(defaultValue = "false", name = "errorsOnly") boolean errorsOnly,
             @RequestParam(defaultValue = "0", name = "beforeId") long beforeId,
@@ -43,6 +72,8 @@ public class XlogController {
         if (minutes < 5
                 || minutes > 1440
                 || path.length() > 200
+                || search.length() > 200
+                || (chart && (page != null || beforeId > 0))
                 || beforeId < 0
                 || afterId < 0
                 || (afterId > 0 && (beforeId > 0 || page != null))
@@ -52,21 +83,20 @@ public class XlogController {
         }
 
         long windowStart = Instant.now().toEpochMilli() - minutes * 60_000L;
+        List<Object> args = new ArrayList<>(List.of(project, project, instance, instance, windowStart));
         String filter =
-                """
-                from collector_events e
-                join projects p on p.project_id = e.project_id
-                join instances i on i.project_id = e.project_id and i.instance_id = e.instance_id
-                where e.kind = 'XLOG'
-                    and __ACCESS__
-                    and (? = '' or e.project_id = ?)
-                    and (? = '' or e.instance_id = ?)
-                    and (e.payload->>'started_at')::bigint >= ?::bigint
-                    and strpos(e.payload->>'path', ?) > 0
-                    and (not ? or (e.payload->>'status')::int >= 400)
-                """
-                        .replace("__ACCESS__", ProjectAccess.sql("e.project_id"));
-        Object[] arguments = {project, project, instance, instance, windowStart, path, errorsOnly};
+                scope()
+                        + """
+                            and (? = '' or e.project_id = ?)
+                            and (? = '' or e.instance_id = ?)
+                            and (e.payload->>'started_at')::bigint >= ?::bigint
+                        """;
+        if (!path.isEmpty()) {
+            filter += " and strpos(e.payload->>'path', ?) > 0";
+            args.add(path);
+        }
+        filter += searchCondition(search, args) + " and (not ? or (e.payload->>'status')::int >= 400)";
+        args.add(errorsOnly);
 
         String timings =
                 includeTimings
@@ -84,49 +114,43 @@ public class XlogController {
                 """
                                 + timings
                                 + filter,
-                        arguments);
-        java.util.ArrayList<Object> pageArguments = new java.util.ArrayList<>(List.of(arguments));
-        pageArguments.add(beforeId);
-        pageArguments.add(beforeId);
-        pageArguments.add(afterId);
-        pageArguments.add(afterId);
-        String pagination = "";
-        if (page != null) {
-            pagination = " limit ? offset ?";
-            pageArguments.add(size);
-            pageArguments.add((long) page * size);
+                        args.toArray());
+        if (beforeId > 0) {
+            filter += " and e.id < ?";
+            args.add(beforeId);
+        }
+        if (afterId > 0) {
+            filter += " and e.id > ?";
+            args.add(afterId);
         }
 
-        List<Map<String, Object>> items =
-                db.query(
-                        """
-                select e.id,e.project_id,e.instance_id,p.display_name as project_name
-                    ,i.display_name as instance_name,e.received_at,e.payload::text
-                """
-                                + filter
-                                + """
-                                    and (? = 0 or e.id < ?)
-                                    and (? = 0 or e.id > ?)
-                                order by e.id desc
-                                """
-                                + pagination,
-                        (rs, index) ->
-                                Map.of(
-                                        "id",
-                                        rs.getLong("id"),
-                                        "project_id",
-                                        rs.getString("project_id"),
-                                        "instance_id",
-                                        rs.getString("instance_id"),
-                                        "project_name",
-                                        rs.getString("project_name"),
-                                        "instance_name",
-                                        rs.getString("instance_name"),
-                                        "received_at",
-                                        rs.getTimestamp("received_at").toInstant().toString(),
-                                        "payload",
-                                        json.readTree(rs.getString("payload"))),
-                        pageArguments.toArray());
+        Map<String, Object> result = new HashMap<>();
+        if (chart) {
+            // 차트는 순서와 무관하게 ID로 병합한다. 원본 JSON 및 전체 행 정렬은 생략한다.
+            List<long[]> points =
+                    db.query(
+                            """
+                            select
+                                e.id
+                                ,(e.payload->>'started_at')::bigint
+                                ,(e.payload->>'duration_ms')::bigint
+                                ,(e.payload->>'status')::int
+                            """
+                                    + filter,
+                            (rs, index) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4)},
+                            args.toArray());
+            result.put("points", points);
+            result.put("items", List.of());
+        } else {
+            filter += " order by e.id desc";
+            if (page != null) {
+                filter += " limit ? offset ?";
+                args.add(size);
+                args.add((long) page * size);
+            }
+            result.put("items", db.query(ROWS + filter, this::requestRow, args.toArray()));
+        }
+
         Long enabled =
                 db.queryForObject(
                         """
@@ -161,18 +185,111 @@ public class XlogController {
                                                 row.get("project_id").toString(),
                                                 row.get("instance_id").toString()))
                         .count();
+        result.put("window_start", windowStart);
+        result.put("summary", summary);
+        result.put("enabled_projects", enabled == null ? 0 : enabled);
+        result.put("eligible_instances", eligible.size());
+        result.put("connected_instances", connected);
+        return result;
+    }
+
+    private String scope() {
+        return SCOPE.replace("__ACCESS__", ProjectAccess.sql("e.project_id"));
+    }
+
+    private String searchCondition(String search, List<Object> args) {
+        String term = search.strip().toLowerCase(Locale.ROOT);
+        if (term.isEmpty()) {
+            return "";
+        }
+        args.add(term);
+        if (term.matches("(?:[0-9]{1,3}[.]){3}[0-9]{1,3}") || (term.contains(":") && term.matches("[a-f0-9:]+"))) {
+            return " and lower(e.payload->>'client_ip') = ?";
+        }
+        args.add(term);
+        return " and (strpos(lower(e.payload->>'path'), ?) > 0 or strpos(lower(e.payload->>'client_ip'), ?) > 0)";
+    }
+
+    private Map<String, Object> requestRow(ResultSet rs, int index) throws SQLException {
         return Map.of(
-                "window_start",
-                windowStart,
-                "items",
-                items,
-                "summary",
-                summary,
-                "enabled_projects",
-                enabled == null ? 0 : enabled,
-                "eligible_instances",
-                eligible.size(),
-                "connected_instances",
-                connected);
+                "id", rs.getLong("id"),
+                "project_id", rs.getString("project_id"),
+                "instance_id", rs.getString("instance_id"),
+                "project_name", rs.getString("project_name"),
+                "instance_name", rs.getString("instance_name"),
+                "received_at", rs.getTimestamp("received_at").toInstant().toString(),
+                "payload", json.readTree(rs.getString("payload")));
+    }
+
+    // 페이지 이동 중 들어온 요청은 제외하고, 차트에 표시한 시각과 ID 범위에서만 조회한다.
+    @GetMapping("/api/v1/xlog/rows")
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> rows(
+            @RequestParam(name = "project") String project,
+            @RequestParam(name = "instance") String instance,
+            @RequestParam(name = "ids", defaultValue = "") String ids,
+            @RequestParam(name = "fromMs", defaultValue = "0") long fromMs,
+            @RequestParam(name = "toMs", required = false) Long toMs,
+            @RequestParam(name = "maxId", defaultValue = "0") long maxId,
+            @RequestParam(name = "path", defaultValue = "") String path,
+            @RequestParam(name = "search", defaultValue = "") String search,
+            @RequestParam(name = "errorsOnly", defaultValue = "false") boolean errorsOnly,
+            @RequestParam(name = "slow", defaultValue = "false") boolean slow,
+            @RequestParam(name = "sort", defaultValue = "started_at") String sort,
+            @RequestParam(name = "asc", defaultValue = "false") boolean asc,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        if (project.isBlank()
+                || instance.isBlank()
+                || path.length() > 200
+                || search.length() > 200
+                || page < 0
+                || (size != 20 && size != 50 && size != 100)
+                || (!sort.equals("started_at") && !sort.equals("duration_ms"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_FILTER");
+        }
+        String sql = ROWS + scope() + " and e.project_id = ? and e.instance_id = ?";
+        List<Object> args = new ArrayList<>(List.of(project, instance));
+        if (!ids.isEmpty()) {
+            if (!ids.matches("[1-9][0-9]{0,18}(,[1-9][0-9]{0,18}){0,5}")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_FILTER");
+            }
+            String[] keys = ids.split(",");
+            try {
+                for (String key : keys) {
+                    args.add(Long.parseLong(key));
+                }
+            } catch (NumberFormatException invalidId) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_FILTER");
+            }
+            sql += " and e.id in (" + String.join(",", Collections.nCopies(keys.length, "?")) + ")";
+            return db.query(sql, this::requestRow, args.toArray());
+        }
+        if (fromMs <= 0 || maxId <= 0 || (toMs != null && toMs < fromMs)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_FILTER");
+        }
+        sql += " and e.id <= ? and (e.payload->>'started_at')::bigint >= ?";
+        args.add(maxId);
+        args.add(fromMs);
+        if (toMs != null) {
+            sql += " and (e.payload->>'started_at')::bigint <= ?";
+            args.add(toMs);
+        }
+        if (!path.isEmpty()) {
+            sql += " and strpos(e.payload->>'path', ?) > 0";
+            args.add(path);
+        }
+        sql += searchCondition(search, args);
+        if (errorsOnly) {
+            sql += " and (e.payload->>'status')::int >= 400";
+        }
+        if (slow) {
+            sql += " and (e.payload->>'duration_ms')::bigint > 1000";
+        }
+        String order = sort.equals("started_at") ? "(e.payload->>'started_at')::bigint" : "(e.payload->>'duration_ms')::bigint";
+        sql += " order by " + order + (asc ? " asc" : " desc") + ", e.id desc limit ? offset ?";
+        args.add(size);
+        args.add((long) page * size);
+        return db.query(sql, this::requestRow, args.toArray());
     }
 }

@@ -1,18 +1,18 @@
 // 기간 차트와 독립된 전체 요청 목록을 서버 페이지로 조회
 import { useEffect } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useXlogPage, type XlogChartData } from '../../hooks/useXlog';
 import { useSearchParams } from 'react-router-dom';
-import { DefaultService } from '../../generated';
 import { Button, PageNavigation, Select, Surface, TextButton, Toolbar } from '../ui';
 import { Empty } from '../QueryState';
 import { Alert } from 'antd';
 import { formatRequestTime } from './xlogTime';
-import type { XlogItem } from './XlogChart';
+import type { XlogItem, XlogZoom } from './XlogChart';
 
 export default function XlogRequestList({
   project,
   instance,
-  minutes,
+  data,
+  zoom,
   path,
   errorsOnly,
   onSelect,
@@ -20,7 +20,8 @@ export default function XlogRequestList({
 }: {
   project: string;
   instance: string;
-  minutes: number;
+  data: XlogChartData;
+  zoom?: XlogZoom;
   path: string;
   errorsOnly: boolean;
   onSelect: (item: XlogItem) => void;
@@ -34,37 +35,24 @@ export default function XlogRequestList({
       : 1;
   const requestedSize = Number(params.get('size') ?? 20);
   const size = requestedSize === 50 ? 50 : requestedSize === 100 ? 100 : 20;
-  const query = useQuery({
-    queryKey: ['xlog-list', project, instance, minutes, path, errorsOnly, page, size],
-    queryFn: () =>
-      DefaultService.getXlog({
-        project,
-        instance,
-        minutes,
-        path,
-        errorsOnly,
-        includeTimings: false,
-        page: page - 1,
-        size,
-      }),
-    placeholderData: keepPreviousData,
-    refetchInterval: page === 1 ? 5000 : false,
-    retry: false,
-  });
-  const total = query.data?.summary.count ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / size));
+  const total = zoom
+    ? data.items.filter(({ payload: p }) => p.started_at >= zoom.start && p.started_at <= zoom.end)
+        .length
+    : data.summary.count;
+  const query = useXlogPage({ project, instance, path, errorsOnly }, data, total, page, size, zoom);
+  const { pageCount } = query;
   const changePage = (next: number) => {
     const nextParams = new URLSearchParams(params);
     nextParams.set('page', String(next));
     setParams(nextParams);
   };
   useEffect(() => {
-    if (query.data && !query.isPlaceholderData && page > pageCount) {
+    if (page > pageCount) {
       const next = new URLSearchParams(params);
       next.set('page', String(pageCount));
       setParams(next, { replace: true });
     }
-  }, [page, pageCount, query.data, query.isPlaceholderData, params, setParams]);
+  }, [page, pageCount, params, setParams]);
   return (
     <Surface
       className="xlog-list-panel"
@@ -73,7 +61,7 @@ export default function XlogRequestList({
       aria-label="XLog 요청 목록"
       action={
         <Toolbar className="xlog-list-tools">
-          <span aria-live="polite">총 {total.toLocaleString('ko-KR')}건</span>
+          <span aria-live="polite">총 {query.total.toLocaleString('ko-KR')}건</span>
           <label htmlFor="xlog-page-size">표시 개수</label>
           <Select
             id="xlog-page-size"
@@ -118,7 +106,7 @@ export default function XlogRequestList({
             </tr>
           </thead>
           <tbody>
-            {query.data?.items.map((item) => (
+            {query.rows.map((item) => (
               <tr key={item.id}>
                 <td>
                   <TextButton
@@ -157,17 +145,16 @@ export default function XlogRequestList({
             ))}
           </tbody>
         </table>
-        {query.isPending ? (
+        {query.loading ? (
           <p role="status">요청 목록을 불러오는 중입니다.</p>
         ) : (
-          !query.isError &&
-          !query.data?.items.length && <Empty>조회 조건에 맞는 요청이 없습니다.</Empty>
+          !query.isError && !query.rows.length && <Empty>조회 조건에 맞는 요청이 없습니다.</Empty>
         )}
       </div>
       <PageNavigation
         page={page}
         pageCount={pageCount}
-        disabled={query.isPending || query.isPlaceholderData || query.isError}
+        disabled={query.loading || query.isPlaceholderData || query.isError}
         onChange={changePage}
         label="XLog 요청 페이지 이동"
       />

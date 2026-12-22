@@ -138,6 +138,12 @@ test('URL history restores XLog tab, request filter and displayed records', asyn
       status,
     },
   }));
+  vi.spyOn(DefaultService, 'getXlogRows').mockImplementation(
+    ({ errorsOnly }) =>
+      new CancelablePromise((resolve) =>
+        resolve(items.filter((item) => !errorsOnly || item.payload.status >= 400)),
+      ),
+  );
   const read = vi.spyOn(DefaultService, 'getXlog').mockImplementation(({ errorsOnly }) => {
     const filtered = errorsOnly ? items.filter((item) => item.payload.status >= 400) : items;
     return new CancelablePromise((resolve) =>
@@ -146,7 +152,8 @@ test('URL history restores XLog tab, request filter and displayed records', asyn
         eligible_instances: 1,
         connected_instances: 0,
         summary: { count: filtered.length, errors: 1, average_ms: 123, p95_ms: 123 },
-        items: filtered,
+        items: [],
+        points: filtered.map(({ id, payload: p }) => [id, p.started_at, p.duration_ms, p.status]),
       }),
     );
   });

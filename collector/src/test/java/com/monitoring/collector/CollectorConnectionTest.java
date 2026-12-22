@@ -22,9 +22,8 @@ public class CollectorConnectionTest {
     private static final int XLOG_QUEUE_LIMIT = 500;
     private static final int XLOG_BATCH_LIMIT = 50;
     private static final long MESSAGE_TIMEOUT_MS = 5000;
-    // 최대 대기열을 초당 50개씩 모두 전송하는 시간과 기존 메시지 대기 여유 합산
-    private static final long XLOG_DRAIN_TIMEOUT_MS =
-            TimeUnit.SECONDS.toMillis(XLOG_QUEUE_LIMIT / XLOG_BATCH_LIMIT) + MESSAGE_TIMEOUT_MS;
+    // 500건 전송에 기존 1초 고정 방식은 약 10초가 걸린다.
+    private static final long XLOG_DRAIN_TIMEOUT_MS = 6500;
 
     @Test
     public void explicitStartConnectsOnceAndDisconnectStopsXlogWithoutRetry() throws Exception {
@@ -65,22 +64,35 @@ public class CollectorConnectionTest {
             assertTrue(server.firstXlog.await(MESSAGE_TIMEOUT_MS, TimeUnit.MILLISECONDS));
             for (int i = 1; i < XLOG_RECORD_COUNT; i++) {
                 collector.record(
-                        generation, Collections.<String, Object>singletonMap("path", "/sample"));
+                        generation, Collections.<String, Object>singletonMap("path", "/sample/" + i));
             }
             assertTrue(
                     ((Number) collector.status().get("queue_size")).intValue() <= XLOG_QUEUE_LIMIT);
             long received = 0;
             long dropped = 0;
+            int last = 0;
             long deliveryDeadline = System.currentTimeMillis() + XLOG_DRAIN_TIMEOUT_MS;
             while (received + dropped < XLOG_RECORD_COUNT) {
                 JsonObject xlog = server.message("xlog", deliveryDeadline);
                 int batchSize = xlog.getAsJsonArray("items").size();
                 assertTrue(batchSize <= XLOG_BATCH_LIMIT);
-                received += batchSize;
+                for (com.google.gson.JsonElement item : xlog.getAsJsonArray("items")) {
+                    String path = item.getAsJsonObject().get("path").getAsString();
+                    if (received == 0) {
+                        assertEquals("/sample", path);
+                    } else {
+                        int index = Integer.parseInt(path.substring("/sample/".length()));
+                        assertTrue(index > last);
+                        last = index;
+                    }
+                    received++;
+                }
                 dropped += xlog.get("dropped").getAsLong();
             }
             assertEquals(XLOG_RECORD_COUNT, received + dropped);
+            assertTrue(received >= XLOG_QUEUE_LIMIT + 1);
             assertTrue(dropped > 0);
+            assertEquals(0, collector.status().get("queue_size"));
             server.connection.close();
             long deadline = System.currentTimeMillis() + 5000;
             while (collector.isXlogEnabled() && System.currentTimeMillis() < deadline) {

@@ -1,6 +1,8 @@
 import { Button, Checkbox, PanelLoading, Segmented, Surface, TextButton } from '../ui';
 // 중앙 저장 이력으로 요청 분포와 수집 데이터 기준 요약 표시
-import { useXlog } from '../../hooks/useXlog';
+import { useXlog, type XlogPoint } from '../../hooks/useXlog';
+import { useQuery } from '@tanstack/react-query';
+import { DefaultService } from '../../generated';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -33,7 +35,7 @@ export default function XlogOverview({
   recentMinutes?: number;
 }) {
   const { token } = theme.useToken();
-  const [selected, select] = useState<XlogItem>();
+  const [selected, select] = useState<XlogPoint | XlogItem>();
   const requestTrigger = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!selected && requestTrigger.current) {
@@ -52,7 +54,7 @@ export default function XlogOverview({
     });
     select(undefined);
   };
-  const choose = useCallback((item: XlogItem) => select(item), []);
+  const choose = useCallback((item: XlogPoint | XlogItem) => select(item), []);
   const scope = JSON.stringify([project, instance, minutes, path, errorsOnly]);
   const [zoomSelection, setZoomSelection] = useState<{ scope: string; zoom?: XlogZoom }>({
     scope,
@@ -66,7 +68,7 @@ export default function XlogOverview({
     // 조회 범위 변경 시 이전 시각 선택 폐기, 목록 페이지 이동에서는 유지
     setZoomSelection({ scope });
   }, [scope]);
-  const query = useXlog(project, instance, minutes, path, errorsOnly);
+  const query = useXlog(project, instance, minutes, path, errorsOnly, zoom);
   const [showErrors, setShowErrors] = useState(false);
   const [shortOnly, setShortOnly] = useState(false);
   const [recent, setRecent] = useState(false);
@@ -85,21 +87,29 @@ export default function XlogOverview({
         (!shortOnly || payload.duration_ms <= 1000) && (!showErrors || payload.status >= 400),
     );
   }, [compact, query.data, shortOnly, showErrors]);
-  const slowest = useMemo(() => {
+  const slowIds = useMemo(() => {
     if (!compact) return [];
     const end =
       query.data?.window_start != null
         ? query.data.window_start + minutes * 60_000
         : query.dataUpdatedAt;
     const start = recent ? end - recentMinutes * 60_000 : -Infinity;
-    return visible
-      .filter(
-        ({ payload }) =>
-          payload.started_at >= start &&
-          (!zoom || (payload.started_at >= zoom.start && payload.started_at <= zoom.end)),
-      )
-      .sort((a, b) => b.payload.duration_ms - a.payload.duration_ms)
-      .slice(0, 6);
+    // 상위 6건만 유지해 전체 정렬과 동일한 요청의 반복 조회를 피한다.
+    const top: XlogPoint[] = [];
+    for (const item of visible) {
+      const { started_at, duration_ms } = item.payload;
+      if (started_at < start || (zoom && (started_at < zoom.start || started_at > zoom.end)))
+        continue;
+      const at = top.findIndex(
+        (other) =>
+          duration_ms > other.payload.duration_ms ||
+          (duration_ms === other.payload.duration_ms && item.id > other.id),
+      );
+      if (at !== -1) top.splice(at, 0, item);
+      else if (top.length < 6) top.push(item);
+      if (top.length > 6) top.pop();
+    }
+    return top.map((item) => item.id);
   }, [
     compact,
     visible,
@@ -110,6 +120,15 @@ export default function XlogOverview({
     minutes,
     query.dataUpdatedAt,
   ]);
+  const slowRows = useQuery({
+    queryKey: ['xlog-slowest', project, instance, slowIds],
+    queryFn: () => DefaultService.getXlogRows({ project, instance, ids: slowIds.join(',') }),
+    enabled: !!slowIds.length,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+  const slowest = slowIds.flatMap((id) => slowRows.data?.filter((row) => row.id === id) ?? []);
   const compactPanel = (body: React.ReactNode) => (
     <Surface
       className="ui-xlog xlog-chart-card"
@@ -273,7 +292,11 @@ export default function XlogOverview({
             onSelect={choose}
             compact={compact}
             rangeMinutes={minutes}
-            rangeEnd={query.dataUpdatedAt}
+            rangeEnd={
+              query.data.window_start != null
+                ? query.data.window_start + minutes * 60000
+                : query.dataUpdatedAt
+            }
             zoom={zoom}
             onZoomChange={compact ? onCompactZoom : onZoomChange}
           />
@@ -290,6 +313,11 @@ export default function XlogOverview({
               <Button onClick={() => onZoomChange(undefined)}>확대 초기화</Button>
             )}
           </>
+        )}
+        {detailed && minutes > 60 && (
+          <Button disabled={query.isFetching} onClick={() => void query.refresh()}>
+            새로고침
+          </Button>
         )}
         {!compact && !detailed && (
           <p className="xlog-data-note">
@@ -327,7 +355,10 @@ export default function XlogOverview({
             <span>HTTP</span>
             <span>응답시간</span>
           </div>
-          {slowest.length === 0 && visible.length > 0 && <p>해당 요청 없음</p>}
+          {slowRows.isError && <p role="alert">느린 요청을 불러오지 못했습니다.</p>}
+          {!slowRows.isError && slowest.length === 0 && visible.length > 0 && (
+            <p>{slowIds.length && slowRows.isPending ? '불러오는 중…' : '해당 요청 없음'}</p>
+          )}
           {slowest.map((item) => (
             <button
               className="ui-data-row"
@@ -366,7 +397,8 @@ export default function XlogOverview({
           key={JSON.stringify([project, instance, minutes, path, errorsOnly])}
           project={project}
           instance={instance}
-          minutes={minutes}
+          data={query.data}
+          zoom={zoom}
           path={path}
           errorsOnly={errorsOnly}
           onSelect={choose}
@@ -376,6 +408,8 @@ export default function XlogOverview({
       {selected && (
         <XlogRequestDialog
           selected={selected}
+          project={project}
+          instance={instance}
           onClose={() => select(undefined)}
           onBlock={isAdmin ? blockRequest : undefined}
         />

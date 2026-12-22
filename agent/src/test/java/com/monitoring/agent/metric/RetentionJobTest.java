@@ -17,11 +17,30 @@ import static org.mockito.Mockito.atLeast;
 
 class RetentionJobTest {
     @Test
+    void advancesAtThreeInSeoulEvenWhenServerUsesUtc() {
+        var before = java.time.ZonedDateTime.parse("2026-12-21T17:59:59Z");
+        assertEquals(java.time.LocalDate.of(2026, 12, 21), HistoryRollupJob.batchDay(before));
+        assertEquals(java.time.LocalDate.of(2026, 12, 22), HistoryRollupJob.batchDay(before.plusSeconds(1)));
+    }
+
+    @Test
+    void retriesRowsLeftAfterThePerRunBudget() {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        when(db.update(any(String.class), any(Object[].class))).thenReturn(2, 1, 0);
+        RetentionJob job = new RetentionJob(db,
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), 2, 2, 5000);
+        job.removeExpired();
+        verify(db, times(1)).update(any(String.class), eq(366), eq(2));
+        job.removeExpired();
+        verify(db, times(2)).update(any(String.class), eq(366), eq(2));
+    }
+
+    @Test
     void usesEachHistoryTablesActualTimestampColumn() {
         JdbcTemplate db = mock(JdbcTemplate.class);
         new RetentionJob(db).removeExpired();
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(db, times(4)).update(sql.capture(), any(Object[].class));
+        verify(db, times(5)).update(sql.capture(), any(Object[].class));
         assertTrue(
                 sql.getAllValues().stream()
                         .anyMatch(
@@ -47,11 +66,11 @@ class RetentionJobTest {
         job.removeExpired();
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(db, atLeast(8)).update(sql.capture(), any(Object[].class));
+        verify(db, atLeast(10)).update(sql.capture(), any(Object[].class));
         assertTrue(
                 sql.getAllValues().stream()
                         .allMatch(value -> value.contains("for update skip locked")));
-        assertEquals(4, job.remainingRows().size());
+        assertEquals(5, job.remainingRows().size());
         assertTrue(job.remainingRows().values().stream().allMatch(value -> value == 7L));
     }
 }

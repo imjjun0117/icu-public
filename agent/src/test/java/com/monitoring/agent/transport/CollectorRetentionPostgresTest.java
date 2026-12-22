@@ -42,7 +42,7 @@ class CollectorRetentionPostgresTest {
                 """);
         db.update("""
                 insert into collector_events(project_id,instance_id,kind,payload,received_at)
-                select 'sample','prod','XLOG','{}'::jsonb,now()-interval '2 days' from generate_series(1,6500)
+                select 'sample','prod','XLOG','{}'::jsonb,now()-interval '2 days' from generate_series(1,21500)
                 """);
         var hub = new CollectorTransportHub(db,
                 new TokenCipher(Base64.getEncoder().encodeToString(new byte[32])),

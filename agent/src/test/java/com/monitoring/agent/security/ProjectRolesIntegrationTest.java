@@ -491,6 +491,74 @@ class ProjectRolesIntegrationTest {
     }
 
     @Test
+    void compactXlogPointsAndRowsRespectScopeFiltersAndSnapshot() throws Exception {
+        db.update("delete from collector_events where project_id in ('rbac-a','rbac-b')");
+        long start = System.currentTimeMillis() - 60_000;
+        for (String project : List.of("rbac-a", "rbac-b")) {
+            db.update(
+                    """
+                    insert into collector_events(project_id, instance_id, kind, payload)
+                    select
+                        ?
+                        ,'dev'
+                        ,'XLOG'
+                        ,jsonb_build_object(
+                            'started_at', ?::bigint + n
+                            ,'duration_ms', n * 100
+                            ,'status', case when n = 11 then 500 else 200 end
+                            ,'method', 'GET'
+                            ,'path', '/Sample/' || n
+                            ,'client_ip', case when n = 11 then '192.0.2.1' else '192.0.2.10' end)
+                    from generate_series(1, 25) as n
+                    order by n
+                    """, project, start);
+        }
+        var operator = user("operator").roles("OPERATOR");
+        long max = db.queryForObject("select max(id) from collector_events where project_id='rbac-a'", Long.class);
+        mvc.perform(get("/api/v1/xlog").param("chart", "true").param("search", "192.0.2.1").with(operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.points.length()").value(1))
+                .andExpect(jsonPath("$.points[0].length()").value(4))
+                .andExpect(jsonPath("$.points[0][0]").value(max - 14))
+                .andExpect(jsonPath("$.points[0][1]").value(start + 11))
+                .andExpect(jsonPath("$.points[0][2]").value(1100))
+                .andExpect(jsonPath("$.points[0][3]").value(500));
+        mvc.perform(get("/api/v1/xlog").param("chart", "true").param("afterId", String.valueOf(max - 1))
+                        .param("include_timings", "false").with(operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.count").value(25))
+                .andExpect(jsonPath("$.summary.errors").value(1))
+                .andExpect(jsonPath("$.summary.p95_ms").isEmpty())
+                .andExpect(jsonPath("$.points.length()").value(1));
+        var rows = get("/api/v1/xlog/rows").param("project", "rbac-a").param("instance", "dev")
+                .param("fromMs", String.valueOf(start)).param("maxId", String.valueOf(max - 1)).with(operator);
+        mvc.perform(rows.param("page", "1").param("search", "sAmPLE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].payload.path").value("/Sample/4"));
+        mvc.perform(get("/api/v1/xlog/rows").param("project", "rbac-a").param("instance", "dev")
+                        .param("fromMs", String.valueOf(start)).param("maxId", String.valueOf(max))
+                        .param("toMs", String.valueOf(start + 13)).param("slow", "true")
+                        .param("sort", "duration_ms").param("asc", "true").with(operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].payload.duration_ms").value(1100));
+        mvc.perform(get("/api/v1/xlog/rows").param("project", "rbac-a").param("instance", "dev")
+                        .param("ids", max + "," + (max + 1)).with(operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].payload.path").value("/Sample/25"));
+        mvc.perform(get("/api/v1/xlog/rows").param("project", "rbac-b").param("instance", "dev")
+                        .param("ids", String.valueOf(max + 1)).with(operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get("/api/v1/xlog/rows").param("project", "rbac-a").param("instance", "dev")
+                        .param("ids", "1,2,3,4,5,6,7").with(operator))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void xlogQueriesAggregateOnlyAllowedScopeAndHonorFiltersAndMenuRevocation() throws Exception {
         db.update("delete from collector_events where project_id in ('rbac-a','rbac-b')");
         db.update("update projects set xlog_enabled=true where project_id='rbac-a'");

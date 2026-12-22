@@ -2,13 +2,15 @@ import { chartBlue } from '../ui/chartPalette';
 // 수집된 요청을 시간·응답시간 좌표에 표시하고 선택 요청 반환
 import { useEffect, useRef } from 'react';
 import { useTheme } from '../../theme';
-import type { XlogPage } from '../../generated';
+import type { XlogRequest } from '../../generated';
+import type { XlogPoint } from '../../hooks/useXlog';
+import { formatRequestTime } from './xlogTime';
 import { observeChartResize } from '../charts/observeChartResize';
 
-export type XlogItem = XlogPage['items'][number];
+export type XlogItem = XlogRequest;
 export type XlogZoom = { start: number; end: number };
 
-function scatterData(items: XlogItem[], errors: boolean, compact: boolean, log = false) {
+function scatterData(items: XlogPoint[], errors: boolean, compact: boolean, log = false) {
   const data = items
     .filter((item) => item.payload.status >= 400 === errors)
     .map((item) => ({
@@ -45,8 +47,8 @@ export default function XlogChart({
   compact?: boolean;
   externalLegend?: boolean;
   shortOnly?: boolean;
-  items: XlogItem[];
-  onSelect: (item: XlogItem) => void;
+  items: XlogPoint[];
+  onSelect: (item: XlogPoint) => void;
   rangeMinutes?: number;
   rangeEnd?: number;
   zoom?: XlogZoom;
@@ -114,12 +116,6 @@ export default function XlogChart({
           errors: true,
         },
       ];
-      const escaped = (value: string) =>
-        value
-          .replaceAll('&', '&amp;')
-          .replaceAll('<', '&lt;')
-          .replaceAll('>', '&gt;')
-          .replaceAll('"', '&quot;');
       chart.setOption({
         baseOption: {
           animation: false,
@@ -163,8 +159,8 @@ export default function XlogChart({
             borderColor: blue,
             textStyle: { color },
             formatter: (value: unknown) => {
-              const point = (value as { data: { item: XlogItem } }).data.item;
-              return `${escaped(point.instance_name)}<br/>${escaped(point.payload.method)} ${escaped(point.payload.path)}<br/>${point.payload.duration_ms} ms · HTTP ${point.payload.status}`;
+              const point = (value as { data: { item: XlogPoint } }).data.item;
+              return `${formatRequestTime(point.payload.started_at)}<br/>${point.payload.duration_ms} ms · HTTP ${point.payload.status}`;
             },
           },
           xAxis: {
@@ -287,7 +283,7 @@ export default function XlogChart({
               ],
       });
       chart.on('click', (event) => {
-        const item = (event.data as { item?: XlogItem })?.item;
+        const item = (event.data as { item?: XlogPoint })?.item;
         if (item) {
           onSelect(item);
         }

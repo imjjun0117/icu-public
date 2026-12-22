@@ -2,8 +2,10 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { HistoryRollup } from './HistoryRollup';
 import type { Identifier } from './Identifier';
 export type InstanceMetricSample = {
+    rollup?: HistoryRollup;
     sampled_at: string;
     project_id: Identifier;
     instance_id: Identifier;

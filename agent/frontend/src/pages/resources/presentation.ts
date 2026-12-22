@@ -1,6 +1,6 @@
 // 수집값을 표시용 지표로 변환하며 미수집을 0과 구분
 import { formatBytes, formatCount, formatDuration, formatPercent } from '../../utils/format';
-import type { ResourceResponse, DbPoolResponse, Instance } from '../../generated';
+import type { ResourceResponse, DbPoolResponse, HistoryRollup, Instance } from '../../generated';
 
 export const resourceTabs = {
   summary: '요약',
@@ -47,13 +47,27 @@ export function time(value?: string | null) {
       })
     : '—';
 }
-export function statistics(values: (number | null)[]) {
-  const measured = values.filter((v): v is number => v != null);
+export function statistics(
+  values: (number | null)[],
+  summaries: (HistoryRollup['stats'][string] | undefined)[] = [],
+) {
+  let count = 0,
+    sum = 0,
+    min = Infinity,
+    max = -Infinity;
+  values.forEach((value, index) => {
+    const stats = summaries[index];
+    if (value == null || stats?.count === 0) return;
+    count += stats?.count ?? 1;
+    sum += stats?.sum ?? value;
+    min = Math.min(min, stats?.min ?? value);
+    max = Math.max(max, stats?.max ?? value);
+  });
   return [
     values.at(-1) ?? null,
-    measured.length ? Math.min(...measured) : null,
-    measured.length ? Math.max(...measured) : null,
-    measured.length ? measured.reduce((a, b) => a + b, 0) / measured.length : null,
+    count ? min : null,
+    count ? max : null,
+    count ? sum / count : null,
   ];
 }
 export function resourcePresentation(
@@ -71,12 +85,22 @@ export function resourcePresentation(
     .map((p) => ({
       ...p,
       cpu: number(p.system_cpu_ratio),
-      memory: ratio(p.physical_memory_used_bytes, p.physical_memory_total_bytes),
-      jvm: ratio(p.heap_used_bytes, p.heap_max_bytes),
+      memory: p.rollup
+        ? p.rollup.stats.memory_ratio.avg
+        : ratio(p.physical_memory_used_bytes, p.physical_memory_total_bytes),
+      jvm: p.rollup ? p.rollup.stats.heap_ratio.avg : ratio(p.heap_used_bytes, p.heap_max_bytes),
     }));
   const diskHistory = (data?.disk_history ?? [])
     .filter((p) => p.path_id === disk?.path_id)
-    .map((p) => ({ ...p, value: ratio(p.used_bytes, p.total_bytes) }));
+    .map((p) => ({
+      ...p,
+      value: p.rollup ? p.rollup.stats.disk_ratio.avg : ratio(p.used_bytes, p.total_bytes),
+    }));
+  const summary = (key: string, values: (number | null)[]) =>
+    statistics(
+      values,
+      history.map((p) => p.rollup?.stats[key]),
+    );
   const poolHistory = (pools?.history ?? []).filter((p) => p.pool_id === pool?.pool_id);
   const metrics = {
     cpu: number(latest.system_cpu_ratio),
@@ -110,12 +134,19 @@ export function resourcePresentation(
       ],
       headers: ['지표', '최근', '최소', '최대', '평균'],
       rows: [
-        ['시스템 CPU', ...statistics(history.map((p) => p.cpu)).map((v) => display(v, 'ratio'))],
+        [
+          '시스템 CPU',
+          ...summary(
+            'system_cpu_ratio',
+            history.map((p) => p.cpu),
+          ).map((v) => display(v, 'ratio')),
+        ],
         [
           '프로세스 CPU',
-          ...statistics(history.map((p) => number(p.process_cpu_ratio))).map((v) =>
-            display(v, 'ratio'),
-          ),
+          ...summary(
+            'process_cpu_ratio',
+            history.map((p) => number(p.process_cpu_ratio)),
+          ).map((v) => display(v, 'ratio')),
         ],
       ],
       tableTitle: '조회 구간 통계',
@@ -155,13 +186,17 @@ export function resourcePresentation(
       rows: [
         [
           '물리 메모리 사용률',
-          ...statistics(history.map((p) => p.memory)).map((v) => display(v, 'ratio')),
+          ...summary(
+            'memory_ratio',
+            history.map((p) => p.memory),
+          ).map((v) => display(v, 'ratio')),
         ],
         [
           '사용 중 메모리',
-          ...statistics(history.map((p) => number(p.physical_memory_used_bytes))).map((v) =>
-            display(v, 'bytes'),
-          ),
+          ...summary(
+            'physical_memory_used_bytes',
+            history.map((p) => number(p.physical_memory_used_bytes)),
+          ).map((v) => display(v, 'bytes')),
         ],
       ],
       tableTitle: '조회 구간 통계',

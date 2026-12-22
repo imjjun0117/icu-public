@@ -187,9 +187,11 @@ for (const appearance of ['light', 'dark'] as const) {
           history: [],
           stale,
         };
+      else if (path.endsWith('/xlog/rows')) json = items;
       else if (path.endsWith('/xlog'))
         json = {
-          items,
+          items: [],
+          points: items.map(({ id, payload: p }) => [id, p.started_at, p.duration_ms, p.status]),
           summary: { count: 2, errors: 1, average_ms: 800, p95_ms: 1500 },
           enabled_projects: 1,
           eligible_instances: 1,

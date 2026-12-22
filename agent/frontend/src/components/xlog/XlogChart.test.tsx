@@ -91,6 +91,9 @@ test('user zoom keeps absolute start and end across new records and polling, wit
   });
   expect(initial.series[1]).toMatchObject({ progressive: 0, large: true });
   expect(initial.series[0].data[0].name).toBe('1');
+  expect(initial.tooltip.formatter({ data: initial.series[0].data[0] })).toMatch(
+    /^\d\d:\d\d:\d\d<br\/>80 ms · HTTP 200$/,
+  );
   getOption.mockReturnValue({
     xAxis: [{ min: 5_100_000, max: 6_000_000 }],
     dataZoom: [{ startValue: 5_400_000, endValue: 5_700_000, start: 10, end: 90 }],

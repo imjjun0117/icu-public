@@ -130,8 +130,20 @@ class CollectorTransportHubTest {
             verify(session, never()).close(CloseStatus.SERVER_ERROR);
             verify(db, never())
                     .update(contains("insert into collector_events"), any(), any(), any(), any());
+            config.put("xlog_enabled", true);
+            for (int i = 0; i < 20; i++) {
+                hub.handleTextMessage(session,
+                        new TextMessage("{\"type\":\"xlog\",\"items\":[],\"dropped\":3}"));
+            }
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (!Long.valueOf(60).equals(hub.status("sample-a", "prod").get("dropped"))
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertEquals(60L, hub.status("sample-a", "prod").get("dropped"));
             hub.afterConnectionClosed(session, CloseStatus.NORMAL);
             assertEquals("CLOSED", hub.status("sample-a", "prod").get("state"));
+            assertEquals(0L, hub.status("sample-a", "prod").get("dropped"));
             assertFalse(hub.startOnStartup("sample-a", "prod"));
             assertThrows(
                     IllegalStateException.class, () -> hub.request(base, "snapshot", null, null));

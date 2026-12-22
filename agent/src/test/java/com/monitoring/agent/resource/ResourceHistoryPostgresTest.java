@@ -121,6 +121,40 @@ class ResourceHistoryPostgresTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void mixesSummariesWithLiveDataButDoesNotRepeatIncidentEvidence() {
+        db.update("""
+                insert into instance_metric_samples(project_id,instance_id,sampled_at,system_cpu_ratio,rolled_up)
+                values ('sample','prod',now()-interval '12 days',0.99,true)
+                """);
+        db.update("""
+                insert into resource_rollups(project_id,instance_id,source_table,subject_id,sampled_at,minutes,sample_count,stats)
+                values ('sample','prod','instance_metric_samples','',now()-interval '12 days',30,3,
+                        '{"system_cpu_ratio":{"avg":0.42,"max":0.99}}'),
+                       ('sample','prod','db_pool_samples','main',now()-interval '12 days',30,5,
+                        '{"active":{"avg":2.4},"pool_ratio":{"avg":0.24}}'),
+                       ('sample','prod','disk_samples','data',now()-interval '45 days',1440,6,
+                        '{"used_bytes":{"avg":123}}')
+                """);
+        var query = new ResourceQuery(db);
+        var month = query.resources("sample", "prod", "30d", 20000);
+        var history = (List<Map<String, Object>>) month.get("history");
+        assertEquals(1, history.stream().filter(row -> row.containsKey("rollup")).count());
+        var summary = history.stream().filter(row -> row.containsKey("rollup")).findFirst().orElseThrow();
+        assertEquals(.42, ((Number) summary.get("system_cpu_ratio")).doubleValue());
+        assertEquals(.99, ((tools.jackson.databind.JsonNode) summary.get("rollup"))
+                .at("/stats/system_cpu_ratio/max").asDouble());
+        assertEquals(0, ((List<Map<String, Object>>) month.get("disk_history")).stream()
+                .filter(row -> row.containsKey("rollup")).count());
+        var year = query.resources("sample", "prod", "365d", 20000);
+        assertEquals(1, ((List<Map<String, Object>>) year.get("disk_history")).stream()
+                .filter(row -> row.containsKey("rollup") && "data".equals(row.get("path_id"))).count());
+        var pools = (List<Map<String, Object>>) query.pools("sample", "prod", "30d", 20000).get("history");
+        assertEquals(1, pools.stream().filter(row -> row.containsKey("rollup")
+                && "main".equals(row.get("pool_id"))).count());
+    }
+
+    @Test
     void longRangeKeepsExistingDisplayLimitWithoutDeletingRawSamples() {
         var result = new ResourceQuery(db).resources("sample", "prod", "365d", 1000);
         assertEquals(1, ((List<?>) result.get("history")).size());

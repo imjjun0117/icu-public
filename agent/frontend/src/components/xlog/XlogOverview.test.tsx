@@ -8,6 +8,34 @@ import XlogOverview from './XlogOverview';
 import { PermissionContext } from '../PermissionContext';
 import type { XlogItem, XlogZoom } from './XlogChart';
 
+function mockXlog(data: XlogPage) {
+  vi.spyOn(DefaultService, 'getXlogRows').mockImplementation(
+    ({ ids, page = 0, size = 20 }) =>
+      new CancelablePromise((resolve) =>
+        resolve(
+          ids
+            ? data.items.filter((row) => ids.split(',').includes(String(row.id)))
+            : data.items.slice(page * size, (page + 1) * size),
+        ),
+      ),
+  );
+  return vi.spyOn(DefaultService, 'getXlog').mockImplementation(
+    () =>
+      new CancelablePromise((resolve) =>
+        resolve({
+          ...data,
+          items: [],
+          points: data.items.map(({ id, payload: p }) => [
+            id,
+            p.started_at,
+            p.duration_ms,
+            p.status,
+          ]),
+        }),
+      ),
+  );
+}
+
 const { chartProps } = vi.hoisted(() => ({ chartProps: vi.fn() }));
 vi.mock('./XlogChart', () => ({
   default: (props: {
@@ -25,6 +53,55 @@ afterEach(() => {
   chartProps.mockClear();
 });
 
+test('loads six slow requests and fetches a different point only when clicked', async () => {
+  const now = Date.now();
+  mockXlog({
+    window_start: now - 3_600_000,
+    enabled_projects: 1,
+    eligible_instances: 1,
+    connected_instances: 1,
+    summary: { count: 8, errors: 0, average_ms: 45, p95_ms: 77 },
+    items: Array.from({ length: 8 }, (_, index) => ({
+      id: index + 1,
+      project_id: 'sample',
+      instance_id: 'prod',
+      project_name: 'Sample',
+      instance_name: 'Prod',
+      received_at: new Date(now).toISOString(),
+      payload: {
+        started_at: now - index,
+        duration_ms: (index + 1) * 10,
+        method: 'GET',
+        path: '/request/' + (index + 1),
+        client_ip: '203.0.113.1',
+        status: 200,
+      },
+    })),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <XlogOverview project="sample" instance="prod" compact />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const scope = { project: 'sample', instance: 'prod' };
+  await waitFor(() =>
+    expect(DefaultService.getXlogRows).toHaveBeenCalledWith({
+      ...scope,
+      ids: '8,7,6,5,4,3',
+    }),
+  );
+  expect(DefaultService.getXlogRows).toHaveBeenCalledTimes(1);
+  const { items, onSelect } = chartProps.mock.lastCall![0];
+  expect(items[0].payload.path).toBeUndefined();
+  act(() => onSelect(items[0]));
+  const dialog = await screen.findByRole('dialog');
+  await waitFor(() => expect(dialog).toHaveTextContent('/request/1'));
+  expect(dialog).toHaveTextContent('203.0.113.1');
+  expect(DefaultService.getXlogRows).toHaveBeenLastCalledWith({ ...scope, ids: '1' });
+});
+
 test('polls only newer IDs, merges duplicate IDs, and expires points using the server window', async () => {
   const now = Date.now();
   const item = (id: number, started_at: number): XlogItem => ({
@@ -37,6 +114,7 @@ test('polls only newer IDs, merges duplicate IDs, and expires points using the s
     payload: { started_at, duration_ms: 80, method: 'GET', path: '/', status: 200 },
   });
   const retained = item(2, now - 60_000);
+  vi.spyOn(DefaultService, 'getXlogRows').mockResolvedValue([]);
   const first: XlogPage = {
     window_start: now - 3_600_000,
     enabled_projects: 1,
@@ -84,6 +162,7 @@ test('resynchronizes the full period when a late commit or deletion makes the ca
     received_at: new Date(now).toISOString(),
     payload: { started_at: now, duration_ms: 80, method: 'GET', path: '/', status: 200 },
   };
+  vi.spyOn(DefaultService, 'getXlogRows').mockResolvedValue([]);
   const first: XlogPage = {
     window_start: now - 3_600_000,
     enabled_projects: 1,
@@ -134,7 +213,7 @@ test('empty polling preserves absolute zoom, exposes reset, and reapplies it whe
     summary: { count: 1, errors: 0, average_ms: 80, p95_ms: 80 },
     items: [item],
   };
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue(data);
+  mockXlog(data);
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -178,19 +257,13 @@ test('filter changes reset saved XLog zoom instead of reusing unrelated time sel
     received_at: '2026-01-01T00:00:00Z',
     payload: { started_at: 5_500_000, duration_ms: 80, method: 'GET', path: '/', status: 200 },
   };
-  vi.spyOn(DefaultService, 'getXlog').mockImplementation(
-    ({ page }) =>
-      Promise.resolve({
-        enabled_projects: 1,
-        eligible_instances: 1,
-        connected_instances: 1,
-        summary: { count: 1050, errors: 0, average_ms: 80, p95_ms: 80 },
-        items: Array.from({ length: page === undefined ? 1050 : 20 }, (_, index) => ({
-          ...item,
-          id: 1050 - index,
-        })),
-      }) as ReturnType<typeof DefaultService.getXlog>,
-  );
+  mockXlog({
+    enabled_projects: 1,
+    eligible_instances: 1,
+    connected_instances: 1,
+    summary: { count: 1050, errors: 0, average_ms: 80, p95_ms: 80 },
+    items: Array.from({ length: 1050 }, (_, index) => ({ ...item, id: 1050 - index })),
+  });
   const client = new QueryClient();
   const renderOverview = (filters: {
     project: string;
@@ -229,6 +302,7 @@ test('filter changes reset saved XLog zoom instead of reusing unrelated time sel
     await waitFor(() => expect(chartProps.mock.lastCall?.[0].zoom).toBeUndefined());
   }
   act(() => chartProps.mock.lastCall?.[0].onZoomChange({ start: 5_400_000, end: 5_700_000 }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '다음 페이지' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
   await waitFor(() =>
     expect(screen.getByRole('button', { name: '2 페이지' })).toHaveAttribute(
@@ -242,7 +316,7 @@ test('filter changes reset saved XLog zoom instead of reusing unrelated time sel
 test.each(['203.0.113.7', '2001:db8::7', undefined])(
   'selected request displays its client IP or a legacy fallback (%s)',
   async (clientIp) => {
-    const read = vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+    const read = mockXlog({
       enabled_projects: 1,
       eligible_instances: 1,
       connected_instances: 0,
@@ -301,7 +375,7 @@ test.each(['203.0.113.7', '2001:db8::7', undefined])(
 
 test('종합현황의 느린 요청은 조회자에게 IP 차단 없이 상세 정보를 표시한다', async () => {
   const now = Date.now();
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 1,
     eligible_instances: 1,
     connected_instances: 1,
@@ -349,7 +423,7 @@ test('종합현황의 느린 요청은 조회자에게 IP 차단 없이 상세 �
 });
 
 test('an administrator can manage blocks for the selected XLog request instance', async () => {
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 1,
     eligible_instances: 1,
     connected_instances: 1,
@@ -449,7 +523,7 @@ test('an administrator can manage blocks for the selected XLog request instance'
 }, 20000);
 
 test('detailed view separates KPI, chart, and requests into individual card surfaces', async () => {
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 0,
     eligible_instances: 0,
     connected_instances: 0,
@@ -471,7 +545,7 @@ test('detailed view separates KPI, chart, and requests into individual card surf
 });
 
 test('compact dashboard XLog uses a shared surface without nested Ant cards', async () => {
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 0,
     eligible_instances: 0,
     connected_instances: 0,
@@ -492,7 +566,7 @@ test('compact dashboard XLog uses a shared surface without nested Ant cards', as
 
 test('request list and selected detail show the same Korean local time in 24-hour notation', async () => {
   const startedAt = new Date(2026, 9, 1, 20, 35, 5).getTime();
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 1,
     eligible_instances: 1,
     connected_instances: 1,
@@ -538,7 +612,7 @@ test('detailed XLog keeps the returned request times in the list and chart', asy
     new Date(2026, 9, 1, 19, 15, 0).getTime(),
     new Date(2026, 9, 1, 20, 50, 0).getTime(),
   ];
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 1,
     eligible_instances: 1,
     connected_instances: 1,
@@ -576,7 +650,7 @@ test('detailed XLog keeps the returned request times in the list and chart', asy
 });
 
 test('detailed XLog separates summary, scatter and request list with the requested range', async () => {
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 1,
     eligible_instances: 1,
     connected_instances: 1,
@@ -602,7 +676,7 @@ test('detailed XLog separates summary, scatter and request list with the request
 });
 
 test('compact dashboard keeps the XLog region when collection is disabled', async () => {
-  vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  mockXlog({
     enabled_projects: 0,
     eligible_instances: 0,
     connected_instances: 0,
@@ -622,7 +696,7 @@ test('compact dashboard keeps the XLog region when collection is disabled', asyn
 });
 
 test('disabled overview hides empty XLog without starting any collector command', async () => {
-  const read = vi.spyOn(DefaultService, 'getXlog').mockResolvedValue({
+  const read = mockXlog({
     enabled_projects: 0,
     eligible_instances: 0,
     connected_instances: 0,
@@ -663,16 +737,8 @@ test('request list pages by 20 and stays within bounds when records shrink', asy
     summary: { count: 45, errors: 0, average_ms: 123, p95_ms: 123 },
     items,
   };
-  const read = vi.spyOn(DefaultService, 'getXlog').mockImplementation(
-    ({ page, size = 20, includeTimings = true }) =>
-      Promise.resolve({
-        ...data,
-        summary: includeTimings
-          ? data.summary
-          : { ...data.summary, average_ms: null, p95_ms: null },
-        items: page === undefined ? data.items : data.items.slice(page * size, (page + 1) * size),
-      }) as ReturnType<typeof DefaultService.getXlog>,
-  );
+  const read = mockXlog(data);
+  const rows = vi.mocked(DefaultService.getXlogRows);
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -683,7 +749,7 @@ test('request list pages by 20 and stays within bounds when records shrink', asy
   );
 
   await screen.findByRole('button', { name: 'GET /request-0' });
-  expect(read).toHaveBeenCalledWith(expect.objectContaining({ page: 0, includeTimings: false }));
+  expect(rows).toHaveBeenCalledWith(expect.objectContaining({ page: 0, maxId: 45 }));
   expect(read.mock.calls.filter(([filters]) => filters.page === undefined)).toHaveLength(1);
   expect(
     read.mock.calls.find(([filters]) => filters.page === undefined)?.[0].includeTimings,
@@ -704,13 +770,16 @@ test('request list pages by 20 and stays within bounds when records shrink', asy
 
   fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
   await screen.findByRole('button', { name: 'GET /request-20' });
-  expect(read).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 }));
+  expect(rows).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 }));
 
+  // 분석 중인 페이지는 차트 갱신과 무관하게 유지하고 첫 페이지에서 최신 범위로 복귀한다.
   data.items = items.slice(0, 5);
   data.summary.count = 5;
-  act(() => {
-    void client.invalidateQueries({ queryKey: ['xlog-list'] });
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['xlog'] });
   });
+  expect(screen.getByRole('button', { name: '2 페이지' })).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
   await waitFor(() =>
     expect(screen.getByRole('button', { name: '1 페이지' })).toHaveAttribute(
       'aria-current',

@@ -9,7 +9,7 @@ import ResourceUsage from '../../components/ResourceUsage';
 import MetricChart, { type NamedMetricSeries } from '../../components/charts/MetricChart';
 import XlogOverview from '../../components/xlog/XlogOverview';
 import { useDashboardResources } from '../../hooks/useDashboardResources';
-import type { DashboardProject, ResourceResponse } from '../../generated';
+import type { DashboardProject, HistoryRollup, ResourceResponse } from '../../generated';
 import { liveWindowMs, type ChartPeriod } from '../../utils/chartPeriod';
 import { formatPercent } from '../../utils/format';
 import { formatTime, safeNumber, safeRatio } from './presentation';
@@ -132,6 +132,10 @@ export default function InstanceDashboard({
               title={
                 <>
                   <Link to={resourceUrl(expanded ? active : 'cpu')}>서버 자원</Link>
+                  {(resource?.history?.some((point) => point.rollup) ||
+                    resource?.disk_history?.some((point) => point.rollup)) && (
+                    <small className="resource-rollup-label">집계 구간은 최댓값</small>
+                  )}
                   <Stale visible={resource && (resource.stale || query.isError)}>
                     마지막 정상 데이터
                   </Stale>
@@ -259,7 +263,12 @@ export default function InstanceDashboard({
   );
 }
 
-type Sample = { sampled_at: string; value: number | null };
+type Sample = {
+  sampled_at: string;
+  value: number | null;
+  peakAt?: string | null;
+  minutes?: number;
+};
 type ResourceSeries = Omit<NamedMetricSeries, 'points'> & { points: Sample[] };
 type Probe = (time: number | null) => void;
 
@@ -280,7 +289,7 @@ function SampleReadout({
         name,
         samples: new Map(
           (series[0]?.points ?? []).map(
-            (point: Sample) => [Date.parse(point.sampled_at), point.value] as const,
+            (point: Sample) => [Date.parse(point.sampled_at), point] as const,
           ),
         ),
       })),
@@ -288,19 +297,39 @@ function SampleReadout({
   );
   if (at === null || !values.some((row) => row.samples.has(at))) return null;
   const date = new Date(at);
+  const minutes = values.find((row) => row.samples.get(at)?.minutes)?.samples.get(at)?.minutes;
   return (
     <output className="sample-readout" aria-live="off" aria-label="선택한 시각의 사용률">
       <time dateTime={date.toISOString()}>
         {longRange && `${date.getMonth() + 1}/${date.getDate()} `}
-        {formatTime(date.toISOString())}
+        {minutes === 1440 ? '일 최대' : formatTime(date.toISOString())}
+        {minutes === 30 && ' · 30분 최대'}
       </time>
-      {values.map(({ name, samples }) => (
-        <span key={name}>
-          {name} <b>{formatPercent(samples.get(at) ?? null)}</b>
-        </span>
-      ))}
+      {values.map(({ name, samples }) => {
+        const sample = samples.get(at);
+        return (
+          <span key={name}>
+            {name} <b>{formatPercent(sample?.value ?? null)}</b>
+            {sample?.peakAt && ' · ' + formatTime(sample.peakAt)}
+          </span>
+        );
+      })}
     </output>
   );
+}
+
+function peakSample(
+  point: { sampled_at: string; rollup?: HistoryRollup },
+  key: string,
+  raw: number | null,
+): Sample {
+  const stats = point.rollup?.stats[key];
+  return {
+    sampled_at: point.sampled_at,
+    value: stats ? stats.max : raw,
+    peakAt: stats?.max_at,
+    minutes: point.rollup?.minutes,
+  };
 }
 
 function resourceSeries(
@@ -318,26 +347,27 @@ function resourceSeries(
   series.cpu.push({
     name,
     styleIndex: 0,
-    points: history.map((point) => ({
-      sampled_at: point.sampled_at,
-      value: safeNumber(point.system_cpu_ratio),
-    })),
+    points: history.map((point) =>
+      peakSample(point, 'system_cpu_ratio', safeNumber(point.system_cpu_ratio)),
+    ),
   });
   series.ram.push({
     name,
     styleIndex: 0,
-    points: history.map((point) => ({
-      sampled_at: point.sampled_at,
-      value: safeRatio(point.physical_memory_used_bytes, point.physical_memory_total_bytes),
-    })),
+    points: history.map((point) =>
+      peakSample(
+        point,
+        'memory_ratio',
+        safeRatio(point.physical_memory_used_bytes, point.physical_memory_total_bytes),
+      ),
+    ),
   });
   series.heap.push({
     name,
     styleIndex: 0,
-    points: history.map((point) => ({
-      sampled_at: point.sampled_at,
-      value: safeRatio(point.heap_used_bytes, point.heap_max_bytes),
-    })),
+    points: history.map((point) =>
+      peakSample(point, 'heap_ratio', safeRatio(point.heap_used_bytes, point.heap_max_bytes)),
+    ),
   });
   // 같은 디스크의 중복 집계를 피하고, 상세 화면에서도 동일한 첫 볼륨을 연다.
   const disk = resource?.disks?.[0];
@@ -349,10 +379,9 @@ function resourceSeries(
       styleIndex: 0,
       points: (resource?.disk_history ?? [])
         .filter((point) => point.path_id === pathId)
-        .map((point) => ({
-          sampled_at: point.sampled_at,
-          value: safeRatio(point.used_bytes, point.total_bytes),
-        })),
+        .map((point) =>
+          peakSample(point, 'disk_ratio', safeRatio(point.used_bytes, point.total_bytes)),
+        ),
     });
   }
   return series;

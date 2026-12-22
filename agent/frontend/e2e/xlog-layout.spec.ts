@@ -12,6 +12,9 @@ for (const appearance of ['light', 'dark'] as const) {
         (theme) => localStorage.setItem('monitoring.theme', theme),
         appearance,
       );
+      await page
+        .context()
+        .addCookies([{ name: 'XSRF-TOKEN', value: 'layout-test', url: 'http://127.0.0.1:5173' }]);
       const now = Date.now();
       const capture = process.env.XLOG_CAPTURE_DIR;
       if (capture) mkdirSync(capture, { recursive: true });
@@ -54,6 +57,30 @@ for (const appearance of ['light', 'dark'] as const) {
       await page.route('**/api/v1/**', async (route) => {
         const url = new URL(route.request().url());
         let json: object = { items: [] };
+        const params = url.searchParams;
+        const term = params.get('search') || '';
+        const matched = records.filter(
+          ({ payload: p }) => !term || p.path.includes(term) || p.client_ip === term,
+        );
+        if (url.pathname.endsWith('/xlog/rows')) {
+          const ids = params.get('ids')?.split(',').map(Number);
+          if (ids) return route.fulfill({ json: records.filter((r) => ids.includes(r.id)) });
+          const page = Number(params.get('page')),
+            size = Number(params.get('size'));
+          const key = params.get('sort') === 'duration_ms' ? 'duration_ms' : 'started_at';
+          const direction = params.get('asc') === 'true' ? 1 : -1;
+          const rows = matched
+            .filter(
+              ({ id, payload: p }) =>
+                id <= Number(params.get('maxId')) &&
+                p.started_at >= Number(params.get('fromMs')) &&
+                (!params.has('toMs') || p.started_at <= Number(params.get('toMs'))) &&
+                (params.get('errorsOnly') !== 'true' || p.status >= 400) &&
+                (params.get('slow') !== 'true' || p.duration_ms > 1000),
+            )
+            .sort((a, b) => direction * (a.payload[key] - b.payload[key]) || b.id - a.id);
+          return route.fulfill({ json: rows.slice(page * size, (page + 1) * size) });
+        }
         if (url.pathname.endsWith('/session/me')) json = { username: 'operator', role: 'ADMIN' };
         else if (url.pathname.endsWith('/projects'))
           json = {
@@ -76,11 +103,15 @@ for (const appearance of ['light', 'dark'] as const) {
           expect(url.searchParams.get('project')).toBe('example');
           expect(url.searchParams.get('instance')).toBe('prod');
           reads++;
-          const items = records.filter(
+          expect(params.get('chart')).toBe('true');
+          const items = matched.filter(
             (r) => r.payload.started_at >= now - Number(url.searchParams.get('minutes')) * 60000,
           );
           json = {
-            items,
+            items: [],
+            points: items
+              .filter((r) => r.id > Number(params.get('afterId')))
+              .map(({ id, payload: p }) => [id, p.started_at, p.duration_ms, p.status]),
             enabled_projects: 1,
             eligible_instances: 1,
             connected_instances: 1,

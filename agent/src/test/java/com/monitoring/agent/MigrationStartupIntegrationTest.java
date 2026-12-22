@@ -389,7 +389,7 @@ class MigrationStartupIntegrationTest {
     @Test
     void allOpenApiOperationsMatchRuntimeStatusContentAndRequiredFields() throws Exception {
         RuntimeOpenApiContract contract = RuntimeOpenApiContract.load(json);
-        assertEquals(74, contract.operationCount());
+        assertEquals(77, contract.operationCount());
         contract.assertControllerRouteCoverage(handlerMapping);
         MockMvc mvc =
                 MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();
@@ -420,6 +420,17 @@ class MigrationStartupIntegrationTest {
             assertContract(
                     mvc, contract, "getSession", authorized(get("/api/v1/session/me"), false));
             assertContract(mvc, contract, "getXlog", authorized(get("/api/v1/xlog"), false));
+            assertContract(
+                    mvc,
+                    contract,
+                    "getXlogRows",
+                    authorized(
+                            get("/api/v1/xlog/rows")
+                                    .param("project", project)
+                                    .param("instance", instance)
+                                    .param("fromMs", "1")
+                                    .param("maxId", "1"),
+                            false));
             db.update(
                     """
                     insert into security_notices(notice_id, title, published_on)
@@ -1006,7 +1017,7 @@ class MigrationStartupIntegrationTest {
                     contract,
                     "deleteRole",
                     authorized(delete("/api/v1/settings/roles/CONTRACT_ROLE"), true));
-            assertEquals(61, contract.checkedCount());
+            assertEquals(62, contract.checkedCount());
             // 목록 조회의 403은 프로젝트가 없는 조회자가 아닌 메뉴 권한 차단으로 검증
             List<Map<String, Object>> readerPermissions =
                     db.queryForList(
@@ -1445,7 +1456,7 @@ class MigrationStartupIntegrationTest {
                 }
                 documented.add(operation.get("_runtimeMethod") + " " + path);
             }
-            assertEquals(72, runtime.size(), "unexpected controller route count");
+            assertEquals(75, runtime.size(), "unexpected controller route count");
             assertEquals(documented, runtime, "controller routes and OpenAPI paths differ");
         }
 

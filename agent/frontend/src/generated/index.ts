@@ -34,6 +34,7 @@ export type { DbPoolResponse } from './models/DbPoolResponse';
 export type { Disk } from './models/Disk';
 export type { DiskMetricSample } from './models/DiskMetricSample';
 export type { Error } from './models/Error';
+export { HistoryRollup } from './models/HistoryRollup';
 export { HttpCheckDetails } from './models/HttpCheckDetails';
 export type { HttpEvidenceHeaders } from './models/HttpEvidenceHeaders';
 export type { Identifier } from './models/Identifier';
@@ -111,6 +112,7 @@ export { Threshold } from './models/Threshold';
 export type { UserPage } from './models/UserPage';
 export type { UserWrite } from './models/UserWrite';
 export type { XlogPage } from './models/XlogPage';
+export type { XlogRequest } from './models/XlogRequest';
 export type { XlogSettings } from './models/XlogSettings';
 
 export { DefaultService } from './services/DefaultService';

@@ -25,11 +25,12 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
 // 시작 API 요청당 연결 1회만 시도하고 단절 시 수집·전송 중단
 public final class CollectorConnection {
     public static final String CONTEXT_KEY = CollectorConnection.class.getName();
+    private static final int XLOG_BATCH_SIZE = 50;
+    private static final int PUBLISH_TICK_MS = 250;
     private static final Pattern IP_LITERAL =
             Pattern.compile("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}|[a-fA-F0-9.]*:[a-fA-F0-9:.]*");
     private final MonitorRuntime runtime;
@@ -47,7 +48,8 @@ public final class CollectorConnection {
                             return size() > 128;
                         }
                     });
-    private final AtomicLong dropped = new AtomicLong();
+    private long dropped;
+    private long nextXlog;
     private volatile String state = "IDLE";
     private volatile boolean xlogEnabled;
     private volatile WebSocket socket;
@@ -86,7 +88,7 @@ public final class CollectorConnection {
         replies.clear();
         state = "CONNECTING";
         xlogEnabled = false;
-        xlogs.clear();
+        clearXlogs();
         timer = Executors.newScheduledThreadPool(2, threads());
         commands =
                 new ThreadPoolExecutor(
@@ -210,6 +212,7 @@ public final class CollectorConnection {
                 lastWritten = connectedAt;
                 state = "CONNECTED";
                 nextSnapshot = 0;
+                nextPing = 0;
             }
             // 첫 10초 제한은 연결된 상태에서는 종료하지 않도록 별도 작업으로 대체
             attemptTimer.scheduleAtFixedRate(
@@ -235,8 +238,8 @@ public final class CollectorConnection {
                         }
                     },
                     0,
-                    1,
-                    TimeUnit.SECONDS);
+                    PUBLISH_TICK_MS,
+                    TimeUnit.MILLISECONDS);
         } catch (Exception failed) {
             if (timer == attemptTimer) {
                 terminate("CONNECTING".equals(state) ? "FAILED" : "CLOSED");
@@ -274,7 +277,7 @@ public final class CollectorConnection {
                                     5,
                                     Math.min(715827882, body.get("interval_seconds").getAsInt()));
                     if (!xlogEnabled) {
-                        xlogs.clear();
+                        clearXlogs();
                     }
                 }
                 result = status();
@@ -358,15 +361,7 @@ public final class CollectorConnection {
                 send(snapshot, expected);
             }
             if (xlogEnabled) {
-                List<Map<String, Object>> batch = new ArrayList<Map<String, Object>>();
-                xlogs.drainTo(batch, 50);
-                if (!batch.isEmpty() || dropped.get() > 0) {
-                    Map<String, Object> message = new LinkedHashMap<String, Object>();
-                    message.put("type", "xlog");
-                    message.put("items", batch);
-                    message.put("dropped", Long.valueOf(dropped.getAndSet(0)));
-                    send(message, expected);
-                }
+                publishXlogs(expected);
             }
             if (now >= nextPing) {
                 nextPing = now + 30000L;
@@ -374,8 +369,44 @@ public final class CollectorConnection {
                 expected.sendPing();
             }
         } catch (RuntimeException failure) {
-            terminate("CLOSED");
+            synchronized (this) {
+                if (socket == expected) {
+                    terminate("CLOSED");
+                }
+            }
         }
+    }
+
+    // 평소에는 1초 동안 모으고, 한 묶음이 차거나 대기분이 남으면 다음 틱에 전송한다.
+    private void publishXlogs(WebSocket expected) {
+        List<Map<String, Object>> batch;
+        long excluded;
+        synchronized (this) {
+            if (socket != expected || !isXlogEnabled() || xlogs.isEmpty()) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (xlogs.size() < XLOG_BATCH_SIZE && now < nextXlog) {
+                return;
+            }
+            batch = new ArrayList<Map<String, Object>>(XLOG_BATCH_SIZE);
+            xlogs.drainTo(batch, XLOG_BATCH_SIZE);
+            nextXlog = xlogs.isEmpty() ? now + 1000L : 0;
+            excluded = dropped;
+            dropped = 0;
+        }
+        // 직렬화와 소켓 전송이 업무 요청의 record()를 막지 않도록 잠금 밖에서 처리한다.
+        Map<String, Object> message = new LinkedHashMap<String, Object>();
+        message.put("type", "xlog");
+        message.put("items", batch);
+        message.put("dropped", Long.valueOf(excluded));
+        send(message, expected);
+    }
+
+    private void clearXlogs() {
+        xlogs.clear();
+        dropped = 0;
+        nextXlog = 0;
     }
 
     private void reply(String id, Object body, WebSocket expected) {
@@ -444,7 +475,7 @@ public final class CollectorConnection {
     // 업무 요청에서는 전송을 기다리지 않고 상한 초과 기록 폐기
     public synchronized void record(long generation, Map<String, Object> record) {
         if (generation == xlogGeneration && isXlogEnabled() && !xlogs.offer(record)) {
-            dropped.incrementAndGet();
+            dropped++;
         }
     }
 
@@ -476,7 +507,7 @@ public final class CollectorConnection {
         state = finalState;
         xlogEnabled = false;
         xlogGeneration++;
-        xlogs.clear();
+        clearXlogs();
         WebSocket previous = socket;
         socket = null;
         if (previous != null) {

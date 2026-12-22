@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -220,7 +221,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                 "xlog_enabled",
                 config.get("xlog_enabled"),
                 "dropped",
-                connection == null ? 0L : connection.dropped,
+                connection == null ? 0L : connection.dropped.get(),
                 "last_received_at",
                 connection == null ? "" : Instant.ofEpochMilli(connection.lastReceived).toString(),
                 "reason",
@@ -516,7 +517,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                 case "snapshot" -> saveSnapshot(parts[0], parts[1], value);
                 case "xlog" -> {
                     if (Boolean.TRUE.equals(config.get("xlog_enabled"))) {
-                        current.dropped += Math.max(0, value.path("dropped").asLong());
+                        current.dropped.addAndGet(Math.max(0, value.path("dropped").asLong()));
                         storeXlogs(key, value.path("items"));
                     }
                 }
@@ -683,14 +684,21 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                         close(current, CloseStatus.SESSION_NOT_RELIABLE);
                     }
                 });
-        db.update(
-                """
-                delete from collector_events where id in (
-                    select id from collector_events
-                    where received_at < now() - interval '1 day'
-                    order by received_at, id limit 5000
-                )
-                """);
+        // 만료분이 밀린 경우에만 추가 정리한다. 한 트랜잭션의 삭제량은 그대로 유지한다.
+        final int batchSize = 5000;
+        for (int batch = 0; batch < 4; batch++) {
+            int removed = db.update(
+                    """
+                    delete from collector_events where id in (
+                        select id from collector_events
+                        where received_at < now() - interval '1 day'
+                        order by received_at, id limit ? for update skip locked
+                    )
+                    """, batchSize);
+            if (removed < batchSize) {
+                break;
+            }
+        }
         db.update(
                 """
                 delete from collector_events where id in (
@@ -759,7 +767,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         final WebSocketSession session;
         final Map<String, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
         volatile long lastReceived = System.currentTimeMillis();
-        volatile long dropped;
+        final AtomicLong dropped = new AtomicLong();
         volatile boolean ipBlocking;
         volatile long ipBlockRevision = -1;
         final AtomicBoolean syncingIpBlocks = new AtomicBoolean();

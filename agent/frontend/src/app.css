@@ -2,6 +2,12 @@
 body {
   margin: 0;
 }
+.resource-rollup-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
 /* 키보드 탐색: ProLayout 밖에서도 본문 이동 링크를 항상 노출 */
 .visually-hidden {
   position: absolute;

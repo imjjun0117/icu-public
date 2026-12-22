@@ -90,6 +90,25 @@ final class DashboardStatusCauseQueryPostgresTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void longHistoryPreservesPeaksWithoutCountingProtectedRawRowsAgain() {
+        db.update("""
+                insert into instance_metric_samples(project_id,instance_id,sampled_at,system_cpu_ratio,rolled_up)
+                values ('p1','i1',now()-interval '15 days',0.99,true)
+                """);
+        db.update("""
+                insert into resource_rollups(project_id,instance_id,source_table,subject_id,sampled_at,minutes,sample_count,stats)
+                values ('p1','i1','instance_metric_samples','',now()-interval '15 days',30,3,
+                        '{"system_cpu_ratio":{"avg":0.25,"max":0.6}}')
+                """);
+        var result = new DashboardQuery(db, new DashboardStatusCauseQuery(db, new ThresholdResolver(db)))
+                .dashboard("30d", "p1", "i1");
+        var rows = (List<Map<String, Object>>) ((Map<?, ?>) result.get("history")).get("resources");
+        assertTrue(rows.stream().anyMatch(row -> row.get("system_cpu_ratio") instanceof Number value
+                && value.doubleValue() == .6));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void projectHistoryKeepsHourlyPeaksSeparateAndMissingCapacitiesUnknown() {
         db.update(
                 "insert into projects(project_id,display_name,enabled) values ('disabled','Disabled',false)");

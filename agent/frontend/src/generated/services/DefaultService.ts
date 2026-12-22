@@ -57,6 +57,7 @@ import type { Threshold } from '../models/Threshold';
 import type { UserPage } from '../models/UserPage';
 import type { UserWrite } from '../models/UserWrite';
 import type { XlogPage } from '../models/XlogPage';
+import type { XlogRequest } from '../models/XlogRequest';
 import type { XlogSettings } from '../models/XlogSettings';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import { OpenAPI } from '../core/OpenAPI';
@@ -268,6 +269,8 @@ export class DefaultService {
      * @throws ApiError
      */
     public static getXlog({
+        chart = false,
+        search = '',
         includeTimings = true,
         project = '',
         instance = '',
@@ -279,6 +282,14 @@ export class DefaultService {
         page,
         size = 20,
     }: {
+        /**
+         * Return compact points instead of full request rows.
+         */
+        chart?: boolean,
+        /**
+         * Case-insensitive path or client IP filter. Complete addresses match exactly.
+         */
+        search?: string,
         /**
          * When false, skip average and P95 aggregation and return null for average_ms and p95_ms. Counts and time-window filters remain exact.
          */
@@ -303,6 +314,8 @@ export class DefaultService {
             method: 'GET',
             url: '/xlog',
             query: {
+                'chart': chart,
+                'search': search,
                 'include_timings': includeTimings,
                 'project': project,
                 'instance': instance,
@@ -311,6 +324,68 @@ export class DefaultService {
                 'errorsOnly': errorsOnly,
                 'beforeId': beforeId,
                 'afterId': afterId,
+                'page': page,
+                'size': size,
+            },
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * Fetch up to six comma-separated IDs or page within a fixed time window and maximum ID.
+     * @returns XlogRequest Authorized retained request rows.
+     * @throws ApiError
+     */
+    public static getXlogRows({
+        project,
+        instance,
+        ids,
+        fromMs,
+        toMs,
+        maxId,
+        path = '',
+        search = '',
+        errorsOnly = false,
+        slow = false,
+        sort = 'started_at',
+        asc = false,
+        page,
+        size = 20,
+    }: {
+        project: string,
+        instance: string,
+        ids?: string,
+        fromMs?: number,
+        toMs?: number,
+        maxId?: number,
+        path?: string,
+        search?: string,
+        errorsOnly?: boolean,
+        slow?: boolean,
+        sort?: 'started_at' | 'duration_ms',
+        asc?: boolean,
+        page?: number,
+        size?: 20 | 50 | 100,
+    }): CancelablePromise<Array<XlogRequest>> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/xlog/rows',
+            query: {
+                'project': project,
+                'instance': instance,
+                'ids': ids,
+                'fromMs': fromMs,
+                'toMs': toMs,
+                'maxId': maxId,
+                'path': path,
+                'search': search,
+                'errorsOnly': errorsOnly,
+                'slow': slow,
+                'sort': sort,
+                'asc': asc,
                 'page': page,
                 'size': size,
             },

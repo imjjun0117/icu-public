@@ -24,6 +24,7 @@ public final class RetentionJob {
                     "instance_metric_samples", "sampled_at",
                     "disk_samples", "sampled_at",
                     "db_pool_samples", "sampled_at",
+                    "resource_rollups", "sampled_at",
                     "check_result_samples", "checked_at");
 
     private final JdbcTemplate db;
@@ -62,7 +63,7 @@ public final class RetentionJob {
                 5_000L);
     }
 
-    @Scheduled(cron = "0 30 3 * * *", zone = "UTC")
+    @Scheduled(initialDelay = 1, fixedDelay = 10, timeUnit = TimeUnit.MINUTES)
     public void removeExpired() {
         long deadline = System.nanoTime() + timeBudgetNanos;
         int availableRows = rowBudget;
@@ -85,6 +86,13 @@ public final class RetentionJob {
         return values;
     }
 
+    private static String expired(String table, String timestamp) {
+        // 하루 집계는 마지막 시각까지 보관 기간을 채운 뒤 삭제한다.
+        String cutoff = table.equals("resource_rollups")
+                ? "date_trunc('day', now(), 'Asia/Seoul')" : "now()";
+        return timestamp + " < " + cutoff + " - (? * interval '1 day')";
+    }
+
     private int drain(String table, String timestamp, int availableRows, long deadline) {
         int deletedTotal = 0;
         while (deletedTotal < availableRows && System.nanoTime() < deadline) {
@@ -96,8 +104,8 @@ public final class RetentionJob {
                                     + " where ctid in (select ctid from "
                                     + table
                                     + " where "
-                                    + timestamp
-                                    + " < now()-(? * interval '1 day') order by "
+                                    + expired(table, timestamp)
+                                    + " order by "
                                     + timestamp
                                     + " limit ? for update skip locked)",
                             RETENTION_DAYS,
@@ -117,8 +125,7 @@ public final class RetentionJob {
                             "select count(*) from "
                                     + history.getKey()
                                     + " where "
-                                    + history.getValue()
-                                    + " < now()-(? * interval '1 day')",
+                                    + expired(history.getKey(), history.getValue()),
                             Long.class,
                             RETENTION_DAYS);
             remaining.get(history.getKey()).set(count == null ? 0L : count.longValue());

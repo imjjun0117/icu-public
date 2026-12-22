@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { XlogRequest } from './XlogRequest';
 export type XlogPage = {
     /**
      * Server time-window lower bound in epoch milliseconds, used to expire cached chart items.
@@ -16,24 +17,10 @@ export type XlogPage = {
         average_ms: number | null;
         p95_ms: number | null;
     };
-    items: Array<{
-        id: number;
-        project_id: string;
-        instance_id: string;
-        project_name: string;
-        instance_name: string;
-        received_at: string;
-        payload: {
-            started_at: number;
-            duration_ms: number;
-            method: string;
-            path: string;
-            /**
-             * Remote address resolved by the target WAS; absent for older Collectors. Forwarded headers are not read directly.
-             */
-            client_ip?: string;
-            status: number;
-        };
-    }>;
+    /**
+     * Chart only. Each point contains ID, start epoch milliseconds, duration milliseconds and HTTP status in order. Items is empty.
+     */
+    points?: Array<Array<number>>;
+    items: Array<XlogRequest>;
 };
 

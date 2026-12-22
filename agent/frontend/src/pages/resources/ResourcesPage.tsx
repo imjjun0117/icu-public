@@ -120,6 +120,11 @@ export default function ResourcesPage() {
           ))}
         </nav>
         <div className="resource-scope-fields">
+          {(p.history.some((point) => point.rollup) ||
+            p.diskHistory.some((point) => point.rollup) ||
+            p.poolHistory.some((point) => point.rollup)) && (
+            <small className="resource-rollup-label">집계 구간은 평균값</small>
+          )}
           {tab === 'disk' ? (
             <Select
               aria-label="디스크 경로"
@@ -265,7 +270,9 @@ export default function ResourcesPage() {
                 emptyValue="—"
                 points={p.poolHistory.map((point) => ({
                   sampled_at: point.sampled_at,
-                  value: ratio(point.active, point.max_size),
+                  value: point.rollup
+                    ? point.rollup.stats.pool_ratio.avg
+                    : ratio(point.active, point.max_size),
                 }))}
                 xKey="sampled_at"
                 yKey="value"
@@ -334,14 +341,14 @@ export default function ResourcesPage() {
                             name: '사용 중',
                             points: p.poolHistory.map((point) => ({
                               sampled_at: point.sampled_at,
-                              value: point.active,
+                              value: point.rollup ? point.rollup.stats.active.avg : point.active,
                             })),
                           },
                           {
                             name: '유휴 연결',
                             points: p.poolHistory.map((point) => ({
                               sampled_at: point.sampled_at,
-                              value: point.idle,
+                              value: point.rollup ? point.rollup.stats.idle.avg : point.idle,
                             })),
                           },
                         ]

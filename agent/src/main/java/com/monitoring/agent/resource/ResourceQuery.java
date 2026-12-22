@@ -1,17 +1,18 @@
 package com.monitoring.agent.resource;
 
+import com.monitoring.agent.metric.ResourceHistory;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 // 최신 자원 사용량과 기간별 이력 조회
 @Component
 public final class ResourceQuery {
-    private static final List<String> HISTORY_TABLES =
-            List.of("instance_metric_samples", "disk_samples", "db_pool_samples");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcTemplate db;
 
     ResourceQuery(JdbcTemplate db) {
@@ -58,7 +59,7 @@ public final class ResourceQuery {
                         instanceId));
         result.put(
                 "history",
-                history("instance_metric_samples", projectId, instanceId, duration, maxPoints));
+                history(ResourceHistory.INSTANCE, projectId, instanceId, duration, maxPoints));
         result.put(
                 "disks",
                 db.queryForList(
@@ -70,7 +71,7 @@ public final class ResourceQuery {
                         instanceId));
         result.put(
                 "disk_history",
-                history("disk_samples", projectId, instanceId, duration, maxPoints));
+                history(ResourceHistory.DISK, projectId, instanceId, duration, maxPoints));
         result.put("stale", stale(projectId, instanceId));
         return result;
     }
@@ -87,29 +88,22 @@ public final class ResourceQuery {
                 """,
                                 projectId,
                                 instanceId),
-                "history", history("db_pool_samples", projectId, instanceId, duration, maxPoints),
+                "history", history(ResourceHistory.POOL, projectId, instanceId, duration, maxPoints),
                 "stale", stale(projectId, instanceId));
     }
 
     // 전체 조회 기간에서 디스크·풀별 표시 개수를 제한하여 이력 조회
     private List<Map<String, Object>> history(
-            String table, String projectId, String instanceId, Duration period, int maxPoints) {
-        if (!HISTORY_TABLES.contains(table)) {
-            throw new IllegalArgumentException("HISTORY_TABLE_INVALID");
-        }
-        String partition =
-                switch (table) {
-                    case "disk_samples" -> "path_id,";
-                    case "db_pool_samples" -> "pool_id,";
-                    default -> "";
-                };
+            ResourceHistory source, String projectId, String instanceId, Duration period, int maxPoints) {
+        String partition = source.subject == null ? "" : source.subject + ",";
+        String columns = source.rawColumns();
         // 하루는 실제 수집 시각과 값을 유지하고 디스크·풀별 응답 크기 제한
         if (period.compareTo(Duration.ofDays(1)) <= 0) {
             String identity =
                     partition.isEmpty() ? "" : "partition by " + partition.replace(",", "");
             return db.queryForList(
                     """
-                    select *
+                    select %s
                     from (
                         select
                             samples.*
@@ -124,7 +118,7 @@ public final class ResourceQuery {
                     where history_position <= ?
                     order by %s sampled_at
                     """
-                            .formatted(identity, table, partition),
+                            .formatted(columns, identity, source.table, partition),
                     projectId,
                     instanceId,
                     period.toSeconds(),
@@ -133,19 +127,37 @@ public final class ResourceQuery {
 
         // 최근 구간에 치우치지 않도록 전체 조회 기간의 디스크·풀별 표시 개수 제한
         long bucketSeconds = Math.max(1, (period.toSeconds() + maxPoints - 1) / maxPoints);
-        return db.queryForList(
+        var rows = db.queryForList(
                 """
-            select distinct on (%s history_bucket) * from (
-            select *, floor(extract(epoch from (now()-sampled_at))/?) as history_bucket
-            from %s where project_id=? and instance_id=?
-              and sampled_at>=now()-(? * interval '1 second') and sampled_at<=now()
-            ) history order by %s history_bucket, sampled_at desc
+            select distinct on (%1$s history_bucket) %2$s, rollup from (
+              select *, floor(extract(epoch from (now()-sampled_at))/?) as history_bucket
+              from (
+                select %2$s, null::text as rollup from %3$s
+                where project_id=? and instance_id=? and not rolled_up
+                  and sampled_at>=now()-(? * interval '1 second') and sampled_at<=now()
+                union all
+                select %4$s, jsonb_build_object('minutes',minutes,'samples',sample_count,'stats',stats)::text
+                from resource_rollups where project_id=? and instance_id=? and source_table=?
+                  and sampled_at>=now()-(? * interval '1 second') and sampled_at<=now()
+              ) samples
+            ) history order by %1$s history_bucket, sampled_at desc
             """
-                        .formatted(partition, table, partition),
+                        .formatted(partition, columns, source.table, source.averageColumns()),
                 bucketSeconds,
                 projectId,
                 instanceId,
+                period.toSeconds(),
+                projectId,
+                instanceId,
+                source.table,
                 period.toSeconds());
+        for (var row : rows) {
+            String rollup = (String) row.remove("rollup");
+            if (rollup != null) {
+                row.put("rollup", JSON.readTree(rollup));
+            }
+        }
+        return rows;
     }
 
     // 설정된 수집 주기에 비해 마지막 성공 결과가 오래됐는지 확인

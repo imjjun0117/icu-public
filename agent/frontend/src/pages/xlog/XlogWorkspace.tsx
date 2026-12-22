@@ -21,7 +21,7 @@ import {
   PageNavigation,
   PanelLoading,
 } from '../../components/ui';
-import { useXlog } from '../../hooks/useXlog';
+import { useXlog, useXlogPage, type XlogPoint } from '../../hooks/useXlog';
 import XlogChart, { type XlogItem, type XlogZoom } from '../../components/xlog/XlogChart';
 import XlogRequestDialog from '../../components/xlog/XlogRequestDialog';
 import XlogIpBlocks, { type IpBlockTarget } from '../../components/xlog/XlogIpBlocks';
@@ -47,13 +47,12 @@ export default function XlogWorkspace({ project }: { project: string }) {
   const ready = Boolean(
     project && instance && instances.data?.items.some((item) => item.instance_id === instance),
   );
-  const query = useXlog(project, instance, minutes, '', false, ready);
   return (
     <DashboardFrame className="xl-workspace" title="XLog" scopeLabel="XLog 조회 대상">
       {ready ? (
         <WorkspaceBody
           key={JSON.stringify([project, instance, minutes])}
-          {...{ project, instance, minutes, query }}
+          {...{ project, instance, minutes }}
         />
       ) : (
         <DashboardScopeState project={project} />
@@ -62,17 +61,15 @@ export default function XlogWorkspace({ project }: { project: string }) {
   );
 }
 
-// 페이지를 지정하지 않은 차트 API는 조회 기간 전체를 반환한다. 목록과 요약도 같은 표본을 쓴다.
+// 차트는 개별 점만 유지하고 요청 목록은 같은 조회 범위로 서버에서 정렬한다.
 function WorkspaceBody({
   project,
   instance,
   minutes,
-  query,
 }: {
   project: string;
   instance: string;
   minutes: number;
-  query: ReturnType<typeof useXlog>;
 }) {
   const { isAdmin } = usePermissions();
   const [params, setParams] = useSearchParams();
@@ -85,9 +82,10 @@ function WorkspaceBody({
   const path = params.get('path') ?? '';
   const [search, setSearch] = useState(path);
   const [zoom, setZoom] = useState<XlogZoom>();
+  const query = useXlog(project, instance, minutes, '', false, zoom, path.trim());
   const [expanded, setExpanded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [selected, select] = useState<XlogItem>();
+  const [selected, select] = useState<XlogPoint | XlogItem>();
   const [block, manage] = useState<IpBlockTarget>();
   const [sort, setSort] = useState({
     key: 'started_at' as 'started_at' | 'duration_ms',
@@ -95,7 +93,8 @@ function WorkspaceBody({
   });
   const requestedSize = Number(params.get('size'));
   const size = sizes.includes(requestedSize) ? requestedSize : 20;
-  const page = Number(params.get('page') ?? 1);
+  const requestedPage = Number(params.get('page') ?? 1);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   function update(changes: Record<string, string>, replace = false) {
     const next = new URLSearchParams(params);
     next.delete('page');
@@ -116,57 +115,60 @@ function WorkspaceBody({
     if (params.has('page')) update({}, true);
   }
   const items = query.data?.items;
-  const matches = useMemo(() => {
-    const q = path.trim().toLowerCase();
-    const exactIp =
-      /^(?:\d{1,3}\.){3}\d{1,3}$/.test(q) || (q.includes(':') && /^[a-f0-9:]+$/.test(q));
-    if (!items) return [];
-    return !q
-      ? items
-      : items.filter(({ payload: p }) =>
-          exactIp
-            ? p.client_ip?.toLowerCase() === q
-            : p.path.toLowerCase().includes(q) || p.client_ip?.toLowerCase().includes(q),
-        );
-  }, [items, path]);
   const stats = useMemo(() => {
     const all = zoom
-      ? matches.filter(({ payload: p }) => p.started_at >= zoom.start && p.started_at <= zoom.end)
-      : matches;
-    const errorsOnly = all.filter((x) => x.payload.status >= 400);
-    const slow = all.filter((x) => x.payload.duration_ms > 1000);
+      ? (items?.filter(
+          ({ payload: p }) => p.started_at >= zoom.start && p.started_at <= zoom.end,
+        ) ?? [])
+      : (items ?? []);
+    let errorsOnly = 0,
+      slow = 0;
+    for (const { payload } of all) {
+      if (payload.status >= 400) errorsOnly++;
+      if (payload.duration_ms > 1000) slow++;
+    }
     const summary = query.data?.summary;
     let average = summary?.average_ms,
       p95 = summary?.p95_ms;
-    if (all.length && (zoom || path)) {
+    if (all.length && zoom) {
       const times = all.map((x) => x.payload.duration_ms).sort((a, b) => a - b);
       average = times.reduce((a, b) => a + b, 0) / times.length;
       const pos = (times.length - 1) * 0.95;
       p95 = times[Math.floor(pos)] + (times[Math.ceil(pos)] - times[Math.floor(pos)]) * (pos % 1);
     }
-    return { all, errorsOnly, slow, average, p95 };
-  }, [matches, zoom, path, query.data?.summary]);
+    return { all: all.length, errorsOnly, slow, average, p95 };
+  }, [items, zoom, query.data?.summary]);
   const dots = useMemo(
     () =>
-      tab === 'all'
-        ? matches
-        : matches.filter(({ payload: p }) =>
-            tab === 'slow' ? p.duration_ms > 1000 : p.status >= 400,
-          ),
-    [tab, matches],
+      !items
+        ? []
+        : tab === 'all'
+          ? items
+          : items.filter(({ payload: p }) =>
+              tab === 'slow' ? p.duration_ms > 1000 : p.status >= 400,
+            ),
+    [tab, items],
   );
-  const rows = useMemo(
-    () =>
-      [...stats[tab]].sort(
-        (a, b) => (sort.asc ? 1 : -1) * (a.payload[sort.key] - b.payload[sort.key]) || b.id - a.id,
-      ),
-    [stats, tab, sort],
+  const list = useXlogPage(
+    {
+      project,
+      instance,
+      search: path.trim(),
+      errorsOnly: tab === 'errorsOnly',
+      slow: tab === 'slow',
+      sort: sort.key,
+      asc: sort.asc,
+    },
+    query.data,
+    stats[tab],
+    page,
+    size,
+    zoom,
   );
-  const pageCount = Math.max(1, Math.ceil(rows.length / size));
-  const current = Number.isInteger(page) && page > 0 ? Math.min(page, pageCount) : 1;
+  const { rows, current, pageCount } = list;
   useEffect(() => {
-    if (items && page !== current) update({ page: String(current) }, true);
-  }, [items, page, current]);
+    if (items && requestedPage !== current) update({ page: String(current) }, true);
+  }, [items, requestedPage, current]);
   function heading(key: typeof sort.key, label: string) {
     const active = sort.key === key;
     return (
@@ -183,8 +185,8 @@ function WorkspaceBody({
       </th>
     );
   }
-  const count = stats.all.length;
-  const errors = stats.errorsOnly.length;
+  const count = stats.all;
+  const errors = stats.errorsOnly;
   const latency = (ms?: number | null) =>
     count && ms != null ? (
       <>
@@ -194,7 +196,6 @@ function WorkspaceBody({
     ) : (
       '—'
     );
-  const start = (current - 1) * size;
   const noData = query.isPending
     ? '불러오는 중…'
     : query.isError && !items
@@ -288,7 +289,7 @@ function WorkspaceBody({
               onClick={async () => {
                 setRefreshing(true);
                 try {
-                  await query.refetch({ cancelRefetch: false });
+                  await query.refresh();
                 } finally {
                   setRefreshing(false);
                 }
@@ -324,7 +325,7 @@ function WorkspaceBody({
           <nav aria-label="요청 필터">
             {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => (
               <TabButton
-                count={items ? number(stats[key].length) : '–'}
+                count={items ? number(stats[key]) : '–'}
                 key={key}
                 aria-pressed={tab === key}
                 onClick={() =>
@@ -355,7 +356,11 @@ function WorkspaceBody({
             )}
           </div>
         </div>
-        <div className="xl-scroll" key={JSON.stringify([current, size, tab, path, sort, zoom])}>
+        <div
+          aria-busy={list.isFetching}
+          className="xl-scroll"
+          key={JSON.stringify([current, size, tab, path, sort, zoom])}
+        >
           <table aria-label="XLog 요청 목록" className="xl-table">
             <colgroup>
               <col className="xl-time" />
@@ -378,7 +383,7 @@ function WorkspaceBody({
               </tr>
             </thead>
             <tbody>
-              {rows.slice(start, start + size).map((item) => {
+              {rows.map((item) => {
                 const p = item.payload;
                 return (
                   <tr
@@ -416,10 +421,17 @@ function WorkspaceBody({
               })}
             </tbody>
           </table>
-          {!rows.length && <p className="xl-empty">{noData}</p>}
+          {list.isError ? (
+            <p role="alert" className="xl-empty">
+              요청 목록을 불러오지 못했습니다.{' '}
+              <Button onClick={() => void list.refetch()}>다시 조회</Button>
+            </p>
+          ) : (
+            !rows.length && <p className="xl-empty">{list.loading ? '불러오는 중…' : noData}</p>
+          )}
         </div>
         <footer className="xl-pager">
-          <span aria-live="polite">총 {number(rows.length)}건</span>
+          <span aria-live="polite">총 {number(list.total)}건</span>
           <PageNavigation
             label="XLog 요청 페이지 이동"
             page={current}
@@ -437,6 +449,8 @@ function WorkspaceBody({
       {selected && (
         <XlogRequestDialog
           selected={selected}
+          project={project}
+          instance={instance}
           onClose={() => select(undefined)}
           onFilterIp={(ip) => {
             select(undefined);

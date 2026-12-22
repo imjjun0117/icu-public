@@ -201,41 +201,39 @@ final class DashboardQuery {
                 "resources",
                 db.queryForList(
                         """
-            with resources as (
-              select m.project_id,date_trunc('%s',m.sampled_at) sampled_at,
-                max(m.system_cpu_ratio) system_cpu_ratio,
-                max(case when m.heap_max_bytes>0
-                  then m.heap_used_bytes::numeric/m.heap_max_bytes end) heap_ratio,
-                max(case when m.physical_memory_total_bytes>0
-                  then m.physical_memory_used_bytes::numeric/m.physical_memory_total_bytes end) physical_memory_ratio
-              from instance_metric_samples m join instances i using(project_id,instance_id)
+            with samples as (
+              select project_id,instance_id,sampled_at,system_cpu_ratio,
+                heap_used_bytes::numeric/nullif(heap_max_bytes,0) heap_ratio,
+                physical_memory_used_bytes::numeric/nullif(physical_memory_total_bytes,0) memory_ratio,
+                null::numeric disk_ratio
+              from instance_metric_samples where not rolled_up
+              union all
+              select project_id,instance_id,sampled_at,null,null,null,used_bytes::numeric/nullif(total_bytes,0)
+              from disk_samples where not rolled_up
+              union all
+              select project_id,instance_id,sampled_at,
+                (stats->'system_cpu_ratio'->>'max')::numeric, (stats->'heap_ratio'->>'max')::numeric,
+                (stats->'memory_ratio'->>'max')::numeric, (stats->'disk_ratio'->>'max')::numeric
+              from resource_rollups where source_table in ('instance_metric_samples','disk_samples')
+            ), resources as (
+              select m.project_id,date_trunc('%1$s',m.sampled_at,'Asia/Seoul') sampled_at,
+                max(m.system_cpu_ratio) system_cpu_ratio,max(m.heap_ratio) heap_ratio,
+                max(m.memory_ratio) physical_memory_ratio,max(m.disk_ratio) disk_ratio
+              from samples m join instances i using(project_id,instance_id)
               where i.enabled and m.sampled_at >= now()-(? * interval '1 second')
                 and (? = '' or m.project_id = ?) and (? = '' or m.instance_id = ?)
-              group by m.project_id,date_trunc('%s',m.sampled_at)
-            ), disks as (
-              select m.project_id,date_trunc('%s',m.sampled_at) sampled_at,
-                max(case when m.total_bytes>0 then m.used_bytes::numeric/m.total_bytes end) disk_ratio
-              from disk_samples m join instances i using(project_id,instance_id)
-              where i.enabled and m.sampled_at >= now()-(? * interval '1 second')
-                and (? = '' or m.project_id = ?) and (? = '' or m.instance_id = ?)
-              group by m.project_id,date_trunc('%s',m.sampled_at)
+              group by m.project_id,date_trunc('%1$s',m.sampled_at,'Asia/Seoul')
             )
-            select p.project_id,b.sampled_at,r.system_cpu_ratio,r.heap_ratio,r.physical_memory_ratio,d.disk_ratio
+            select p.project_id,b.sampled_at,r.system_cpu_ratio,r.heap_ratio,r.physical_memory_ratio,r.disk_ratio
             from projects p
-            cross join generate_series(date_trunc('%s',now()-(? * interval '1 second')),
-              date_trunc('%s',now()),interval '1 %s') b(sampled_at)
+            cross join generate_series(date_trunc('%1$s',now()-(? * interval '1 second'),'Asia/Seoul'),
+              date_trunc('%1$s',now(),'Asia/Seoul'),interval '1 %1$s') b(sampled_at)
             left join resources r on r.project_id=p.project_id and r.sampled_at=b.sampled_at
-            left join disks d on d.project_id=p.project_id and d.sampled_at=b.sampled_at
             where p.enabled and __ACCESS__ and (? = '' or p.project_id = ?)
             order by p.project_id,b.sampled_at
             """
-                                .formatted(bucket, bucket, bucket, bucket, bucket, bucket, bucket)
+                                .formatted(bucket)
                                 .replace("__ACCESS__", ProjectAccess.sql("p.project_id")),
-                        seconds,
-                        project,
-                        project,
-                        instance,
-                        instance,
                         seconds,
                         project,
                         project,
@@ -248,13 +246,13 @@ final class DashboardQuery {
                 "api",
                 db.queryForList(
                         """
-            select date_trunc('%s',checked_at) sampled_at,avg(duration_ms) duration_ms
+            select date_trunc('%s',checked_at,'Asia/Seoul') sampled_at,avg(duration_ms) duration_ms
             from check_result_samples r
             join check_definitions d using(project_id,instance_id,check_id)
             where d.category='API' and d.enabled and d.monitoring_enabled and __ACCESS__
               and checked_at >= now()-(? * interval '1 second')
               and (? = '' or r.project_id = ?) and (? = '' or r.instance_id = ?)
-            group by date_trunc('%s',checked_at) order by sampled_at
+            group by date_trunc('%s',checked_at,'Asia/Seoul') order by sampled_at
             """
                                 .formatted(bucket, bucket)
                                 .replace("__ACCESS__", ProjectAccess.sql("r.project_id")),
