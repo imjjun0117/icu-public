@@ -14,6 +14,8 @@ export namespace IncidentAction {
         START = 'START',
         ASSIGN = 'ASSIGN',
         COMMENT = 'COMMENT',
+        RESOLVE = 'RESOLVE',
+        FALSE_POSITIVE = 'FALSE_POSITIVE',
     }
 }
 

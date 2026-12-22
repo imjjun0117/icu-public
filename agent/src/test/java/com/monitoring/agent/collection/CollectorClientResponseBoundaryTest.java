@@ -31,6 +31,15 @@ class CollectorClientResponseBoundaryTest {
     }
 
     @Test
+    void ignoresMultipleSetCookieHeadersAfterValidatingThem() throws Exception {
+        String cookies = "Set-Cookie: a=1\r\nset-cookie: b=2\r\n";
+        assertArrayEquals(
+                "{}".getBytes(StandardCharsets.US_ASCII),
+                exchange(response(cookies + "Content-Length: 2\r\n", "{}")));
+        assertProtocolError(response(cookies + "Set-Cookie: bad\u0001\r\n", "{}"));
+    }
+
+    @Test
     void rejectsConflictingOrInvalidContentLengthFraming() {
         assertProtocolError(
                 response(

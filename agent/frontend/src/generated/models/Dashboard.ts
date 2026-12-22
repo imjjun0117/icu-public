@@ -13,6 +13,10 @@ export type Dashboard = {
     history: DashboardHistory;
     status_causes: Array<DashboardStatusCause>;
     /**
+     * Current warning or critical threshold matches for registered instance rules.
+     */
+    rule_matches?: Array<DashboardStatusCause>;
+    /**
      * Configured service information for enabled projects, instances and used API checks. Cards read operator-selected SDK details or complete successful JSON responses. Missing values remain uncollected; service warnings are separate from API execution status.
      */
     service_balances?: Array<Check>;

@@ -124,8 +124,9 @@ public final class CheckActionsController {
         var known =
                 db.queryForList(
                         """
-            select category,monitoring_enabled from check_definitions
-            where project_id=? and instance_id=? and check_id=? and enabled
+            select d.category,d.monitoring_enabled,i.transport_mode
+            from check_definitions d join instances i using(project_id,instance_id)
+            where project_id=? and instance_id=? and check_id=? and d.enabled
             """,
                         projectId,
                         instanceId,
@@ -141,6 +142,9 @@ public final class CheckActionsController {
                                     "API".equals(known.getFirst().get("category"))
                                             ? "API_CHECK_UNUSED"
                                             : "CHECK_UNUSED"));
+        }
+        if (!"WSS".equals(known.getFirst().get("transport_mode"))) {
+            return ResponseEntity.badRequest().body(Map.of("code", "COLLECTOR_CONNECTION_REQUIRED"));
         }
         String key = projectId + "/" + instanceId + "/" + checkId;
         long now = System.currentTimeMillis();

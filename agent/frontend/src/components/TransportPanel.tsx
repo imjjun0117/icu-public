@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react';
 import { Button } from './ui';
 // 목록·상세·설정에서 동일한 수동 연결 제어 제공
-import { Alert, Card, Tag, Typography } from 'antd';
+import { Alert, Card, Tag, Typography, Modal } from 'antd';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { DefaultService } from '../generated';
@@ -14,6 +15,7 @@ export default function TransportPanel({
   showSettingsLink = !compact,
   isDisabled = false,
   embedded = false,
+  children,
 }: {
   projectId: string;
   instanceId: string;
@@ -21,8 +23,10 @@ export default function TransportPanel({
   showSettingsLink?: boolean;
   isDisabled?: boolean;
   embedded?: boolean;
+  children?: ReactNode;
 }) {
   const client = useQueryClient();
+  const [modal, contextHolder] = Modal.useModal();
   const { canWrite } = usePermissions();
   const args = { projectId, instanceId };
   const changing = useIsMutating({ mutationKey: ['connection-change', projectId, instanceId] });
@@ -43,14 +47,24 @@ export default function TransportPanel({
       }
     },
     onSettled: () => {
+      void client.invalidateQueries({ queryKey: ['audit'] });
       void client.invalidateQueries({ queryKey: ['connection', projectId] });
+      void client.invalidateQueries({ queryKey: ['instances', projectId] });
     },
   });
   if (!state.data) {
-    return state.isError ? (
+    const feedback = state.isError ? (
       <Alert type="error" title="연결 상태를 불러오지 못했습니다." />
     ) : (
       <Loading />
+    );
+    return children ? (
+      <div className="transport-panel-heading">
+        {feedback}
+        {children}
+      </div>
+    ) : (
+      feedback
     );
   }
   const labels: Record<string, string> = {
@@ -74,8 +88,21 @@ export default function TransportPanel({
     NO_CONNECTION_RECEIVED:
       '시작 요청 후 연결이 도착하지 않았습니다. 대상의 Agent URL·인증서·아웃바운드·프록시를 확인해 주세요.',
     CONNECTION_CLOSED:
-      '소켓 연결이 종료됐습니다. 자동 재시도하지 않으므로 연결 시작으로 재개해 주세요.',
+      '수집 연결이 끊겼습니다. 서버가 30분마다 다시 시도하며, 연결 시작으로 즉시 재개할 수 있습니다.',
   };
+  function stop() {
+    if (!embedded) return change.mutate('stop');
+    modal.confirm({
+      title: '수집 연결을 종료할까요?',
+      content: projectId + ' / ' + instanceId,
+      okText: '연결 종료',
+      cancelText: '취소',
+      okButtonProps: { danger: true },
+      onOk: () => change.mutate('stop'),
+    });
+  }
+  const inline = embedded && state.data.state === 'CONNECTED';
+  const connectedText = '웹소켓으로 수집 중입니다.';
   const connected = ['CONNECTED', 'CONNECTING'].includes(state.data.state);
   return (
     <Card
@@ -89,34 +116,45 @@ export default function TransportPanel({
           : undefined
       }
       className={`transport-panel${compact ? ' transport-panel-compact' : ''}${embedded ? ' transport-panel-embedded' : ''}`}
-      title={compact ? undefined : state.data.mode === 'WSS' ? '웹소켓 수집' : 'HTTP 수집'}
+      title={compact ? undefined : '수집 연결'}
     >
       <div className="transport-panel-heading">
         <span role="status">
-          <Tag
-            color={
-              state.data.state === 'CONNECTED'
-                ? 'success'
-                : state.data.state === 'CONNECTING'
-                  ? 'processing'
-                  : state.data.state === 'FAILED'
-                    ? 'error'
-                    : 'default'
-            }
-          >
-            {state.data.mode === 'WSS'
-              ? (labels[state.data.state] ?? state.data.state)
-              : 'HTTP 조회'}
-          </Tag>
+          {embedded ? (
+            <span className="transport-state" data-state={state.data.state}>
+              {labels[state.data.state] ?? state.data.state}
+            </span>
+          ) : (
+            <Tag
+              color={
+                state.data.state === 'CONNECTED'
+                  ? 'success'
+                  : state.data.state === 'CONNECTING'
+                    ? 'processing'
+                    : state.data.state === 'FAILED'
+                      ? 'error'
+                      : 'default'
+              }
+            >
+              {labels[state.data.state] ?? state.data.state}
+            </Tag>
+          )}
+          {inline && <span>{connectedText}</span>}
         </span>
-        {state.data.mode === 'WSS' && canWrite && (
+        {children}
+        {canWrite && (
           <Button
             type={connected ? 'default' : 'primary'}
             loading={change.isPending}
             disabled={isDisabled || changing > 0}
-            onClick={() => change.mutate(connected ? 'stop' : 'start')}
+            onClick={() => (connected ? stop() : change.mutate('start'))}
           >
             {connected ? '연결 종료' : '연결 시작'}
+          </Button>
+        )}
+        {canWrite && state.data.connection_enabled && !connected && (
+          <Button disabled={isDisabled || changing > 0} onClick={stop}>
+            연결 종료
           </Button>
         )}
         {showSettingsLink && (
@@ -125,13 +163,15 @@ export default function TransportPanel({
           </Link>
         )}
       </div>
-      {state.data.mode === 'WSS' && (
+      {!inline && (
         <Typography.Paragraph type="secondary">
           {state.data.state === 'CONNECTED'
-            ? '웹소켓으로 수집 중입니다.'
+            ? connectedText
             : state.data.state === 'CONNECTING'
               ? 'Collector의 연결을 기다리고 있습니다.'
-              : '활성 WSS 인스턴스는 서버 시작 시 한 번 연결을 시도합니다. 연결 시작으로 수집을 재개할 수 있습니다.'}
+              : state.data.reason === 'MANUAL_STOP'
+                ? '직접 종료한 연결입니다. 연결 시작을 누르면 수집을 재개합니다.'
+                : '연결 시작을 누르면 Collector에 연결을 요청하고 실시간 수집을 시작합니다.'}
         </Typography.Paragraph>
       )}
       {(state.data.dropped ?? 0) > 0 && (
@@ -151,6 +191,7 @@ export default function TransportPanel({
           message="연결 요청에 실패했습니다. Collector 설정과 접속 가능 여부를 확인하세요."
         />
       )}
+      {embedded && contextHolder}
     </Card>
   );
 }

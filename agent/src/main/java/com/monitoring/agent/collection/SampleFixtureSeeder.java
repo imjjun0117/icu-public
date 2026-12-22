@@ -21,16 +21,19 @@ public final class SampleFixtureSeeder implements ApplicationRunner {
     private final TokenCipher cipher;
     private final String token;
     private final int agentBasePort;
+    private final String transportMode;
 
     SampleFixtureSeeder(
             JdbcTemplate db,
             TokenCipher cipher,
             @Value("${HERMES_SAMPLE_AGENT_TOKEN:}") String token,
-            @Value("${HERMES_E2E_AGENT_BASE_PORT:18081}") int agentBasePort) {
+            @Value("${HERMES_E2E_AGENT_BASE_PORT:18081}") int agentBasePort,
+            @Value("${hermes.sample-fixtures.transport-mode:NONE}") String transportMode) {
         this.db = db;
         this.cipher = cipher;
         this.token = token;
         this.agentBasePort = agentBasePort;
+        this.transportMode = transportMode;
     }
 
     @Override
@@ -70,8 +73,8 @@ public final class SampleFixtureSeeder implements ApplicationRunner {
                         """
             insert into instances(
               project_id,instance_id,display_name,environment,agent_base_url,
-              token_ciphertext,token_iv,api_checks_enabled,enabled)
-            values(?,?,?,?,?,?,?,?,true)
+              token_ciphertext,token_iv,api_checks_enabled,transport_mode,enabled)
+            values(?,?,?,?,?,?,?,?,?,true)
             on conflict(project_id,instance_id) do update set
               display_name=excluded.display_name,token_ciphertext=excluded.token_ciphertext,
               token_iv=excluded.token_iv,api_checks_enabled=true,enabled=true,
@@ -86,7 +89,8 @@ public final class SampleFixtureSeeder implements ApplicationRunner {
                         "http://127.0.0.1:" + port,
                         encrypted.ciphertext(),
                         encrypted.iv(),
-                        true);
+                        true,
+                        transportMode);
         if (changed != 1) {
             throw new IllegalStateException("SAMPLE_FIXTURE_CONFLICT");
         }

@@ -38,6 +38,7 @@ public class CollectorConnectionTest {
                         runtime, new LogReader(""), "ws://127.0.0.1:" + server.getPort());
         try {
             assertEquals("IDLE", collector.status().get("state"));
+            assertFalse(collector.status().containsKey("ip_blocking"));
             assertEquals(0, server.opens.get());
             collector.start(TICKET);
             collector.start(TICKET);
@@ -178,6 +179,46 @@ public class CollectorConnectionTest {
             java.nio.file.Files.deleteIfExists(file);
             java.nio.file.Files.deleteIfExists(root);
         }
+    }
+
+    @Test
+    public void optedInCollectorAppliesAndReplacesExactIpBlocks() throws Exception {
+        Server server = new Server();
+        server.start();
+        MonitorRuntime runtime =
+                new MonitorCollectorBuilder().identity("sample-a", "prod").token(TOKEN).build();
+        CollectorConnection collector = new CollectorConnection(runtime, new LogReader(""),
+                "ws://127.0.0.1:" + awaitPort(server), true);
+        try {
+            assertEquals(Boolean.TRUE, collector.status().get("ip_blocking"));
+            collector.start(TICKET);
+            assertTrue(server.opened.await(5, TimeUnit.SECONDS));
+            assertTrue(sendBlocks(server, 1, "[\"203.0.113.7\",\"2001:db8::7\"]").get("applied").getAsBoolean());
+            assertTrue(collector.isIpBlocked("::ffff:203.0.113.7"));
+            assertTrue(collector.isIpBlocked("2001:0db8:0:0:0:0:0:7"));
+            assertFalse(collector.isIpBlocked("203.0.113.8"));
+            assertEquals("COMMAND_FAILED", sendBlocks(server, 2, "[\"203.0.113.8\",\"999.1.1.1\"]")
+                    .get("code").getAsString());
+            assertTrue(collector.isIpBlocked("203.0.113.7"));
+            assertFalse(collector.isIpBlocked("203.0.113.8"));
+            assertTrue(sendBlocks(server, 3, "[]").get("applied").getAsBoolean());
+            assertFalse(collector.isIpBlocked("203.0.113.7"));
+        } finally {
+            collector.destroy();
+            runtime.shutdown();
+            server.stop(1000);
+        }
+    }
+
+    private static int awaitPort(Server server) throws InterruptedException {
+        assertTrue(server.ready.await(5, TimeUnit.SECONDS));
+        return server.getPort();
+    }
+
+    private static JsonObject sendBlocks(Server server, int command, String ips) throws Exception {
+        String id = "00000000-0000-0000-0000-00000000000" + command;
+        server.connection.send("{\"id\":\"" + id + "\",\"endpoint\":\"ip-blocks\",\"body\":{\"ips\":" + ips + "}}");
+        return server.result(id).getAsJsonObject("body");
     }
 
     private static final class Server extends WebSocketServer {

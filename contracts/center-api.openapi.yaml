@@ -77,6 +77,9 @@ paths:
     get:
       operationId: listIncidents
       parameters:
+        - { name: instance, in: query, schema: { type: string } }
+        - { name: days, in: query, schema: { type: integer, enum: [1, 7, 30] } }
+        - { name: resolution, in: query, schema: { type: string, enum: [ALL, PENDING, RESOLVED, FALSE_POSITIVE] } }
         - { name: project, in: query, schema: { type: string } }
         - { name: state, in: query, schema: { type: string, default: ACTIVE, enum: ['', ACTIVE, OPEN, ACKNOWLEDGED, IN_PROGRESS, RECOVERED, MONITORING_STOPPED] } }
         - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
@@ -146,15 +149,23 @@ paths:
     get:
       operationId: getXlog
       parameters:
+        - name: include_timings
+          in: query
+          description: When false, skip average and P95 aggregation and return null for average_ms and p95_ms. Counts and time-window filters remain exact.
+          schema: {type: boolean, default: true}
         - {name: project, in: query, schema: {type: string, default: ''}}
         - {name: instance, in: query, schema: {type: string, default: ''}}
         - {name: minutes, in: query, schema: {type: integer, minimum: 5, maximum: 1440, default: 60}}
         - {name: path, in: query, schema: {type: string, maxLength: 200, default: ''}}
         - {name: errorsOnly, in: query, schema: {type: boolean, default: false}}
         - {name: beforeId, in: query, schema: {type: integer, format: int64, minimum: 0, default: 0}}
+        - name: afterId
+          in: query
+          description: Return chart items newer than this ID while keeping the full-period summary. Cannot be combined with page or beforeId.
+          schema: {type: integer, format: int64, minimum: 0, default: 0}
         - name: page
           in: query
-          description: Zero-based request-list page. Omit to return the latest 1000 chart samples.
+          description: Zero-based request-list page. Omit to return all retained requests matching the time period and filters for the chart.
           schema: {type: integer, minimum: 0}
         - {name: size, in: query, schema: {type: integer, enum: [20, 50, 100], default: 20}}
       responses:
@@ -194,27 +205,45 @@ paths:
               schema: { $ref: '#/components/schemas/XlogSettings' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /projects/{projectId}/instances/{instanceId}/ip-blocks:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+      - {$ref: '#/components/parameters/InstanceId'}
+    get:
+      operationId: getIpBlocks
+      responses:
+        '200':
+          description: Administrator-only instance block list and Collector application status.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IpBlocks'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: updateIpBlock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IpBlockWrite'}
+      responses:
+        '202':
+          description: Desired list saved. Poll GET for Collector acknowledgement.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IpBlocks'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /projects/{projectId}/instances/{instanceId}/connection:
     parameters:
       - { name: projectId, in: path, required: true, schema: { type: string } }
       - { name: instanceId, in: path, required: true, schema: { type: string } }
     get:
       operationId: getConnection
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ConnectionState' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-    put:
-      operationId: saveConnectionMode
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/TransportMode' }
       responses:
         '200':
           description: Success
@@ -366,6 +395,22 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/ManagedMenu' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createMenu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MenuCreate' }
+      responses:
+        '200':
+          description: Created shortcut or group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedMenu' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /settings/menus/{menuId}:
     parameters:
       - { name: menuId, in: path, required: true, schema: { type: string } }
@@ -513,119 +558,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/SessionUser'}
         '401': {$ref: '#/components/responses/Unauthorized'}
-  /registrations:
-    post:
-      operationId: submitRegistration
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RegistrationSubmission'}
-      responses:
-        '201':
-          description: Registration response
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/RegistrationApplication'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-  /registrations/current:
-    get:
-      operationId: getRegistration
-      security: []
-      responses:
-        '200':
-          description: Registration response
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/RegistrationApplication'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-    put:
-      operationId: resubmitRegistration
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RegistrationSubmission'}
-      responses:
-        '200':
-          description: Registration response
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/RegistrationApplication'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-  /settings/registrations:
-    get:
-      operationId: listRegistrations
-      parameters:
-        - {$ref: '#/components/parameters/Page'}
-        - {$ref: '#/components/parameters/Size'}
-        - name: status
-          in: query
-          schema: {type: string, default: PENDING}
-        - name: q
-          in: query
-          schema: {type: string, maxLength: 254}
-      responses:
-        '200':
-          description: Registration response
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/RegistrationPage'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-  /settings/registrations/{id}/approve:
-    post:
-      operationId: approveRegistration
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: {type: integer, format: int64}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RegistrationApproval'}
-      responses:
-        '204':
-          description: Registration response
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-  /settings/registrations/{id}/reject:
-    post:
-      operationId: rejectRegistration
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: {type: integer, format: int64}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RegistrationRejection'}
-      responses:
-        '204':
-          description: Registration response
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
   /settings/users:
     get:
       operationId: listUsers
@@ -648,11 +580,32 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/UserWrite'}
       responses:
-        '201': {description: User created}
+        '201':
+          description: Account issued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TemporaryPassword'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /settings/users/{username}/reset-password:
+    post:
+      operationId: resetUserPassword
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema: {type: string, maxLength: 80}
+      responses:
+        '200':
+          description: Temporary password issued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TemporaryPassword'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /settings/users/{username}:
     put:
       operationId: updateUser
@@ -685,6 +638,21 @@ paths:
         - name: actor
           in: query
           schema: {type: string}
+        - name: kind
+          in: query
+          schema: {type: string, enum: [all, changes, logs, requests]}
+        - name: days
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 30}
+        - name: outcome
+          in: query
+          schema: {type: string}
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 500}
+        - name: ascending
+          in: query
+          schema: {type: boolean}
       responses:
         '200':
           description: Configuration changes and request outcomes, without secrets
@@ -700,6 +668,10 @@ paths:
         - {name: project, in: query, schema: {type: string, default: ''}}
         - {name: instance, in: query, schema: {type: string, default: ''}}
         - {$ref: '#/components/parameters/Period'}
+        - name: include_history
+          in: query
+          description: When false, skip history aggregation and return empty history arrays.
+          schema: {type: boolean, default: true}
       responses:
         '200':
           description: Dashboard summary
@@ -999,10 +971,52 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /notices:
+    get:
+      operationId: listNotices
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - {name: keyword, in: query, schema: {type: string, maxLength: 200}}
+        - {name: start, in: query, schema: {type: string, format: date}}
+        - {name: end, in: query, schema: {type: string, format: date}}
+        - {$ref: '#/components/parameters/Sort'}
+        - {name: newOnly, in: query, schema: {type: boolean}}
+        - name: ids
+          in: query
+          schema:
+            type: array
+            maxItems: 200
+            items: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: KISA security notices
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NoticePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /notices/{id}:
+    get:
+      operationId: getNotice
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: KISA security notice and original links
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NoticeDetail'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /certificates:
     get:
       operationId: listCertificates
       parameters:
+        - {name: instance, in: query, schema: {$ref: '#/components/schemas/Identifier'}}
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/Size'}
         - {$ref: '#/components/parameters/Sort'}
@@ -1065,6 +1079,75 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
+  /projects/{projectId}/incident-rules:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+      - {in: query, name: kind, required: true, schema: {type: string, enum: [RESOURCE, API, SSL]}}
+      - {in: query, name: instanceId, schema: {type: string}}
+    get:
+      operationId: getRuleWorkspace
+      responses:
+        '200':
+          description: Incident targets and mail availability
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RuleWorkspace'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: saveRuleWorkspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TargetRule'}
+      responses:
+        '200':
+          description: Updated incident rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RuleWorkspace'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: Stale rule revision}
+
+  /projects/{projectId}/instances/{instanceId}/thresholds/rules:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+      - {$ref: '#/components/parameters/InstanceId'}
+    get:
+      operationId: getIncidentRules
+      responses:
+        '200':
+          description: Instance resource incident rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IncidentRules'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: saveIncidentRules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IncidentRules'}
+      responses:
+        '200':
+          description: Saved incident rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IncidentRules'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: Stale rule revision}
+
   /projects/{projectId}/instances/{instanceId}/thresholds:
     parameters:
       - {$ref: '#/components/parameters/ProjectId'}
@@ -1275,12 +1358,17 @@ components:
         closed_at: { type: [string, 'null'], format: date-time }
         assignee: { type: [string, 'null'] }
         version: { type: integer, format: int64 }
+        resolution: { type: [string, 'null'] }
+        resolved_by: { type: [string, 'null'] }
+        resolved_at: { type: [string, 'null'], format: date-time }
+        resolution_note: { type: [string, 'null'] }
         first_observation: { $ref: '#/components/schemas/DashboardStatusCause' }
         latest_observation: { $ref: '#/components/schemas/DashboardStatusCause' }
     IncidentPage:
       type: object
       required: [items, page, size, total]
       properties:
+        counts: {type: object, additionalProperties: {type: integer, format: int64}}
         items: { type: array, items: { $ref: '#/components/schemas/Incident' } }
         page: { type: integer }
         size: { type: integer }
@@ -1308,7 +1396,7 @@ components:
       required: [version, action]
       properties:
         version: { type: integer, format: int64, minimum: 0 }
-        action: { type: string, enum: [ACKNOWLEDGE, START, ASSIGN, COMMENT] }
+        action: { type: string, enum: [ACKNOWLEDGE, START, ASSIGN, COMMENT, RESOLVE, FALSE_POSITIVE] }
         assignee: { type: [string, 'null'] }
         note: { type: [string, 'null'], maxLength: 2000 }
     IncidentEvidence:
@@ -1363,22 +1451,44 @@ components:
         action: { type: string }
         entity_type: { type: string }
         target_id: { type: string }
+    IpBlockWrite:
+      type: object
+      additionalProperties: false
+      required: [ip, blocked]
+      properties:
+        ip: {type: string, minLength: 1, maxLength: 64}
+        blocked: {type: boolean}
+        requester: {type: string, minLength: 1, maxLength: 80}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    IpBlocks:
+      type: object
+      required: [ips, available, applied]
+      properties:
+        ips:
+          type: array
+          maxItems: 100
+          items: {type: string}
+        details:
+          type: object
+          additionalProperties:
+            type: object
+            required: [requester, reason]
+            properties:
+              requester: {type: string}
+              reason: {type: string}
+        available: {type: boolean}
+        applied: {type: boolean}
     XlogSettings:
       type: object
       required: [enabled]
       properties:
         enabled: { type: boolean }
-    TransportMode:
-      type: object
-      required: [mode]
-      properties:
-        mode: { type: string, enum: [HTTP, WSS] }
     ConnectionState:
       type: object
-      required: [state]
+      required: [state, connection_enabled]
       properties:
         state: { type: string }
-        mode: { type: string, enum: [HTTP, WSS] }
+        connection_enabled: { type: boolean, description: Whether the instance may initiate and restore its Collector connection. }
         xlog_enabled: { type: boolean }
         reason: { type: string }
         dropped: { type: integer, format: int64 }
@@ -1387,6 +1497,10 @@ components:
       type: object
       required: [items, summary, enabled_projects, eligible_instances, connected_instances]
       properties:
+        window_start:
+          type: integer
+          format: int64
+          description: Server time-window lower bound in epoch milliseconds, used to expire cached chart items.
         enabled_projects: {type: integer}
         eligible_instances: {type: integer}
         connected_instances: {type: integer}
@@ -1396,8 +1510,8 @@ components:
           properties:
             count: {type: integer}
             errors: {type: integer}
-            average_ms: {type: number}
-            p95_ms: {type: number}
+            average_ms: {type: [number, 'null']}
+            p95_ms: {type: [number, 'null']}
         items:
           type: array
           items:
@@ -1418,6 +1532,10 @@ components:
                   duration_ms: {type: integer, format: int64}
                   method: {type: string}
                   path: {type: string}
+                  client_ip:
+                    type: string
+                    maxLength: 64
+                    description: Remote address resolved by the target WAS; absent for older Collectors. Forwarded headers are not read directly.
                   status: {type: integer}
     CollectorEventPage:
       type: object
@@ -1500,6 +1618,18 @@ components:
         enabled: { type: boolean }
         canRead: { type: boolean }
         canWrite: { type: boolean }
+        parentId: { type: [string, 'null'] }
+        targetId: { type: [string, 'null'] }
+    MenuCreate:
+      type: object
+      required: [label, enabled, position, roles]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 60 }
+        enabled: { type: boolean }
+        position: { type: integer, minimum: 0, maximum: 999 }
+        parentId: { type: string }
+        targetId: { type: string }
+        roles: { type: array, items: { type: string } }
     MenuWrite:
       type: object
       required: [label, sortOrder, enabled]
@@ -1507,6 +1637,8 @@ components:
         label: { type: string, minLength: 1, maxLength: 60 }
         sortOrder: { type: integer, minimum: 0, maximum: 999 }
         enabled: { type: boolean }
+        position: { type: integer, minimum: 0, maximum: 999 }
+        roles: { type: array, items: { type: string } }
     PermissionWrite:
       type: object
       required: [menuId, canRead, canWrite]
@@ -1562,59 +1694,26 @@ components:
       required: [username, role, enabled, project_ids, created_at, updated_at]
       properties:
         username: {type: string}
+        name: {type: [string, 'null']}
+        email: {type: [string, 'null']}
         role: {type: string, maxLength: 20}
         role_name: {type: string}
         enabled: {type: boolean}
         project_ids: {type: array, items: {type: string}}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
-    RegistrationSubmission:
+    TemporaryPassword:
       type: object
-      required: [username, name, email, password]
+      required: [temporaryPassword]
       properties:
-        username: {type: string, maxLength: 80}
-        name: {type: string, maxLength: 80}
-        email: {type: string, format: email, maxLength: 254}
-        password: {type: string, format: password, writeOnly: true, minLength: 12}
-    RegistrationApplication:
-      type: object
-      required: [id, username, name, email, status, createdAt, updatedAt]
-      properties:
-        id: {type: integer, format: int64}
-        username: {type: string}
-        name: {type: string}
-        email: {type: string}
-        status: {type: string, enum: [PENDING, APPROVED, REJECTED]}
-        createdAt: {type: string, format: date-time}
-        updatedAt: {type: string, format: date-time}
-        reviewedAt: {type: [string, 'null'], format: date-time}
-        reviewedBy: {type: [string, 'null']}
-        rejectionReason: {type: [string, 'null']}
-    RegistrationPage:
-      allOf:
-        - {$ref: '#/components/schemas/PageMetadata'}
-        - type: object
-          required: [items, pendingCount]
-          properties:
-            items: {type: array, items: {$ref: '#/components/schemas/RegistrationApplication'}}
-            pendingCount: {type: integer, format: int64}
-    RegistrationApproval:
-      type: object
-      required: [role, projectIds]
-      properties:
-        role: {type: string}
-        projectIds: {type: array, minItems: 1, maxItems: 200, uniqueItems: true, items: {type: string}}
-    RegistrationRejection:
-      type: object
-      required: [reason]
-      properties:
-        reason: {type: string, minLength: 1, maxLength: 500}
+        temporaryPassword: {type: string, description: Display once. Valid until the first successful login.}
     UserWrite:
       type: object
       required: [username, role, enabled, projectIds]
       properties:
         username: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._@-]{1,79}$'}
-        password: {type: string, format: password, writeOnly: true, description: Required on creation; blank on update preserves existing password. Supplied passwords need at least 12 characters and at most 72 UTF-8 bytes.}
+        name: {type: string, maxLength: 80, description: Required on creation}
+        email: {type: string, format: email, maxLength: 254, description: Required on creation}
         role: {type: string, maxLength: 20}
         enabled: {type: boolean}
         projectIds: {type: array, maxItems: 200, uniqueItems: true, items: {$ref: '#/components/schemas/Identifier'}}
@@ -1646,6 +1745,7 @@ components:
           required: [items]
           properties:
             items: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}
+            counts: {type: object, additionalProperties: {type: integer}}
     Error:
       type: object
       required: [code]
@@ -1701,9 +1801,10 @@ components:
         host_name: {type: [string, 'null']}
         agent_base_url: {type: string, format: uri}
         api_checks_enabled: {type: boolean}
-        poll_interval_seconds: {type: integer, minimum: 15, maximum: 715827882}
+        poll_interval_seconds: {type: integer, minimum: 5, maximum: 715827882}
         enabled: {type: boolean}
         status: {$ref: '#/components/schemas/Status'}
+        collection_status: {$ref: '#/components/schemas/Status'}
         system_cpu_ratio: {type: [number, 'null'], minimum: 0, maximum: 1}
         heap_ratio: {type: [number, 'null'], minimum: 0, maximum: 1}
         db_pool: {type: [string, 'null']}
@@ -1719,7 +1820,7 @@ components:
         agentBaseUrl: {type: string, format: uri, minLength: 1, maxLength: 500, description: "Normalized HTTP(S) URL without credentials, query, or fragment"}
         token: {type: string, minLength: 1, writeOnly: true, x-minUtf8Bytes: 32, description: "At least 32 bytes when UTF-8 encoded"}
         apiChecksEnabled: {type: boolean}
-        pollIntervalSeconds: {type: integer, minimum: 15, maximum: 715827882}
+        pollIntervalSeconds: {type: integer, minimum: 5, maximum: 715827882}
         enabled: {type: boolean}
     InstanceUpdate:
       type: object
@@ -1731,7 +1832,7 @@ components:
         agentBaseUrl: {type: string, format: uri, minLength: 1, maxLength: 500, description: "Normalized HTTP(S) URL without credentials, query, or fragment"}
         token: {type: [string, 'null'], writeOnly: true, x-minUtf8BytesWhenNonBlank: 32, description: "Null or blank preserves the existing token; otherwise at least 32 bytes when UTF-8 encoded"}
         apiChecksEnabled: {type: boolean}
-        pollIntervalSeconds: {type: integer, minimum: 15, maximum: 715827882}
+        pollIntervalSeconds: {type: integer, minimum: 5, maximum: 715827882}
         enabled: {type: boolean}
     InstancePage:
       allOf:
@@ -1751,6 +1852,10 @@ components:
         expiring_certificate_count: {type: integer}
         history: {$ref: '#/components/schemas/DashboardHistory'}
         status_causes: {type: array, items: {$ref: '#/components/schemas/DashboardStatusCause'}}
+        rule_matches:
+          description: Current warning or critical threshold matches for registered instance rules.
+          type: array
+          items: {$ref: '#/components/schemas/DashboardStatusCause'}
         service_balances:
           type: array
           description: Configured service information for enabled projects, instances and used API checks. Cards read operator-selected SDK details or complete successful JSON responses. Missing values remain uncollected; service warnings are separate from API execution status.
@@ -1762,6 +1867,8 @@ components:
       properties:
         project_id: {$ref: '#/components/schemas/Identifier'}
         instance_id: {oneOf: [{$ref: '#/components/schemas/Identifier'}, {type: 'null'}]}
+        duration_minutes: {type: integer}
+        rule_reason: {type: [string, 'null']}
         kind: {type: string, enum: [COLLECTION, METRIC, CHECK, CERTIFICATE, CLOCK_SKEW, PARTIAL_COLLECTION]}
         status: {$ref: '#/components/schemas/Status'}
         metric_key: {type: [string, 'null']}
@@ -2111,6 +2218,7 @@ components:
       properties:
         certificate_target_id: {type: integer, format: int64}
         project_id: {$ref: '#/components/schemas/Identifier'}
+        instance_id: {type: [string, 'null']}
         hostname: {type: string}
         port: {type: integer}
         sni_hostname: {type: string}
@@ -2121,6 +2229,8 @@ components:
         not_before: {type: [string, 'null'], format: date-time}
         not_after: {type: [string, 'null'], format: date-time}
         days_remaining: {type: [integer, 'null']}
+        warning_days: {type: number, description: 단일 인증서 조회 시 적용되는 만료 경고 기준일}
+        critical_days: {type: number, description: 단일 인증서 조회 시 적용되는 만료 위험 기준일}
         chain_valid: {type: [boolean, 'null']}
         hostname_valid: {type: [boolean, 'null']}
         signature_algorithm: {type: [string, 'null']}
@@ -2138,6 +2248,37 @@ components:
         sniHostname: {type: string, minLength: 1, maxLength: 253}
         enabled: {type: boolean}
         checkIntervalMinutes: {type: integer, minimum: 1, default: 360}
+    Notice:
+      type: object
+      required: [id, title, publishedOn, isNew]
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        publishedOn: {type: string, format: date}
+        isNew: {type: boolean}
+    NoticePage:
+      allOf:
+        - {$ref: '#/components/schemas/PageMetadata'}
+        - type: object
+          required: [items]
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Notice'}}
+    NoticeDetail:
+      type: object
+      required: [title, publishedOn, sourceUrl, attachments]
+      properties:
+        title: {type: string}
+        publishedOn: {type: string, format: date}
+        sourceUrl: {type: string, format: uri}
+        bodyHtml: {type: [string, 'null']}
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [name, url]
+            properties:
+              name: {type: string}
+              url: {type: string, format: uri}
     CertificatePage:
       allOf:
         - {$ref: '#/components/schemas/PageMetadata'}
@@ -2177,6 +2318,81 @@ components:
         recipientEmails: {$ref: '#/components/schemas/RecipientEmails'}
         certificateTargetId: {type: [integer, 'null'], format: int64}
         certificateTargetLabel: {type: [string, 'null']}
+    IncidentRules:
+      type: object
+      required: [revision, rules, gapSeconds]
+      properties:
+        revision: {type: integer, minimum: 0}
+        gapSeconds: {type: integer, readOnly: true}
+        rules:
+          type: array
+          items: {$ref: '#/components/schemas/IncidentRule'}
+    IncidentRule:
+      type: object
+      required: [metric, enabled, percent, minutes]
+      properties:
+        metric: {type: string, enum: [SYSTEM_CPU, PHYSICAL_MEMORY, JVM_HEAP, DISK, DB_POOL, COLLECTION]}
+        enabled: {type: boolean}
+        percent: {type: [number, 'null'], minimum: 0.01, maximum: 100}
+        minutes: {type: integer, minimum: 1, maximum: 1440}
+        mail:
+          type: array
+          items: {$ref: '#/components/schemas/RuleMail'}
+    RuleMail:
+      type: object
+      required: [type, managers, addresses]
+      properties:
+        type: {type: string, enum: [OPEN, REMINDER, RECOVERY, NOTICE]}
+        managers: {type: boolean}
+        addresses: {type: array, maxItems: 10, items: {type: string, format: email}}
+        delay: {type: [integer, 'null']}
+    TargetRule:
+      type: object
+      required: [id, revision, enabled, mail]
+      properties:
+        id: {type: string}
+        revision: {type: integer}
+        enabled: {type: boolean}
+        failures: {type: [integer, 'null']}
+        expiryDays: {type: [integer, 'null']}
+        latencyMs: {type: [integer, 'null']}
+        slowCount: {type: [integer, 'null']}
+        mail:
+          type: array
+          items: {$ref: '#/components/schemas/RuleMail'}
+    RuleTarget:
+      allOf:
+        - {$ref: '#/components/schemas/TargetRule'}
+        - type: object
+          required: [name, available]
+          properties:
+            name: {type: string}
+            available: {type: boolean}
+            interval_seconds: {type: [integer, 'null']}
+            checked_at: {type: [string, 'null'], format: date-time}
+            duration_ms: {type: [integer, 'null']}
+            status: {type: [string, 'null']}
+            days_remaining: {type: [integer, 'null']}
+            not_after: {type: [string, 'null'], format: date-time}
+            port: {type: integer}
+            sni_hostname: {type: string}
+    RuleWorkspace:
+      type: object
+      required: [managerCount, smtpEnabled, targets, changes]
+      properties:
+        managerCount: {type: integer}
+        smtpEnabled: {type: boolean}
+        targets: {type: array, items: {$ref: '#/components/schemas/RuleTarget'}}
+        changes:
+          type: array
+          items:
+            type: object
+            required: [id, actor, occurred_at, enabled]
+            properties:
+              id: {type: string}
+              actor: {type: string}
+              occurred_at: {type: string, format: date-time}
+              enabled: {type: string}
     InstanceThresholdSettings:
       type: object
       required: [projectName, instanceName, recipientEmails, metrics]

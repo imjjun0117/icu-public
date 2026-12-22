@@ -39,8 +39,7 @@
   padding: 0 24px;
 }
 
-.monitor-form-modal .ant-modal-footer .ant-btn,
-.monitor-form-actions .ant-btn {
+.monitor-form-modal .ant-modal-footer .ant-btn {
   min-width: 88px;
 }
 
@@ -76,12 +75,6 @@
 .monitor-form-grid > .ant-alert,
 .monitor-form-grid > .ant-flex,
 .monitor-form-grid > fieldset,
-.monitor-form-grid > .user-project-picker,
 .monitor-form-grid > .threshold-limit-fields {
   grid-column: 1 / -1;
-}
-
-.monitor-form-actions {
-  min-height: 40px;
-  padding-top: 8px;
 }

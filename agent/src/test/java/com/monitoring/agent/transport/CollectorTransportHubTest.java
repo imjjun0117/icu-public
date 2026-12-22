@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.socket.CloseStatus;
@@ -51,9 +52,9 @@ class CollectorTransportHubTest {
         collector.start();
         String base = "http://127.0.0.1:" + collector.getAddress().getPort();
         Map<String, Object> config =
-                Map.of(
+                new java.util.HashMap<>(Map.of(
                         "transport_mode",
-                        "WSS",
+                        "NONE",
                         "agent_base_url",
                         base,
                         "token_ciphertext",
@@ -63,19 +64,28 @@ class CollectorTransportHubTest {
                         "xlog_enabled",
                         false,
                         "poll_interval_seconds",
-                        60);
+                        60));
         when(db.queryForList(anyString(), eq("sample-a"), eq("prod"))).thenReturn(List.of(config));
+        when(db.update(contains("set transport_mode"), anyString(), eq("sample-a"), eq("prod")))
+                .thenAnswer(call -> {
+                    config.put("transport_mode", call.getArgument(1));
+                    return 1;
+                });
         when(db.queryForObject(anyString(), eq(Boolean.class), eq(base))).thenReturn(true);
         when(db.queryForList(contains("agent_base_url"), eq(base)))
                 .thenReturn(List.of(Map.of("project_id", "sample-a", "instance_id", "prod")));
         CollectorTransportHub hub =
                 new CollectorTransportHub(
-                        db, cipher, json, mock(SnapshotPersistence.class), "127.0.0.1/32", "", "");
+                        db, cipher, json, mock(SnapshotPersistence.class), mock(TransactionTemplate.class), "127.0.0.1/32", "", "");
         try {
             assertEquals("IDLE", hub.status("sample-a", "prod").get("state"));
-            assertTrue(hub.startOnStartup("sample-a", "prod"));
             assertFalse(hub.startOnStartup("sample-a", "prod"));
-            hub.start("sample-a", "prod");
+            assertFalse(hub.reconnect("sample-a", "prod"));
+            assertTrue(tickets.isEmpty());
+            assertEquals(true, hub.startManually("sample-a", "prod").get("connection_enabled"));
+            assertFalse(hub.startOnStartup("sample-a", "prod"));
+            assertFalse(hub.reconnect("sample-a", "prod"));
+            hub.startManually("sample-a", "prod");
             String ticket = tickets.poll(3, TimeUnit.SECONDS);
             assertNotNull(ticket);
             assertNull(tickets.poll(100, TimeUnit.MILLISECONDS));
@@ -111,6 +121,7 @@ class CollectorTransportHubTest {
                     .sendMessage(any());
             hub.afterConnectionEstablished(session);
             assertEquals("CONNECTED", hub.status("sample-a", "prod").get("state"));
+            assertFalse(hub.reconnect("sample-a", "prod"));
             assertEquals(
                     "OK",
                     json.readTree(hub.request(base, "info", null, null)).path("code").asString());
@@ -125,6 +136,20 @@ class CollectorTransportHubTest {
             assertThrows(
                     IllegalStateException.class, () -> hub.request(base, "snapshot", null, null));
             assertNull(tickets.poll(100, TimeUnit.MILLISECONDS));
+            assertTrue(hub.reconnect("sample-a", "prod"));
+            String retryTicket = tickets.poll(3, TimeUnit.SECONDS);
+            assertNotNull(retryTicket);
+            assertNotEquals(ticket, retryTicket);
+            assertFalse(hub.reconnect("sample-a", "prod"));
+            Map<String, Object> lateAttributes = new java.util.HashMap<>();
+            assertTrue(handshake(hub, retryTicket, token, lateAttributes));
+            assertEquals(false, hub.stopManually("sample-a", "prod").get("connection_enabled"));
+            assertEquals("NONE", config.get("transport_mode"));
+            WebSocketSession late = mock(WebSocketSession.class);
+            when(late.getAttributes()).thenReturn(lateAttributes);
+            hub.afterConnectionEstablished(late);
+            verify(late).close(CloseStatus.POLICY_VIOLATION);
+            assertFalse(hub.reconnect("sample-a", "prod"));
         } finally {
             hub.destroy();
             collector.stop(0);
@@ -141,13 +166,63 @@ class CollectorTransportHubTest {
                         cipher,
                         new ObjectMapper(),
                         mock(SnapshotPersistence.class),
+                        mock(TransactionTemplate.class),
                         "127.0.0.1/32",
                         "",
                         "");
         try {
             hub.stop("sample-a", "prod");
             assertFalse(hub.startOnStartup("sample-a", "prod"));
+            assertFalse(hub.reconnect("sample-a", "prod"));
             verifyNoInteractions(db);
+        } finally {
+            hub.destroy();
+        }
+    }
+
+    @Test
+    void deliversOnlyTheConnectedInstanceRulesAndRecognizesAcknowledgement() throws Exception {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        ObjectMapper json = new ObjectMapper();
+        CollectorTransportHub hub = new CollectorTransportHub(
+                db, new TokenCipher(Base64.getEncoder().encodeToString(new byte[32])), json,
+                mock(SnapshotPersistence.class), mock(TransactionTemplate.class), "", "", "");
+        WebSocketSession session = mock(WebSocketSession.class);
+        when(session.getAttributes()).thenReturn(Map.of("instance", "sample/prod"));
+        when(session.getId()).thenReturn("ip-block-test");
+        when(session.isOpen()).thenReturn(true);
+        when(db.queryForList(contains("p.xlog_enabled"), eq("sample"), eq("prod")))
+                .thenReturn(List.of(Map.of("xlog_enabled", false, "poll_interval_seconds", 60,
+                        "transport_mode", "WSS")));
+        when(db.queryForList(contains("i.ip_block_revision <> ?"), eq("sample"), eq("prod"), eq(-1L)))
+                .thenReturn(List.of(Map.of("ip_block_revision", 1L, "ips", "[\"203.0.113.7\"]")));
+        var delivered = new LinkedBlockingQueue<String>();
+        doAnswer(invocation -> {
+            var request = json.readTree(((TextMessage) invocation.getArgument(0)).getPayload());
+            Map<String, ?> response = "configure".equals(request.path("endpoint").asString())
+                    ? Map.of("ip_blocking", true) : Map.of("applied", true);
+            hub.handleTextMessage(session, new TextMessage(json.writeValueAsString(
+                    Map.of("type", "result", "id", request.path("id").asString(), "body", response))));
+            if ("ip-blocks".equals(request.path("endpoint").asString())) {
+                delivered.add(request.path("body").path("ips").get(0).asString());
+            }
+            return null;
+        }).when(session).sendMessage(any());
+        try {
+            hub.afterConnectionEstablished(session);
+            hub.configure("sample", "prod");
+            assertTrue(hub.ipBlockingAvailable("sample", "prod"));
+            assertFalse(hub.ipBlocksApplied("sample", "prod", 1));
+            hub.syncIpBlocks();
+            assertEquals("203.0.113.7", delivered.poll(3, TimeUnit.SECONDS));
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(3), () -> {
+                while (!hub.ipBlocksApplied("sample", "prod", 1)) {
+                    Thread.sleep(5);
+                }
+            });
+            assertFalse(hub.ipBlocksApplied("sample", "prod", 2));
+            hub.afterConnectionClosed(session, CloseStatus.NORMAL);
+            assertFalse(hub.ipBlocksApplied("sample", "prod", 1));
         } finally {
             hub.destroy();
         }

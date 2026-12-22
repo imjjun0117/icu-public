@@ -27,7 +27,7 @@
 `catalina.2026-10-05.log`처럼 날짜를 고정하면 계속 그 파일만 읽는다. 날짜별 파일을 따라가려면 신규 Collector JAR을 적용한 뒤 아래처럼 등록한다.
 
 ```text
-E:/web/apache-tomcat-8.5.61/logs/catalina.{yyyy-MM-dd}.log
+D:/WEB/tomcat/logs/catalina.{yyyy-MM-dd}.log
 ```
 
 날짜는 대상 WAS의 시간대를 사용한다. 자정 이후 새 날짜 파일이 아직 없으면 `LOG_FILE_UNAVAILABLE`이 표시된다. 파일이 생성된 뒤 조회를 재개한다. 다른 시간대의 날짜를 쓰는 애플리케이션은 실제 파일 명명 규칙과 일치해야 한다. 고정 파일은 기존 방식으로 동작한다.

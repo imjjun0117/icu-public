@@ -349,7 +349,7 @@ public class MonitorServletInitializationTest {
 
     public static final class ShortTokenConfigurer implements MonitorCollectorConfigurer {
         public void configure(MonitorCollectorBuilder builder, ServletContext context) {
-            builder.identity("sample-b", "prod").token("short");
+            builder.identity("example", "prod").token("short");
         }
     }
 

@@ -7,7 +7,7 @@ import { actOnIncident, getIncident, getIncidentEvidence } from '../../api';
 import { ApiError, IncidentAction } from '../../generated';
 import type { Incident, IncidentDetail, IncidentEvidence } from '../../generated';
 import { usePermissions } from '../../components/PermissionContext';
-import MetricChart from '../../components/MetricChart';
+import MetricChart from '../../components/charts/MetricChart';
 import StatusLabel from '../../components/StatusLabel';
 import { Empty, Failure, Loading, RefreshFailure } from '../../components/QueryState';
 import { ProTable } from '@ant-design/pro-components';
@@ -40,7 +40,7 @@ export default function IncidentDetailPage() {
       previousQuery?.queryKey[1] === id ? previous : undefined,
   });
   if (!Number.isSafeInteger(id) || id <= 0) {
-    return <Failure message="올바른 장애 번호가 아닙니다." />;
+    return <Failure retryable={false} message="올바른 장애 번호가 아닙니다." />;
   }
   if (!query.data) {
     return query.isPending ? (
@@ -52,7 +52,9 @@ export default function IncidentDetailPage() {
   const incident = query.data.incident;
   return (
     <Flex vertical gap="middle">
-      <Link to={`/incidents?${new URLSearchParams({ project: incident.project_id })}`}>
+      <Link
+        to={`/incidents?${new URLSearchParams({ project: incident.project_id, instance: incident.instance_id ?? '', id: String(incident.incident_id) })}`}
+      >
         ← 장애 관리대장
       </Link>
       <div className="incident-detail-heading">
@@ -185,7 +187,7 @@ export default function IncidentDetailPage() {
             <Evidence key={id} data={evidence.data} incident={incident} />
           )}
         </Card>
-        <aside aria-label="담당자와 조치 기록">
+        <aside className="incident-side" aria-label="담당자와 조치 기록">
           <IncidentActions key={id} detail={query.data} />
           <Card title={`조치 이력 ${query.data.events.length}건`} aria-label="조치 이력">
             <Collapse
@@ -307,6 +309,16 @@ function IncidentActions({ detail }: { detail: IncidentDetail }) {
   if (!canWrite) {
     return <Alert type="info" showIcon title="읽기 전용입니다. 장애 조치 권한이 없습니다." />;
   }
+  if (detail.incident.resolution)
+    return (
+      <Card title="처리 결과">
+        <strong>
+          {detail.incident.resolution === 'RESOLVED' ? '처리 완료' : '오탐'} ·{' '}
+          {detail.incident.resolved_by}
+        </strong>
+        <p>{detail.incident.resolution_note}</p>
+      </Card>
+    );
   const changed = version !== detail.incident.version && !mutation.isPending;
   const submit = (action: IncidentAction.action) => {
     setSaved(false);
@@ -322,6 +334,7 @@ function IncidentActions({ detail }: { detail: IncidentDetail }) {
       <p className="field-help">정상 상태가 확인되면 자동으로 복구 처리됩니다.</p>
       <div className="incident-toolbar incident-action-buttons">
         <Button
+          intent="soft"
           disabled={detail.incident.state !== 'OPEN' || mutation.isPending}
           onClick={() => submit(IncidentAction.action.ACKNOWLEDGE)}
         >
@@ -353,10 +366,12 @@ function IncidentActions({ detail }: { detail: IncidentDetail }) {
             />
           </Form.Item>
           <Button
+            intent="soft"
+            aria-label="담당자 저장"
             disabled={mutation.isPending}
             onClick={() => submit(IncidentAction.action.ASSIGN)}
           >
-            담당자 저장
+            저장
           </Button>
         </div>
         <Form.Item
@@ -364,22 +379,26 @@ function IncidentActions({ detail }: { detail: IncidentDetail }) {
           htmlFor="incident-note"
           extra="최대 2,000자. 비밀번호·토큰·개인정보는 입력하지 마세요."
         >
-          <Input.TextArea
-            id="incident-note"
-            value={note}
-            maxLength={2000}
-            rows={3}
-            disabled={mutation.isPending}
-            onChange={(event) => setNote(event.target.value)}
-          />
+          <div className="incident-note-row">
+            <Input.TextArea
+              id="incident-note"
+              value={note}
+              maxLength={2000}
+              rows={1}
+              placeholder="원인·확인 결과 입력"
+              disabled={mutation.isPending}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <Button
+              intent="primary"
+              disabled={!note.trim() || mutation.isPending}
+              onClick={() => submit(IncidentAction.action.COMMENT)}
+            >
+              메모 등록
+            </Button>
+          </div>
         </Form.Item>
       </Form>
-      <Button
-        disabled={!note.trim() || mutation.isPending}
-        onClick={() => submit(IncidentAction.action.COMMENT)}
-      >
-        메모 등록
-      </Button>
       {saved && <p role="status">조치 기록을 저장했습니다.</p>}
       {(changed || (mutation.error instanceof ApiError && mutation.error.status === 409)) && (
         <Alert
@@ -608,6 +627,8 @@ const eventLabels: Record<string, string> = {
   IN_PROGRESS: '조치 시작',
   ASSIGNED: '담당자 변경',
   COMMENT: '조치 메모',
+  RESOLVED: '처리 완료',
+  FALSE_POSITIVE: '오탐 처리',
   RECOVERED: '정상 복구 확인',
   MONITORING_STOPPED: '감시 중지',
   STATUS_CHANGED: '판정 상태 변경',

@@ -101,7 +101,7 @@ Agent 서버는 등록한 base URL 뒤에 `/monitor/v1/`과 endpoint를 붙입�
 `@RequestBody`는 Controller 메서드에 들어오기 전에 역직렬화됩니다. 따라서 Agent 수집 경로의 인증과 요청 크기 제한은 기존 보안 Filter chain에서 `DispatcherServlet`보다 먼저 처리해야 합니다. 아래 예시는 핵심 동작만 보여 줍니다. 프로젝트의 기존 Filter 등록 방식으로 `/monitor/v1/*`에만 연결합니다.
 
 ```java
-package ipm.web.monitoring;
+package sample.web.monitoring;
 
 import com.monitoring.collector.MonitorRuntime;
 import java.io.IOException;
@@ -178,7 +178,7 @@ public final class MonitorSecurityFilter implements Filter {
 SDK 반환 객체에는 계약 이름과 같은 private field가 포함되어 있으므로 전역 Jackson 설정에 기대지 않습니다. 아래처럼 endpoint 전용 writer를 두고 field만 직렬화합니다. 이 writer에는 `MonitorRuntime` 자체를 넘기지 않고 `info()`, `snapshot()`, `startChecks()`, `results()`의 반환값만 넘깁니다.
 
 ```java
-package ipm.web.monitoring;
+package sample.web.monitoring;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
@@ -201,7 +201,7 @@ public final class MonitorPayloadWriter {
 ```
 
 ```java
-package ipm.web.monitoring;
+package sample.web.monitoring;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -381,7 +381,7 @@ public final class MonitorController {
 Controller·역직렬화 오류도 `{ "code": "..." }` 형식으로 고정하기 위해 프로젝트의 기존 예외 처리기에 다음 정책을 합칩니다.
 
 ```java
-package ipm.web.monitoring;
+package sample.web.monitoring;
 
 import java.util.Collections;
 import java.util.Map;
@@ -392,7 +392,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 
-@ControllerAdvice(basePackages = "ipm.web.monitoring")
+@ControllerAdvice(basePackages = "sample.web.monitoring")
 public final class MonitorErrorHandler {
     @ExceptionHandler(MonitorController.MonitorUnauthorizedException.class)
     @ResponseBody

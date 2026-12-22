@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 const base = 'agent/src/main/java/com/monitoring/agent/';
 const required = [
   'security/SecurityConfig.java', 'security/AdminSeeder.java',
-  'project/ProjectController.java', 'collection/SnapshotCollector.java',
+  'project/ProjectController.java', 'transport/CollectorStartupConnections.java',
   'check/ApiCheckScheduler.java', 'certificate/CertificateScheduler.java',
   'metric/RetentionJob.java',
 ];
@@ -21,7 +21,8 @@ test('상태 변경 API에서 CSRF를 끄지 않는다', () => {
 });
 
 test('주기는 문서 기준값이다', () => {
-  assert.match(readFileSync(base + 'collection/SnapshotCollector.java', 'utf8'), /15_000/);
+  const migrations = 'agent/src/main/resources/db/migration/';
+  assert.match(readFileSync(migrations + 'V28__five_second_resource_collection.sql', 'utf8'), /set default 5/i);
   assert.match(readFileSync(base + 'check/ApiCheckScheduler.java', 'utf8'), /300_000/);
   const certificates = readFileSync(base + 'certificate/CertificateScheduler.java', 'utf8');
   assert.match(certificates, /60000/);

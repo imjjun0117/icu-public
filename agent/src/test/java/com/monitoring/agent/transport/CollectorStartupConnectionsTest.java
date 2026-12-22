@@ -10,8 +10,36 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 
 class CollectorStartupConnectionsTest {
+    @Test
+    void retriesEveryThirtySecondsAndContinuesAfterFailure() throws Exception {
+        Scheduled schedule =
+                CollectorStartupConnections.class
+                        .getMethod("reconnect")
+                        .getAnnotation(Scheduled.class);
+        assertEquals(30_000L, schedule.initialDelay());
+        assertEquals(30_000L, schedule.fixedDelay());
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        CollectorTransportHub hub = mock(CollectorTransportHub.class);
+        when(db.queryForList(anyString()))
+                .thenReturn(
+                        List.of(
+                                Map.of("project_id", "sample", "instance_id", "one"),
+                                Map.of("project_id", "sample", "instance_id", "two")));
+        when(hub.reconnect("sample", "one")).thenThrow(new IllegalStateException());
+        when(hub.reconnect("sample", "two")).thenReturn(true);
+        CollectorStartupConnections startup = new CollectorStartupConnections(db, hub);
+
+        startup.connect(true);
+        startup.connect(true);
+
+        verify(hub, times(2)).reconnect("sample", "one");
+        verify(hub, times(2)).reconnect("sample", "two");
+        verify(hub, never()).startOnStartup(anyString(), anyString());
+    }
+
     @Test
     void requestsOnlyEnabledWssTargetsAndContinuesAfterOneFailure() throws Exception {
         JdbcTemplate db = mock(JdbcTemplate.class);
@@ -30,9 +58,10 @@ class CollectorStartupConnectionsTest {
         verify(db)
                 .queryForList(
                         argThat(
-                                sql -> sql.contains("i.enabled")
-                                        && sql.contains("p.enabled")
-                                        && sql.contains("i.transport_mode = 'WSS'")));
+                                sql ->
+                                        sql.contains("i.enabled")
+                                                && sql.contains("p.enabled")
+                                                && sql.contains("i.transport_mode = 'WSS'")));
         verify(hub).startOnStartup("sample", "one");
         verify(hub).startOnStartup("sample", "two");
     }
@@ -57,6 +86,7 @@ class CollectorStartupConnectionsTest {
             startup.start();
             assertTrue(entered.await(2, TimeUnit.SECONDS));
             startup.start();
+            startup.reconnect();
             verify(db, times(1)).queryForList(anyString());
         } finally {
             release.countDown();
@@ -72,6 +102,7 @@ class CollectorStartupConnectionsTest {
         CollectorStartupConnections startup = new CollectorStartupConnections(db, hub);
         startup.stop();
         startup.start();
+        startup.reconnect();
         verifyNoInteractions(db, hub);
     }
 }

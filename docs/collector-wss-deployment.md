@@ -27,7 +27,7 @@
 | 파일 | 위치 | 구분 |
 | --- | --- | --- |
 | `collector/target/collector-0.1.0-SNAPSHOT.jar` | 대상 웹앱 `WEB-INF/lib/` | 기존 Collector JAR 교체 |
-| `monitor.properties` | 기존 `dcp.properties`와 같은 설정 디렉터리 또는 별도 보호된 경로 | 신규 또는 기존 설정 파일에 키 추가 |
+| `monitor.properties` | 기존 `application.properties`와 같은 설정 디렉터리 또는 별도 보호된 경로 | 신규 또는 기존 설정 파일에 키 추가 |
 | `web.xml` | 대상 웹앱 `WEB-INF/web.xml` | `configLocation`과 선택적 XLog 필터 등록 |
 
 동일한 Collector 클래스가 들어 있는 구버전 JAR을 함께 두지 않는다. `original-collector-*.jar`은 반영하지 않는다. JAR 안에 Gson과 WebSocket 클라이언트를 별도 패키지로 포함하므로 별도 라이브러리를 추가할 필요가 없다.
@@ -86,7 +86,7 @@ monitor.websocket.allow-local-ws=true
     <servlet-class>com.monitoring.collector.servlet.MonitorServlet</servlet-class>
     <init-param>
         <param-name>configLocation</param-name>
-        <param-value>/WEB-INF/dcp/properties/monitor.properties</param-value>
+        <param-value>/WEB-INF/sample/properties/monitor.properties</param-value>
     </init-param>
     <load-on-startup>1</load-on-startup>
 </servlet>
@@ -96,7 +96,7 @@ monitor.websocket.allow-local-ws=true
 </servlet-mapping>
 ```
 
-`/WEB-INF/...`는 **현재 웹앱 루트 기준**이다. 예를 들어 설정을 `D:/WEB/sample/app/WEB-INF/dcp/properties/monitor.properties`에 두면 위 `configLocation` 그대로 사용한다. `WEB-INF/classes`로 이동할 필요가 없다. 절대 파일 경로를 사용할 수도 있다. 상대 파일 경로는 피한다.
+`/WEB-INF/...`는 **현재 웹앱 루트 기준**이다. 예를 들어 설정을 `D:/WEB/sample/app/WEB-INF/sample/properties/monitor.properties`에 두면 위 `configLocation` 그대로 사용한다. `WEB-INF/classes`로 이동할 필요가 없다. 절대 파일 경로를 사용할 수도 있다. 상대 파일 경로는 피한다.
 
 XLog 사용 시 다음 필터를 등록한다. **Servlet 3.0 이상(Tomcat 7 이상), Java 7 이상**이 필요하다. Tomcat 10+의 `jakarta.servlet` 웹앱용 JAR은 아니다.
 

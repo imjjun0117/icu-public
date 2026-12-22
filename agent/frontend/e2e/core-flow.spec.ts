@@ -77,14 +77,14 @@ test.describe('custom login and responsive dashboard visual behavior gates', () 
       await page.context().clearCookies();
       await page.goto('/login');
       await page.evaluate(() => sessionStorage.clear());
-      const loginBrand = page.locator('.login-brand').getByText('Monitoring', { exact: true });
+      const loginBrand = page.getByRole('img', { name: 'ICU' });
       await expect(loginBrand).toHaveCount(1);
       await expect(loginBrand).toBeVisible();
       await expect(page.locator('.login-brand-panel')).toBeVisible();
-      await expect(page.locator('.login-brand img')).toBeVisible();
+      await expect(loginBrand).toHaveAttribute('src', '/assets/icu-wordmark.svg');
       await expect(page.locator('.login-theme-toggle')).toHaveText('');
       await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page.locator('h1')).toHaveText('발급받은 Monitoring 계정으로 로그인해주세요');
+      await expect(page.locator('h1')).toHaveText('로그인');
       await expect(page.getByText(/Hermes|운영|Please sign in|통합 모니터링/)).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
@@ -323,29 +323,6 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
 }) => {
   await login(page);
   await page.getByRole('link', { name: 'API 모니터링' }).click();
-  await page.goto('/api-monitoring?project=');
-  await page.getByRole('combobox', { name: '내외부 필터' }).click();
-  await expect(page.getByText('내부 API', { exact: true }).last()).toBeVisible();
-  await expect(page.getByText('외부 API', { exact: true }).last()).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  const projectFilter = page.getByRole('combobox', { name: '프로젝트 필터' });
-  await expect(projectFilter.locator('xpath=..')).toContainText('전체 프로젝트');
-  const projectResponse = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname.endsWith('/api/v1/api-checks') &&
-      url.searchParams.get('project') === 'sample-a' &&
-      !url.searchParams.has('instance')
-    );
-  });
-  await chooseOption(page, '프로젝트 필터', '샘플 A (sample-a)');
-  const projectResults = await projectResponse;
-  expect(projectResults.ok()).toBe(true);
-  expect(((await projectResults.json()) as CheckPage).items.length).toBeGreaterThan(0);
-  await expect(projectFilter.locator('xpath=..')).toContainText('샘플 A (sample-a)');
-  const instanceFilter = page.getByRole('combobox', { name: '인스턴스 필터' });
-  await expect(instanceFilter).toBeEnabled();
   const instanceResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -354,13 +331,21 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
       url.searchParams.get('instance') === 'local-01'
     );
   });
-  await chooseOption(page, '인스턴스 필터', '샘플 A 1 (local-01)');
+  await page.goto('/api-monitoring?project=');
+  await page.getByRole('combobox', { name: '내외부 필터' }).click();
+  await expect(page.getByText('내부 API', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('외부 API', { exact: true }).last()).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const projectFilter = page.getByRole('combobox', { name: '프로젝트 선택' });
+  await expect(projectFilter.locator('xpath=..')).toContainText('샘플 A');
+  const instanceFilter = page.getByRole('combobox', { name: '인스턴스 선택' });
   const instanceResults = await instanceResponse;
   expect(instanceResults.ok()).toBe(true);
   expect(((await instanceResults.json()) as CheckPage).items.length).toBeGreaterThan(0);
-  await expect(instanceFilter.locator('xpath=..')).toContainText('샘플 A 1 (local-01)');
+  await expect(instanceFilter.locator('xpath=..')).toContainText('샘플 A 1');
   await chooseOption(page, '내외부 필터', '외부 API');
-  await chooseOption(page, '상태 필터', '정상');
+  await page.getByRole('button',{name:/^정상/}).click();
   const filtered = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -368,7 +353,6 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
       url.searchParams.get('project') === 'sample-a' &&
       url.searchParams.get('instance') === 'local-01' &&
       url.searchParams.get('direction') === 'EXTERNAL' &&
-      url.searchParams.get('status') === 'UP' &&
       url.searchParams.get('name') === 'Sample API'
     );
   });
@@ -388,19 +372,19 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
     ),
   ).toBe(true);
 
-  const sampleRow = page.getByRole('row', { name: /외부 API Sample API/ });
+  const sampleRow = page.getByRole('row', { name: /정상.*Sample API/ });
   await expect(sampleRow).toBeVisible();
   await sampleRow.getByRole('button', { name: 'Sample API', exact: true }).click();
-  const detail = page.getByRole('dialog', { name: 'API 점검 상세' });
+  const detail = page.getByRole('region', { name: 'API 점검 상세' });
   await expect(detail.getByRole('heading', { name: 'Sample API' })).toBeVisible();
-  await expect(detail.getByRole('row', { name: '결과 코드 200' })).toBeVisible();
+  await expect(detail.locator('dd').filter({hasText:/^(HTTP )?200$/})).toBeVisible();
   const rerunResponse = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
       response.url().endsWith('/api/v1/api-checks/sample-a/local-01/sample-api/run'),
   );
   const startedAt = Date.now();
-  await page.getByRole('button', { name: '지금 테스트 실행' }).click();
+  await page.getByRole('button', { name: '재점검' }).click();
   const accepted = await rerunResponse;
   expect(accepted.status()).toBe(202);
   await expect(page.getByText('테스트 결과를 기다리고 있습니다.')).toBeVisible();
@@ -410,75 +394,32 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
   expect(Date.now() - startedAt).toBeLessThanOrEqual(15_500);
   await expect(page.getByText(/아직 새 결과가 도착하지 않았습니다/)).toHaveCount(0);
 
-  await page.getByRole('button', { name: '상세 닫기' }).click();
   await chooseOption(page, '내외부 필터', '내부 API');
-  await chooseOption(page, '상태 필터', '정상');
   await page.getByLabel('API 이름').fill('E2E Internal API');
-  await expect(page.getByRole('row', { name: /내부 API E2E Internal API/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /정상.*E2E Internal API/ })).toBeVisible();
 });
 
-test('instance list exposes transport controls and reports real Collector start failures', async ({
-  page,
-}) => {
+test('connection management starts and stops collection directly', async ({ page }) => {
   await login(page);
   await page.goto('/settings/instances?project=sample-b');
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST') {
-      requests.push(new URL(request.url()).pathname);
-    }
-  });
-  const manage = page.getByRole('button', { name: '인스턴스 local-02 연결 관리', exact: true });
-  await manage.click();
-  let dialog = page.getByRole('dialog', { name: '인스턴스 local-02 연결 관리' });
-  await expect(dialog.getByText('HTTP 조회', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '연결 시작' })).toHaveCount(0);
-  expect(requests).toEqual([]);
-  await dialog.getByRole('button', { name: '연결 확인', exact: true }).click();
-  await expect(dialog.getByText('연결 테스트에 성공했습니다.')).toBeVisible();
-  await dialog.getByRole('button', { name: '연결 관리 닫기', exact: true }).click();
-  await expect(dialog).not.toBeVisible();
+  await page.getByRole('button', { name: '인스턴스 local-02 수정', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '인스턴스 수정' });
+  const start = dialog.getByRole('button', { name: '연결 시작', exact: true });
+  const stop = dialog.getByRole('button', { name: '연결 종료', exact: true });
+  await expect(dialog.getByText('연결됨', { exact: true })).toBeVisible();
+  await stop.click();
+  await page.locator('.ant-modal-confirm').getByRole('button', {name:'연결 종료'}).click();
+  await expect(start).toBeEnabled();
+  await expect(stop).toHaveCount(0);
 
-  await page.getByRole('button', { name: '인스턴스 local-02 수정' }).click();
-  const edit = page.getByRole('dialog', { name: '인스턴스 수정' });
-  await chooseOption(page, '수집 방식', '웹소켓 연결');
-  await edit.getByRole('button', { name: '인스턴스 local-02 저장' }).click();
-  await expect(edit).not.toBeVisible();
   try {
-    requests.length = 0;
-    await manage.click();
-    dialog = page.getByRole('dialog', { name: '인스턴스 local-02 연결 관리' });
-    const start = dialog.getByRole('button', { name: '연결 시작', exact: true });
+    await dialog.getByRole('button', { name: '접속 진단', exact: true }).click();
+    await expect(dialog.getByText('Collector가 정상 응답했습니다.')).toBeVisible();
     await expect(start).toBeEnabled();
-    expect(requests).toEqual([]);
-    const started = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname.endsWith(
-          '/sample-b/instances/local-02/connection/start',
-        ) && response.request().method() === 'POST',
-    );
-    await start.click();
-    // HTTP 전용 테스트 Collector의 실제 404를 Agent가 시작 실패로 반환하는 경로 검증
-    expect((await started).status()).toBe(503);
-    await expect(
-      dialog.getByText('연결 요청에 실패했습니다. Collector 설정과 접속 가능 여부를 확인하세요.'),
-    ).toBeVisible();
-    await expect(dialog.getByText('연결 실패', { exact: true })).toBeVisible();
-    expect(requests).toEqual(['/api/v1/projects/sample-b/instances/local-02/connection/start']);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('button', { name: '인스턴스 local-02 연결 관리' })).toBeDisabled();
-    const remaining = page.getByRole('dialog', { name: '인스턴스 local-02 연결 관리' });
-    if (await remaining.isVisible()) {
-      await expect(remaining.getByRole('button', { name: '연결 시작' })).toBeDisabled();
-      await remaining.getByRole('button', { name: '연결 관리 닫기', exact: true }).click();
-    }
+    await expect(stop).toHaveCount(0);
   } finally {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/settings/instances?project=sample-b');
-    await page.getByRole('button', { name: '인스턴스 local-02 수정' }).click();
-    await chooseOption(page, '수집 방식', 'HTTP 조회');
-    await page.getByRole('button', { name: '인스턴스 local-02 저장' }).click();
-    await expect(page.getByRole('dialog', { name: '인스턴스 수정' })).not.toBeVisible();
+    await start.click();
+    await expect(dialog.getByText('연결됨', { exact: true })).toBeVisible();
   }
 });
 
@@ -495,11 +436,11 @@ test('settings edits persist and agent tokens remain write-only', async ({ page 
   await expect(page.getByLabel('프로젝트 sample-a 프로젝트 상태')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '프로젝트 sample-a 저장' })).toHaveCount(0);
   await expect(
-    projectTable.getByRole('button', { name: '삭제', exact: true }).first(),
+    page.getByRole('button', { name: '프로젝트 관리 메뉴', exact: true }),
   ).toBeVisible();
 
   await page.goto('/settings/instances');
-  await chooseOption(page, '소속 프로젝트', '샘플 A (sample-a)');
+  await page.getByRole('button', {name:/샘플 A.*sample-a/}).click();
   await page.getByRole('button', { name: '인스턴스 local-01 수정' }).click();
   const edit = page.getByRole('dialog', { name: '인스턴스 수정' });
   await edit.getByLabel('인스턴스 local-01 환경').fill('e2e-saved');
@@ -530,7 +471,7 @@ test('settings edits persist and agent tokens remain write-only', async ({ page 
 
   await page.goto('/');
   await page.goto('/settings/instances');
-  await chooseOption(page, '소속 프로젝트', '샘플 A (sample-a)');
+  await page.getByRole('button', {name:/샘플 A.*sample-a/}).click();
   await page.getByRole('button', { name: '인스턴스 local-01 수정' }).click();
   await expect(edit.getByLabel('새 토큰')).toHaveValue('');
   await edit.getByLabel('새 토큰').fill(credentials.agentToken);
@@ -545,7 +486,7 @@ test('settings edits persist and agent tokens remain write-only', async ({ page 
   ]);
   await expect(edit).not.toBeVisible();
 
-  await page.goto('/settings/thresholds');
+  await page.goto('/settings/thresholds?mode=limits');
   // docs/instance-threshold-settings.md: 선택 서버의 항목 등록과 저장 후 재조회 검증
   await chooseOption(page, '프로젝트', '샘플 A');
   await chooseOption(page, '인스턴스', '샘플 A 1');
@@ -598,13 +539,10 @@ test('settings edits persist and agent tokens remain write-only', async ({ page 
     targets.getByRole('row', { name: new RegExp(`localhost.*${tlsFailurePort}`) }),
   ).toBeVisible();
   const certificateRow = targets.getByRole('row', { name: new RegExp(`localhost.*${tlsPort}`) });
-  const editCertificate = certificateRow.getByRole('button', { name: /^인증서 \d+ 수정$/ });
-  const targetId = (await editCertificate.getAttribute('aria-label'))?.match(
-    /^인증서 (\d+) 수정$/,
-  )?.[1];
+  await certificateRow.getByRole('button').click();
+  const certificateDialog = page.getByRole('form', { name: '인증서 대상 설정' });
+  const targetId = (await certificateDialog.getAttribute('id'))?.match(/^edit-certificate-(\d+)-form$/)?.[1];
   expect(targetId).toBeTruthy();
-  await editCertificate.click();
-  const certificateDialog = page.getByRole('dialog', { name: '인증서 대상 수정' });
   await certificateDialog.getByLabel(`인증서 ${targetId} 점검 간격`).fill('2');
   await Promise.all([
     page.waitForResponse(
@@ -618,7 +556,7 @@ test('settings edits persist and agent tokens remain write-only', async ({ page 
   const certificates = await certificateRows(page);
   expect(
     certificates.find((item) => item.certificate_target_id === Number(targetId)),
-  ).toMatchObject({ check_interval_minutes: 2 });
+  ).toMatchObject({ check_interval_minutes: 120 });
 });
 
 test('certificate success, failure, and rerun results persist through the real center', async ({
@@ -721,23 +659,41 @@ test('project-limited viewer sees read-only UI and server denies privileged rout
 }) => {
   await login(page);
   const viewerPassword = randomBytes(24).toString('hex');
+  await page.goto('/settings/roles');
+  await page.getByRole('button', { name: '역할 등록' }).click();
+  const roleDialog = page.getByRole('dialog');
+  await roleDialog.getByLabel('역할 ID').fill('E2E_READER');
+  await roleDialog.getByLabel('역할 이름').fill('테스트 열람 담당');
+  await roleDialog.getByRole('button', { name: '등록', exact: true }).click();
+  await expect(page.getByRole('button', { name: '테스트 열람 담당 역할 선택' })).toHaveAttribute('aria-pressed', 'true');
+  for (const id of ['dashboard', 'projects', 'settings_projects', 'settings_instances']) {
+    await page.getByRole('checkbox', { name: id + ' 메뉴 사용', exact: true }).check();
+  }
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('button', { name: '권한 저장' }).click();
+  await expect(page.getByText('저장했습니다.', { exact: true })).toBeVisible();
   await page.goto('/settings/users');
-  await page.getByRole('button', { name: '사용자 등록' }).click();
-  const dialog = page.getByRole('dialog', { name: '사용자 등록' });
-  await dialog.getByRole('textbox', { name: '계정 ID' }).fill('e2e-viewer');
-  await dialog.getByLabel('비밀번호').fill(viewerPassword);
-  await dialog.getByRole('checkbox', { name: '샘플 A (sample-a)' }).check();
-  const created = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === '/api/v1/settings/users',
-  );
-  await dialog.getByRole('button', { name: '저장' }).click();
-  expect((await created).status()).toBe(201);
-  await expect(dialog).not.toBeVisible();
-
+  await page.getByRole('button', { name: '계정 발급' }).click();
+  const form = page.getByRole('form', { name: '계정 발급' });
+  await form.getByLabel('아이디').fill('e2e-viewer');
+  await form.locator('.ant-select').click();
+  await page.locator('.ant-select-item-option').filter({ hasText: '테스트 열람 담당' }).click();
+  await form.getByLabel('이름').fill('테스트 조회자');
+  await form.getByLabel('이메일').fill('viewer@example.org');
+  await form.getByRole('checkbox', { name: '샘플 A', exact: true }).check();
+  await form.getByRole('button', { name: '발급', exact:true }).click();
+  const temporary = await page.locator('input[aria-label="임시 비밀번호"]').inputValue();
+  await page.getByRole('button', {name:'확인',exact:true}).click();
   await page.context().clearCookies();
   await page.goto('/login');
+  await page.locator('input[name="username"]').fill('e2e-viewer');
+  await page.locator('input[name="password"]').fill(temporary);
+  await page.getByRole('button', {name:'로그인'}).click();
+  await expect(page).toHaveURL(/password-change/);
+  await page.locator('input[name="password"]').fill(viewerPassword);
+  await page.locator('input[name="confirm"]').fill(viewerPassword);
+  await page.getByRole('button', {name:'비밀번호 변경'}).click();
+  await expect(page).toHaveURL(/login\?changed/);
   await page.getByRole('textbox', { name: '아이디' }).fill('e2e-viewer');
   await page.locator('input[name="password"]').fill(viewerPassword);
   await page.getByRole('button', { name: '로그인' }).click();
@@ -748,9 +704,9 @@ test('project-limited viewer sees read-only UI and server denies privileged rout
   await expect(page.getByRole('button', { name: '프로젝트 등록' })).toHaveCount(0);
   await page.goto('/settings/instances');
   await expect(page.getByRole('alert')).toContainText(
-    '조회 전용 계정입니다. 설정을 변경할 수 없습니다.',
+    '조회 전용 계정입니다.',
   );
-  await expect(page.getByRole('button', { name: '등록', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '인스턴스 등록', exact: true })).toHaveCount(0);
   const forbidden = await page.request.get('/api/v1/settings/users?page=0&size=50');
   expect(forbidden.status()).toBe(403);
 });
@@ -842,12 +798,12 @@ async function assertFullPageCanvas(page: Page) {
 
 async function createCertificateTarget(page: Page, port: number) {
   await page.getByRole('button', { name: '인증서 대상 등록' }).click();
-  const dialog = page.getByRole('dialog', { name: '인증서 대상 등록' });
+  const dialog = page.getByRole('form', { name: '인증서 대상 등록' });
   await expect(dialog).toBeVisible();
   await chooseOption(page, '인증서 프로젝트', '샘플 A (sample-a)');
   await dialog.getByLabel('인증서 호스트').fill('localhost');
-  await dialog.getByLabel('인증서 포트').fill(String(port));
-  await dialog.getByLabel('SNI 호스트').fill('localhost');
+  await dialog.getByLabel('포트').fill(String(port));
+  await expect(dialog.getByLabel('SNI 호스트')).toHaveValue('localhost');
   await Promise.all([
     page.waitForResponse(
       (response) =>

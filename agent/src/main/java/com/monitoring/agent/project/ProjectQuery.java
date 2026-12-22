@@ -95,12 +95,12 @@ final class ProjectQuery {
                 left join check_results_latest r using(project_id,instance_id,check_id)
                 where d.project_id=i.project_id and d.instance_id=i.instance_id
                   and d.category='INTERNAL' and d.enabled and d.monitoring_enabled) internal_checks,
-              %s status
+              %s status, %s collection_status
             from instances i
             left join instance_snapshot_latest l using(project_id,instance_id)
             where i.project_id=?
             """
-                        .formatted(InstanceStatusSql.expression());
+                        .formatted(InstanceStatusSql.expression(), InstanceStatusSql.collectionExpression());
         List<Object> arguments = new ArrayList<>();
         arguments.add(projectId);
         if (status != null) {

@@ -49,6 +49,7 @@ final class DashboardStatusCauseQueryPostgresTest {
         db.update("insert into projects(project_id,display_name) values ('p1','P1'),('p2','P2')");
         db.update(
                 "insert into instances(project_id,instance_id,display_name,agent_base_url,token_ciphertext,token_iv,last_seen_at) values ('p1','i1','I1','https://i1',decode('00','hex'),decode('00','hex'),now()),('p2','i2','I2','https://i2',decode('00','hex'),decode('00','hex'),now())");
+        db.update("update instances set transport_mode='WSS'");
         db.update(
                 "insert into check_definitions(project_id,instance_id,check_id,name,category,direction,discovered_at,last_seen_at) values ('p1','i1','api','API','API','EXTERNAL',now(),now()),('p2','i2','api','API','API','EXTERNAL',now(),now()),('p1','i1','internal','Internal','INTERNAL',null,now(),now())");
         db.update(
@@ -154,7 +155,7 @@ final class DashboardStatusCauseQueryPostgresTest {
     @Test
     void resolvesScopedApiAndSafeCertificateCausesWithoutMessages() {
         List<Map<String, Object>> rows =
-                new DashboardStatusCauseQuery(db, new ThresholdResolver(db)).find(List.of());
+                new DashboardStatusCauseQuery(db, new ThresholdResolver(db)).find(List.of()).all();
         Map<String, Object> api =
                 rows.stream()
                         .filter(r -> "api".equals(r.get("subject_id")))
@@ -326,6 +327,22 @@ final class DashboardStatusCauseQueryPostgresTest {
                         .stream()
                                 .noneMatch(
                                         c -> "internal".equals(((Map<?, ?>) c).get("subject_id"))));
+    }
+
+    @Test
+    void dashboardRuleMatchesRequireAnInstanceOverrideAndAnActualThresholdBreach() {
+        var query = new DashboardQuery(db, new DashboardStatusCauseQuery(db, new ThresholdResolver(db)));
+        assertEquals(List.of(), query.dashboard("24h", "p1", "i1").get("rule_matches"));
+        db.update("""
+                insert into thresholds(scope,project_id,instance_id,metric_key,warning_value,critical_value)
+                values ('INSTANCE','p1','i1','API_LATENCY_MS',800,1000)
+                """);
+        var matches = (List<?>) query.dashboard("24h", "p1", "i1").get("rule_matches");
+        assertEquals(1, matches.size());
+        assertEquals("WARN", ((Map<?, ?>) matches.getFirst()).get("status"));
+        assertEquals("api", ((Map<?, ?>) matches.getFirst()).get("subject_id"));
+        db.update("update thresholds set warning_value=801 where scope='INSTANCE'");
+        assertEquals(List.of(), query.dashboard("24h", "p1", "i1").get("rule_matches"));
     }
 
     @Test

@@ -28,6 +28,11 @@ final class DashboardQuery {
     }
 
     Map<String, Object> dashboard(String period, String selectedProject, String selectedInstance) {
+        return dashboard(period, selectedProject, selectedInstance, true);
+    }
+
+    Map<String, Object> dashboard(
+            String period, String selectedProject, String selectedInstance, boolean includeHistory) {
         long seconds = com.monitoring.agent.resource.ResourceQuery.duration(period).toSeconds();
         List<Map<String, Object>> projects =
                 db.queryForList(
@@ -55,17 +60,13 @@ final class DashboardQuery {
                                                         || selectedInstance.equals(
                                                                 instance.get("instance_id"))))
                         .toList();
-        List<Map<String, Object>> statusCauses =
-                causes.find(instances).stream()
-                        .filter(
-                                cause ->
-                                        (selectedProject.isEmpty()
-                                                        || selectedProject.equals(
-                                                                cause.get("project_id")))
-                                                && (selectedInstance.isEmpty()
-                                                        || selectedInstance.equals(
-                                                                cause.get("instance_id"))))
-                        .toList();
+        var observations = causes.find(instances);
+        java.util.function.Predicate<Map<String, Object>> inScope =
+                cause ->
+                        (selectedProject.isEmpty() || selectedProject.equals(cause.get("project_id")))
+                                && (selectedInstance.isEmpty()
+                                        || selectedInstance.equals(cause.get("instance_id")));
+        var statusCauses = observations.all().stream().filter(inScope).toList();
         for (Map<String, Object> instance : instances) {
             List<Map<String, Object>> activeStates = new java.util.ArrayList<>();
             activeStates.add(
@@ -105,8 +106,13 @@ final class DashboardQuery {
         result.put(
                 "expiring_certificate_count",
                 statusCauses.stream().filter(DashboardQuery::isCertificateExpiry).count());
-        result.put("history", history(seconds, selectedProject, selectedInstance));
+        result.put(
+                "history",
+                includeHistory
+                        ? history(seconds, selectedProject, selectedInstance)
+                        : Map.of("resources", List.of(), "api", List.of()));
         result.put("status_causes", statusCauses);
+        result.put("rule_matches", observations.ruleMatches().stream().filter(inScope).toList());
         result.put(
                 "service_balances",
                 serviceBalances().stream()

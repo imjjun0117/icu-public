@@ -1,30 +1,45 @@
-import { Button } from './ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { Button, PanelLoading } from './ui';
+import { HistoryOutlined } from '@ant-design/icons';
 // 조회 중·실패·빈 결과 상태 표시
-import { Alert, Empty as AntEmpty, Spin } from 'antd';
+import { Alert, Empty as AntEmpty } from 'antd';
 import type { ReactNode } from 'react';
 
 export function Loading() {
   return (
-    <div className="monitor-query-state" role="status">
-      <Spin description="데이터를 불러오는 중입니다.">
-        <div style={{ minHeight: 120 }} />
-      </Spin>
+    <div className="monitor-query-state" style={{ display: 'grid' }}>
+      <PanelLoading label="데이터" />
     </div>
   );
 }
 
-export function Failure({ message = '데이터를 불러오지 못했습니다.' }: { message?: string }) {
+export function Failure({
+  message = '데이터를 불러오지 못했습니다.',
+  retryable = true,
+}: {
+  message?: string;
+  retryable?: boolean;
+}) {
+  const client = useQueryClient();
+  // 페이지와 작성 중인 폼을 유지하면서 현재 화면의 실패한 조회만 다시 요청한다.
+  const retry = () =>
+    client.refetchQueries({
+      type: 'active',
+      predicate: (query) => query.state.status === 'error',
+    });
   return (
     <Alert
       className="monitor-query-state monitor-query-error"
       type="error"
       showIcon
       message={message}
-      description="네트워크 연결과 서버 상태를 확인한 뒤 다시 시도해 주세요."
+      description={retryable && '네트워크 연결과 서버 상태를 확인한 뒤 다시 시도해 주세요.'}
       action={
-        <Button type="primary" onClick={() => window.location.reload()}>
-          다시 시도
-        </Button>
+        retryable && (
+          <Button type="primary" onClick={retry}>
+            다시 시도
+          </Button>
+        )
       }
     />
   );
@@ -45,14 +60,18 @@ export function Empty({ children = '표시할 데이터가 없습니다.' }: { c
   );
 }
 
-export function Stale({ visible }: { visible?: boolean }) {
+export function Stale({
+  visible,
+  children = '마지막 정상 데이터를 표시합니다.',
+}: {
+  visible?: boolean;
+  children?: ReactNode;
+}) {
   return visible ? (
-    <Alert
-      type="warning"
-      showIcon
-      message="마지막 정상 데이터를 표시합니다."
-      description="새 수집 결과가 지연되고 있습니다. 최근 수집 시각을 확인해 주세요."
-    />
+    <span className="monitor-stale" role="alert" title="최근 수집 시각을 확인해 주세요.">
+      <HistoryOutlined aria-hidden />
+      {children}
+    </span>
   ) : null;
 }
 

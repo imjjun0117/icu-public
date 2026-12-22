@@ -15,7 +15,7 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
-// 허용된 대상에 토큰 인증으로 Collector HTTP 요청
+// Collector 연결 승인과 진단은 HTTPS API를 사용하고 수집 명령은 웹소켓으로 전달
 public final class CollectorClient {
     private com.monitoring.agent.transport.CollectorTransportHub transport;
 
@@ -56,24 +56,20 @@ public final class CollectorClient {
     }
 
     public byte[] getResults(String base, String token, String jobId) throws Exception {
+        rejectHeaderInjection(token);
         String query = "job_id=" + URLEncoder.encode(jobId, StandardCharsets.UTF_8);
-        return execute("GET", base, "checks/results", query, token, null, 200);
+        return transport.request(base, "checks/results", query, null);
     }
 
     public byte[] runChecks(String base, String token, String requestJson) throws Exception {
+        rejectHeaderInjection(token);
         byte[] body = requestJson.getBytes(StandardCharsets.UTF_8);
-        return execute("POST", base, "checks/run", null, token, body, 202);
+        return transport.request(base, "checks/run", null, body);
     }
 
     public byte[] readLog(String base, String token, String requestJson) throws Exception {
-        return execute(
-                "POST",
-                base,
-                "logs/read",
-                null,
-                token,
-                requestJson.getBytes(StandardCharsets.UTF_8),
-                200);
+        rejectHeaderInjection(token);
+        return transport.request(base, "logs/read", null, requestJson.getBytes(StandardCharsets.UTF_8));
     }
 
     // 접속 대상을 검증하고 허용된 IP로 HTTP 요청 실행

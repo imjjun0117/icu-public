@@ -7,6 +7,8 @@ import type { Status } from './Status';
 export type DashboardStatusCause = {
     project_id: Identifier;
     instance_id: (Identifier | null);
+    duration_minutes?: number;
+    rule_reason?: string | null;
     kind: DashboardStatusCause.kind;
     status: Status;
     metric_key: string | null;

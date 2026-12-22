@@ -18,39 +18,42 @@ import type { IncidentAction } from '../models/IncidentAction';
 import type { IncidentDetail } from '../models/IncidentDetail';
 import type { IncidentEvidence } from '../models/IncidentEvidence';
 import type { IncidentPage } from '../models/IncidentPage';
+import type { IncidentRules } from '../models/IncidentRules';
 import type { InstancePage } from '../models/InstancePage';
 import type { InstanceThresholdCertificate } from '../models/InstanceThresholdCertificate';
 import type { InstanceThresholdSettings } from '../models/InstanceThresholdSettings';
 import type { InstanceThresholdWrite } from '../models/InstanceThresholdWrite';
 import type { InstanceUpdate } from '../models/InstanceUpdate';
 import type { InstanceWrite } from '../models/InstanceWrite';
+import type { IpBlocks } from '../models/IpBlocks';
+import type { IpBlockWrite } from '../models/IpBlockWrite';
 import type { LoginRequest } from '../models/LoginRequest';
 import type { LogRead } from '../models/LogRead';
 import type { LogSource } from '../models/LogSource';
 import type { LogWrite } from '../models/LogWrite';
 import type { ManagedMenu } from '../models/ManagedMenu';
 import type { ManagedRole } from '../models/ManagedRole';
+import type { MenuCreate } from '../models/MenuCreate';
 import type { MenuPermission } from '../models/MenuPermission';
 import type { MenuWrite } from '../models/MenuWrite';
+import type { NoticeDetail } from '../models/NoticeDetail';
+import type { NoticePage } from '../models/NoticePage';
 import type { PermissionWrite } from '../models/PermissionWrite';
 import type { ProjectPage } from '../models/ProjectPage';
 import type { ProjectWrite } from '../models/ProjectWrite';
-import type { RegistrationApplication } from '../models/RegistrationApplication';
-import type { RegistrationApproval } from '../models/RegistrationApproval';
-import type { RegistrationPage } from '../models/RegistrationPage';
-import type { RegistrationRejection } from '../models/RegistrationRejection';
-import type { RegistrationSubmission } from '../models/RegistrationSubmission';
 import type { ResourceResponse } from '../models/ResourceResponse';
 import type { RoleUser } from '../models/RoleUser';
 import type { RoleWrite } from '../models/RoleWrite';
+import type { RuleWorkspace } from '../models/RuleWorkspace';
 import type { ServiceProfileWrite } from '../models/ServiceProfileWrite';
 import type { SessionUser } from '../models/SessionUser';
 import type { SmtpSettings } from '../models/SmtpSettings';
 import type { SmtpSettingsWrite } from '../models/SmtpSettingsWrite';
 import type { SmtpTestResult } from '../models/SmtpTestResult';
 import type { Status } from '../models/Status';
+import type { TargetRule } from '../models/TargetRule';
+import type { TemporaryPassword } from '../models/TemporaryPassword';
 import type { Threshold } from '../models/Threshold';
-import type { TransportMode } from '../models/TransportMode';
 import type { UserPage } from '../models/UserPage';
 import type { UserWrite } from '../models/UserWrite';
 import type { XlogPage } from '../models/XlogPage';
@@ -144,11 +147,17 @@ export class DefaultService {
      * @throws ApiError
      */
     public static listIncidents({
+        instance,
+        days,
+        resolution,
         project,
         state = 'ACTIVE',
         page,
         size = 50,
     }: {
+        instance?: string,
+        days?: 1 | 7 | 30,
+        resolution?: 'ALL' | 'PENDING' | 'RESOLVED' | 'FALSE_POSITIVE',
         project?: string,
         state?: '' | 'ACTIVE' | 'OPEN' | 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'RECOVERED' | 'MONITORING_STOPPED',
         page?: number,
@@ -158,6 +167,9 @@ export class DefaultService {
             method: 'GET',
             url: '/incidents',
             query: {
+                'instance': instance,
+                'days': days,
+                'resolution': resolution,
                 'project': project,
                 'state': state,
                 'page': page,
@@ -256,15 +268,21 @@ export class DefaultService {
      * @throws ApiError
      */
     public static getXlog({
+        includeTimings = true,
         project = '',
         instance = '',
         minutes = 60,
         path = '',
         errorsOnly = false,
         beforeId,
+        afterId,
         page,
         size = 20,
     }: {
+        /**
+         * When false, skip average and P95 aggregation and return null for average_ms and p95_ms. Counts and time-window filters remain exact.
+         */
+        includeTimings?: boolean,
         project?: string,
         instance?: string,
         minutes?: number,
@@ -272,7 +290,11 @@ export class DefaultService {
         errorsOnly?: boolean,
         beforeId?: number,
         /**
-         * Zero-based request-list page. Omit to return the latest 1000 chart samples.
+         * Return chart items newer than this ID while keeping the full-period summary. Cannot be combined with page or beforeId.
+         */
+        afterId?: number,
+        /**
+         * Zero-based request-list page. Omit to return all retained requests matching the time period and filters for the chart.
          */
         page?: number,
         size?: 20 | 50 | 100,
@@ -281,12 +303,14 @@ export class DefaultService {
             method: 'GET',
             url: '/xlog',
             query: {
+                'include_timings': includeTimings,
                 'project': project,
                 'instance': instance,
                 'minutes': minutes,
                 'path': path,
                 'errorsOnly': errorsOnly,
                 'beforeId': beforeId,
+                'afterId': afterId,
                 'page': page,
                 'size': size,
             },
@@ -344,6 +368,62 @@ export class DefaultService {
         });
     }
     /**
+     * @returns IpBlocks Administrator-only instance block list and Collector application status.
+     * @throws ApiError
+     */
+    public static getIpBlocks({
+        projectId,
+        instanceId,
+    }: {
+        projectId: Identifier,
+        instanceId: Identifier,
+    }): CancelablePromise<IpBlocks> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/instances/{instanceId}/ip-blocks',
+            path: {
+                'projectId': projectId,
+                'instanceId': instanceId,
+            },
+            errors: {
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Resource not found`,
+            },
+        });
+    }
+    /**
+     * @returns IpBlocks Desired list saved. Poll GET for Collector acknowledgement.
+     * @throws ApiError
+     */
+    public static updateIpBlock({
+        projectId,
+        instanceId,
+        requestBody,
+    }: {
+        projectId: Identifier,
+        instanceId: Identifier,
+        requestBody: IpBlockWrite,
+    }): CancelablePromise<IpBlocks> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/projects/{projectId}/instances/{instanceId}/ip-blocks',
+            path: {
+                'projectId': projectId,
+                'instanceId': instanceId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Resource not found`,
+                409: `Resource conflict`,
+            },
+        });
+    }
+    /**
      * @returns ConnectionState Success
      * @throws ApiError
      */
@@ -361,34 +441,6 @@ export class DefaultService {
                 'projectId': projectId,
                 'instanceId': instanceId,
             },
-            errors: {
-                401: `Authentication failed`,
-                403: `CSRF token missing or access denied`,
-            },
-        });
-    }
-    /**
-     * @returns ConnectionState Success
-     * @throws ApiError
-     */
-    public static saveConnectionMode({
-        projectId,
-        instanceId,
-        requestBody,
-    }: {
-        projectId: string,
-        instanceId: string,
-        requestBody: TransportMode,
-    }): CancelablePromise<ConnectionState> {
-        return __request(OpenAPI, {
-            method: 'PUT',
-            url: '/projects/{projectId}/instances/{instanceId}/connection',
-            path: {
-                'projectId': projectId,
-                'instanceId': instanceId,
-            },
-            body: requestBody,
-            mediaType: 'application/json',
             errors: {
                 401: `Authentication failed`,
                 403: `CSRF token missing or access denied`,
@@ -634,6 +686,27 @@ export class DefaultService {
         });
     }
     /**
+     * @returns ManagedMenu Created shortcut or group
+     * @throws ApiError
+     */
+    public static createMenu({
+        requestBody,
+    }: {
+        requestBody: MenuCreate,
+    }): CancelablePromise<ManagedMenu> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/settings/menus',
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
      * @returns void
      * @throws ApiError
      */
@@ -863,152 +936,6 @@ export class DefaultService {
         });
     }
     /**
-     * @returns RegistrationApplication Registration response
-     * @throws ApiError
-     */
-    public static submitRegistration({
-        requestBody,
-    }: {
-        requestBody: RegistrationSubmission,
-    }): CancelablePromise<RegistrationApplication> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/registrations',
-            body: requestBody,
-            mediaType: 'application/json',
-            errors: {
-                400: `Invalid request`,
-                401: `Authentication failed`,
-                403: `CSRF token missing or access denied`,
-                409: `Resource conflict`,
-            },
-        });
-    }
-    /**
-     * @returns RegistrationApplication Registration response
-     * @throws ApiError
-     */
-    public static getRegistration(): CancelablePromise<RegistrationApplication> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/registrations/current',
-            errors: {
-                400: `Invalid request`,
-                401: `Authentication failed`,
-                403: `CSRF token missing or access denied`,
-                409: `Resource conflict`,
-            },
-        });
-    }
-    /**
-     * @returns RegistrationApplication Registration response
-     * @throws ApiError
-     */
-    public static resubmitRegistration({
-        requestBody,
-    }: {
-        requestBody: RegistrationSubmission,
-    }): CancelablePromise<RegistrationApplication> {
-        return __request(OpenAPI, {
-            method: 'PUT',
-            url: '/registrations/current',
-            body: requestBody,
-            mediaType: 'application/json',
-            errors: {
-                400: `Invalid request`,
-                401: `Authentication failed`,
-                403: `CSRF token missing or access denied`,
-                409: `Resource conflict`,
-            },
-        });
-    }
-    /**
-     * @returns RegistrationPage Registration response
-     * @throws ApiError
-     */
-    public static listRegistrations({
-        page,
-        size = 50,
-        status = 'PENDING',
-        q,
-    }: {
-        page?: number,
-        size?: number,
-        status?: string,
-        q?: string,
-    }): CancelablePromise<RegistrationPage> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/settings/registrations',
-            query: {
-                'page': page,
-                'size': size,
-                'status': status,
-                'q': q,
-            },
-            errors: {
-                400: `Invalid request`,
-                401: `Authentication failed`,
-                403: `CSRF token missing or access denied`,
-                409: `Resource conflict`,
-            },
-        });
-    }
-    /**
-     * @returns void
-     * @throws ApiError
-     */
-    public static approveRegistration({
-        id,
-        requestBody,
-    }: {
-        id: number,
-        requestBody: RegistrationApproval,
-    }): CancelablePromise<void> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/settings/registrations/{id}/approve',
-            path: {
-                'id': id,
-            },
-            body: requestBody,
-            mediaType: 'application/json',
-            errors: {
-                400: `Invalid request`,
-                401: `Authentication failed`,
-                403: `CSRF token missing or access denied`,
-                409: `Resource conflict`,
-            },
-        });
-    }
-    /**
-     * @returns void
-     * @throws ApiError
-     */
-    public static rejectRegistration({
-        id,
-        requestBody,
-    }: {
-        id: number,
-        requestBody: RegistrationRejection,
-    }): CancelablePromise<void> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/settings/registrations/{id}/reject',
-            path: {
-                'id': id,
-            },
-            body: requestBody,
-            mediaType: 'application/json',
-            errors: {
-                400: `Invalid request`,
-                401: `Authentication failed`,
-                403: `CSRF token missing or access denied`,
-                409: `Resource conflict`,
-            },
-        });
-    }
-    /**
      * @returns UserPage Administrator user list without credentials
      * @throws ApiError
      */
@@ -1033,14 +960,14 @@ export class DefaultService {
         });
     }
     /**
-     * @returns any User created
+     * @returns TemporaryPassword Account issued
      * @throws ApiError
      */
     public static createUser({
         requestBody,
     }: {
         requestBody: UserWrite,
-    }): CancelablePromise<any> {
+    }): CancelablePromise<TemporaryPassword> {
         return __request(OpenAPI, {
             method: 'POST',
             url: '/settings/users',
@@ -1051,6 +978,28 @@ export class DefaultService {
                 401: `Authentication failed`,
                 403: `CSRF token missing or access denied`,
                 409: `Resource conflict`,
+            },
+        });
+    }
+    /**
+     * @returns TemporaryPassword Temporary password issued
+     * @throws ApiError
+     */
+    public static resetUserPassword({
+        username,
+    }: {
+        username: string,
+    }): CancelablePromise<TemporaryPassword> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/settings/users/{username}/reset-password',
+            path: {
+                'username': username,
+            },
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
             },
         });
     }
@@ -1091,11 +1040,21 @@ export class DefaultService {
         size = 50,
         project,
         actor,
+        kind,
+        days,
+        outcome,
+        q,
+        ascending,
     }: {
         page?: number,
         size?: number,
         project?: string,
         actor?: string,
+        kind?: 'all' | 'changes' | 'logs' | 'requests',
+        days?: number,
+        outcome?: string,
+        q?: string,
+        ascending?: boolean,
     }): CancelablePromise<AuditPage> {
         return __request(OpenAPI, {
             method: 'GET',
@@ -1105,6 +1064,11 @@ export class DefaultService {
                 'size': size,
                 'project': project,
                 'actor': actor,
+                'kind': kind,
+                'days': days,
+                'outcome': outcome,
+                'q': q,
+                'ascending': ascending,
             },
             errors: {
                 401: `Authentication failed`,
@@ -1120,10 +1084,15 @@ export class DefaultService {
         project = '',
         instance = '',
         period = '24h',
+        includeHistory = true,
     }: {
         project?: string,
         instance?: string,
         period?: '5m' | '15m' | '1h' | '24h' | '7d' | '30d' | '365d',
+        /**
+         * When false, skip history aggregation and return empty history arrays.
+         */
+        includeHistory?: boolean,
     }): CancelablePromise<Dashboard> {
         return __request(OpenAPI, {
             method: 'GET',
@@ -1132,6 +1101,7 @@ export class DefaultService {
                 'project': project,
                 'instance': instance,
                 'period': period,
+                'include_history': includeHistory,
             },
             errors: {
                 401: `Authentication failed`,
@@ -1726,16 +1696,87 @@ export class DefaultService {
         });
     }
     /**
+     * @returns NoticePage KISA security notices
+     * @throws ApiError
+     */
+    public static listNotices({
+        page,
+        size = 50,
+        keyword,
+        start,
+        end,
+        sort,
+        newOnly,
+        ids,
+    }: {
+        page?: number,
+        size?: number,
+        keyword?: string,
+        start?: string,
+        end?: string,
+        /**
+         * Allowlisted field and direction, for example project_id,asc
+         */
+        sort?: string,
+        newOnly?: boolean,
+        ids?: Array<number>,
+    }): CancelablePromise<NoticePage> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/notices',
+            query: {
+                'page': page,
+                'size': size,
+                'keyword': keyword,
+                'start': start,
+                'end': end,
+                'sort': sort,
+                'newOnly': newOnly,
+                'ids': ids,
+            },
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns NoticeDetail KISA security notice and original links
+     * @throws ApiError
+     */
+    public static getNotice({
+        id,
+    }: {
+        id: number,
+    }): CancelablePromise<NoticeDetail> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/notices/{id}',
+            path: {
+                'id': id,
+            },
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Resource not found`,
+            },
+        });
+    }
+    /**
      * @returns CertificatePage Certificate page
      * @throws ApiError
      */
     public static listCertificates({
+        instance,
         page,
         size = 50,
         sort,
         status,
         project,
     }: {
+        instance?: Identifier,
         page?: number,
         size?: number,
         /**
@@ -1749,6 +1790,7 @@ export class DefaultService {
             method: 'GET',
             url: '/certificates',
             query: {
+                'instance': instance,
                 'page': page,
                 'size': size,
                 'sort': sort,
@@ -1850,6 +1892,128 @@ export class DefaultService {
                 403: `CSRF token missing or access denied`,
                 404: `Resource not found`,
                 429: `Check already running or rate limited`,
+            },
+        });
+    }
+    /**
+     * @returns RuleWorkspace Incident targets and mail availability
+     * @throws ApiError
+     */
+    public static getRuleWorkspace({
+        projectId,
+        kind,
+        instanceId,
+    }: {
+        projectId: Identifier,
+        kind: 'RESOURCE' | 'API' | 'SSL',
+        instanceId?: string,
+    }): CancelablePromise<RuleWorkspace> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/incident-rules',
+            path: {
+                'projectId': projectId,
+            },
+            query: {
+                'kind': kind,
+                'instanceId': instanceId,
+            },
+            errors: {
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Resource not found`,
+            },
+        });
+    }
+    /**
+     * @returns RuleWorkspace Updated incident rules
+     * @throws ApiError
+     */
+    public static saveRuleWorkspace({
+        projectId,
+        kind,
+        requestBody,
+        instanceId,
+    }: {
+        projectId: Identifier,
+        kind: 'RESOURCE' | 'API' | 'SSL',
+        requestBody: TargetRule,
+        instanceId?: string,
+    }): CancelablePromise<RuleWorkspace> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/projects/{projectId}/incident-rules',
+            path: {
+                'projectId': projectId,
+            },
+            query: {
+                'kind': kind,
+                'instanceId': instanceId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Resource not found`,
+                409: `Stale rule revision`,
+            },
+        });
+    }
+    /**
+     * @returns IncidentRules Instance resource incident rules
+     * @throws ApiError
+     */
+    public static getIncidentRules({
+        projectId,
+        instanceId,
+    }: {
+        projectId: Identifier,
+        instanceId: Identifier,
+    }): CancelablePromise<IncidentRules> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/instances/{instanceId}/thresholds/rules',
+            path: {
+                'projectId': projectId,
+                'instanceId': instanceId,
+            },
+            errors: {
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Resource not found`,
+            },
+        });
+    }
+    /**
+     * @returns IncidentRules Saved incident rules
+     * @throws ApiError
+     */
+    public static saveIncidentRules({
+        projectId,
+        instanceId,
+        requestBody,
+    }: {
+        projectId: Identifier,
+        instanceId: Identifier,
+        requestBody: IncidentRules,
+    }): CancelablePromise<IncidentRules> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/projects/{projectId}/instances/{instanceId}/thresholds/rules',
+            path: {
+                'projectId': projectId,
+                'instanceId': instanceId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Resource not found`,
+                409: `Stale rule revision`,
             },
         });
     }

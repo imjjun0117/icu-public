@@ -1,0 +1,458 @@
+.xl-workspace {
+  --plot-height: clamp(192px, 28dvh, 330px);
+  --xl-blue: #407fc1;
+  --xl-red: #d57556;
+}
+[data-theme='dark'] .xl-workspace {
+  --xl-blue: #81b2e2;
+  --xl-red: #eb9f82;
+}
+.xl-workspace .ui-surface {
+  padding: 0 var(--pad);
+  min-width: 0;
+}
+.xl-workspace button:not(.ant-btn, .ui-tab, .ui-button, .dashboard-icon) {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.xl-workspace button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.xl-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.xl-summary div + div {
+  padding-left: clamp(16px, 2vw, 38px);
+  border-left: 1px solid var(--line);
+}
+.xl-summary strong {
+  display: block;
+  font-size: 21px;
+  line-height: 27px;
+  color: var(--ink);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.xl-summary small {
+  margin-left: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: normal;
+}
+.xl-workspace [data-error='true'],
+.xl-warning {
+  color: var(--alert);
+}
+.xl-tools,
+.xl-legend,
+.xl-actions,
+.xl-list-tools,
+.xl-list-tools nav,
+.xl-search,
+.xl-ms {
+  display: flex;
+  align-items: center;
+}
+.xl-tools,
+.xl-list-tools {
+  flex-wrap: wrap;
+  min-height: 54px;
+  gap: 8px 16px;
+  padding: 8px 0;
+}
+.xl-legend {
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.xl-legend span:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--xl-blue);
+  vertical-align: 1px;
+}
+.xl-legend span + span:before {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--xl-red);
+  transform: rotate(45deg);
+}
+.xl-workspace .xl-tools .xl-window {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--highlight);
+}
+.xl-actions,
+.xl-search {
+  margin-left: auto;
+  gap: 4px;
+}
+.xl-actions .ant-select {
+  width: 118px;
+}
+.xl-actions .dashboard-icon {
+  font-size: 14px;
+}
+.xl-actions .ant-select + .dashboard-icon {
+  margin-left: 5px;
+}
+.xl-plot .xlog-scatter {
+  height: var(--plot-height);
+  width: 100%;
+  min-width: 0;
+}
+.xl-plot[data-expanded='true'] .xlog-scatter {
+  height: clamp(320px, 55dvh, 750px);
+}
+.xl-empty {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 116px;
+  color: var(--muted);
+}
+.xl-list-tools nav {
+  gap: 5px;
+}
+.xl-search {
+  gap: 8px;
+}
+.xl-search .ant-input-affix-wrapper,
+.xl-search .ant-btn {
+  border: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  height: 30px;
+  font-size: 12px;
+}
+.xl-search .ant-input-affix-wrapper {
+  width: clamp(205px, 15vw, 268px);
+  padding-inline: 9px;
+  gap: 5px;
+}
+.xl-search .ant-input-prefix,
+.xl-search input::placeholder {
+  color: var(--muted);
+}
+.xl-search .ant-input-affix-wrapper:is(:hover, :focus-within),
+.xl-search .ant-btn:not(:disabled):hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+.xl-search .ant-input-affix-wrapper:focus-within {
+  box-shadow: 0 0 0 2px var(--highlight);
+}
+.xl-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: max(206px, calc(100dvh - var(--plot-height) - 320px - 2 * var(--gap)));
+  max-height: calc(
+    34px + round(down, max(168px, 100dvh - var(--plot-height) - 354px - 2 * var(--gap)), 42px)
+  );
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.xl-table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  line-height: 18px;
+  font-size: 13px;
+  text-align: left;
+}
+.xl-table :is(td, th) {
+  padding: 0 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xl-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: inherit;
+  color: var(--muted);
+  background: var(--canvas);
+  font-weight: 500;
+  height: 34px;
+  font-size: 12px;
+}
+.xl-table td {
+  height: 42px;
+  border-bottom: 1px solid var(--line);
+}
+.xl-table tbody tr {
+  cursor: pointer;
+}
+.xl-table tr:is(:hover, :focus-within, [data-selected='true']) td {
+  background: var(--highlight);
+}
+.xl-table .xl-time {
+  width: 114px;
+}
+.xl-table .xl-ip {
+  width: 18%;
+}
+.xl-table .xl-http {
+  width: 96px;
+}
+.xl-table .xl-duration {
+  width: 18%;
+}
+.xl-table .xl-more {
+  width: 26px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+.xl-table :is(td, th):nth-child(5) {
+  text-align: right;
+}
+.xl-table td:first-child,
+.xl-table td.xl-ip,
+.xl-path span {
+  color: var(--muted);
+}
+.xl-table .xl-path {
+  text-align: left;
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.xl-path span {
+  display: inline-block;
+  width: 50px;
+  font-size: 11px;
+  font-weight: 550;
+}
+.xl-ms {
+  justify-content: flex-end;
+}
+.xl-track {
+  flex: 1;
+  margin-right: auto;
+  max-width: calc(100% - 98px);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--canvas);
+}
+.xl-track i {
+  display: block;
+  background: var(--xl-blue);
+  height: 100%;
+  border-radius: inherit;
+}
+.xl-pager {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  gap: 8px;
+  min-height: 58px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.xl-pager .ui-pagination {
+  padding: 6px 0;
+}
+.xl-pager .ant-select {
+  justify-self: end;
+  width: 86px;
+}
+.xl-pager .ui-pagination .ui-button {
+  height: 28px;
+  min-height: 28px;
+  width: 28px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xl-table td {
+    transition: background-color 0.12s ease-out;
+  }
+}
+@media (max-width: 1199px) {
+  .xl-table :is(td, th) {
+    padding-inline: 8px;
+  }
+  .xl-table .xl-http {
+    width: 68px;
+  }
+  .xl-table .xl-duration {
+    width: 115px;
+  }
+  .xl-table .xl-time {
+    width: 90px;
+  }
+  .xl-table .xl-ip {
+    width: 136px;
+  }
+  .xl-track {
+    display: none;
+  }
+  .xl-table {
+    font-size: 12px;
+  }
+}
+@media (max-width: 991px) {
+  .xl-scroll {
+    max-height: clamp(242px, 38dvh, 490px);
+  }
+}
+@media (max-width: 767px) {
+  .xl-workspace {
+    --plot-height: 190px;
+  }
+  .xl-summary {
+    padding: 11px 0;
+    font-size: 11px;
+  }
+  .xl-summary div + div {
+    padding-left: 7px;
+  }
+  .xl-summary strong {
+    font-size: 17px;
+    line-height: 23px;
+  }
+  .xl-summary small {
+    margin-left: 2px;
+    font-size: 10px;
+  }
+  .xl-summary div:nth-child(2) small,
+  .xl-table .xl-ip,
+  .xl-table .xl-more,
+  .xl-path span,
+  .xl-pager > span {
+    display: none;
+  }
+  .xl-tools {
+    gap: 5px;
+    justify-content: space-between;
+  }
+  .xl-tools .xl-legend {
+    order: 3;
+    width: 100%;
+  }
+  .xl-actions {
+    gap: 0;
+  }
+  .xl-actions .ant-select {
+    width: 110px;
+    padding-inline: 4px;
+  }
+  .xl-actions .dashboard-icon {
+    width: 27px;
+  }
+  .xl-window {
+    order: 4;
+  }
+  .xl-search {
+    width: 100%;
+  }
+  .xl-search .ant-input-affix-wrapper {
+    flex: 1;
+    min-width: 0;
+  }
+  .xl-table :is(td, th) {
+    padding-inline: 4px;
+    font-size: 11.5px;
+  }
+  .xl-table .xl-http {
+    width: 44px;
+  }
+  .xl-table .xl-duration {
+    width: 85px;
+  }
+  .xl-table .xl-time {
+    width: 63px;
+  }
+  .xl-pager {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .xl-pager .ui-pagination__track {
+    gap: 2px;
+  }
+  .xl-pager .ant-select {
+    width: 74px;
+  }
+}
+@media (max-width: 450px) {
+  .xl-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+  .xl-summary div:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .xl-summary div:nth-child(2) small {
+    display: inline;
+  }
+  .xl-list-tools nav {
+    gap: 2px;
+  }
+  .xl-actions .ant-select-prefix {
+    display: none;
+  }
+  .xl-actions .ant-select {
+    width: 90px;
+  }
+  .xl-workspace .xl-list-tools button.ui-tab {
+    padding-inline: 6px;
+    font-size: 11.5px;
+  }
+}
+
+@keyframes xl-data-enter {
+  from {
+    opacity: 0.58;
+    transform: translateY(3px);
+  }
+}
+@keyframes xl-refresh {
+  to {
+    transform: rotate(180deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xl-workspace .xl-scroll tbody,
+  .xl-workspace .xl-window {
+    animation: monitoring-content-enter 140ms ease-out;
+  }
+  .xl-workspace .xl-plot[data-expanded='true'] .xlog-scatter {
+    animation: xl-data-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .xl-workspace .xl-plot[data-expanded='false'] .xlog-scatter:not(.xl-empty) {
+    animation: monitoring-content-enter 150ms ease-out;
+  }
+  .xl-workspace .xl-actions .dashboard-icon {
+    transition:
+      color 120ms ease-out,
+      background-color 120ms ease-out;
+  }
+  .xl-workspace .xl-actions [aria-busy='true'] .anticon {
+    animation: xl-refresh 260ms ease-out;
+  }
+}

@@ -26,6 +26,7 @@ public class RoleAdminController {
                 select r.role_id as "roleId",r.name,r.description,r.base_role as "baseRole",
                 r.enabled,r.builtin,count(u.username)::integer as "userCount"
                 from app_roles r left join app_users u on u.role=r.role_id
+                where r.role_id <> 'VIEWER'
                 group by r.role_id order by r.builtin desc,r.name,r.role_id
                 """);
     }
@@ -36,7 +37,8 @@ public class RoleAdminController {
     void create(@RequestBody RoleWrite value) {
         requireAdmin();
         validate(value);
-        if (!List.of("OPERATOR", "VIEWER").contains(value.baseRole())) {
+        if ("VIEWER".equals(value.roleId())
+                || !List.of("OPERATOR", "VIEWER").contains(value.baseRole())) {
             throw new IllegalArgumentException("ROLE_INVALID");
         }
         db.update(
@@ -47,10 +49,10 @@ public class RoleAdminController {
                 value.description().strip(),
                 value.baseRole(),
                 value.enabled());
-        // 신규 역할은 메뉴 권한을 부여하기 전까지 접근 차단
+        // 공통 보안공지 조회만 기본 허용
         db.update(
                 "insert into role_menu_permissions(role,menu_id,can_read,can_write) select"
-                    + " ?,menu_id,false,false from app_menus",
+                    + " ?,menu_id,menu_id = 'notices',false from app_menus",
                 value.roleId());
     }
 
@@ -133,20 +135,23 @@ public class RoleAdminController {
         for (var user : users) {
             String username = user.get("username").toString();
             String previous = user.get("role").toString();
-            String next =
-                    usernames.contains(username)
-                            ? roleId
-                            : roleId.equals(previous) ? "VIEWER" : previous;
+            // 한 계정에 역할 하나가 필수이므로 대상 역할을 명시한 이동만 허용한다.
+            if (!usernames.contains(username)) {
+                if (roleId.equals(previous)) {
+                    throw new IllegalArgumentException("USER_INVALID");
+                }
+                continue;
+            }
             // 관리자 회수는 사용자 관리에서 자기 계정·마지막 관리자 검증 후 처리
-            if ("ADMIN".equals(previous) && !"ADMIN".equals(next)) {
+            if ("ADMIN".equals(previous) && !"ADMIN".equals(roleId)) {
                 throw new IllegalArgumentException("ADMIN_ASSIGNMENT_PROTECTED");
             }
-            if (!previous.equals(next)) {
+            if (!previous.equals(roleId)) {
                 db.update(
                         "update app_users set role=?,updated_at=now() where username=?",
-                        next,
+                        roleId,
                         username);
-                if ("ADMIN".equals(next)) {
+                if ("ADMIN".equals(roleId)) {
                     db.update("delete from user_project_access where username=?", username);
                 }
             }

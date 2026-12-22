@@ -12,20 +12,17 @@ export default function WorkspaceConnection({ collapsed }: { collapsed: boolean 
     refetchInterval: 30_000,
     retry: false,
   });
-  const connected = Boolean(session.data) && !session.isError;
-  const label = session.isPending ? '연결 확인 중' : connected ? '관제 연결됨' : '관제 연결 끊김';
-  const color = session.isPending
-    ? token.colorTextTertiary
-    : connected
-      ? token.colorSuccess
-      : token.colorError;
+  if (session.data && !session.isError) {
+    return null;
+  }
+  const label = session.isPending ? '연결 확인 중' : '관제 연결 끊김';
+  const color = session.isPending ? token.colorTextTertiary : token.colorError;
   return (
     <div className="monitor-sidebar-connection" style={{ borderColor: token.colorBorderSecondary }}>
       <div className="monitor-connection-state" role="status" title={label} style={{ color }}>
         <span className="monitor-connection-dot" aria-hidden="true" />
         {!collapsed && <span>{label}</span>}
       </div>
-      {!collapsed && <small style={{ color: token.colorTextTertiary }}>MONITORING · v2</small>}
     </div>
   );
 }

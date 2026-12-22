@@ -46,8 +46,8 @@ final class DashboardStatusCauseQueryTest {
         row.put("check_category", "API");
         row.put("subject_id", "c");
         row.put("value", 850d);
-        row.put("status", "WARN");
-        row.put("result_code", null);
+        row.put("status", "DOWN");
+        row.put("result_code", "HTTP_STATUS_MISMATCH");
         when(db.queryForList(anyString())).thenReturn(List.of(row));
         var scope = new ThresholdResolver.Scope("p", "i");
         when(resolver.resolveBatch(any()))
@@ -58,13 +58,23 @@ final class DashboardStatusCauseQueryTest {
                                         Map.of(
                                                 "API_LATENCY_MS",
                                                 new ThresholdResolver.Limits(500, 1000)))));
-        Map<String, Object> cause =
-                new DashboardStatusCauseQuery(db, resolver).find(List.of()).getFirst();
+        var query = new DashboardStatusCauseQuery(db, resolver);
+        var unregistered = query.find(List.of());
+        assertEquals(List.of(), unregistered.ruleMatches());
+        Map<String, Object> cause = unregistered.all().getFirst();
         assertEquals("API", cause.get("check_category"));
         assertEquals("API_LATENCY_MS", cause.get("metric_key"));
         assertEquals(850d, cause.get("value"));
         assertEquals(500d, cause.get("warning_value"));
         assertEquals(1000d, cause.get("critical_value"));
+        when(resolver.resolveBatch(any()))
+                .thenReturn(Map.of(scope, new ThresholdResolver.Resolved(
+                        Map.of("API_LATENCY_MS", new ThresholdResolver.Limits(500, 1000, true)))));
+        var registered = query.find(List.of());
+        assertEquals("DOWN", registered.all().getFirst().get("status"));
+        assertEquals("WARN", registered.ruleMatches().getFirst().get("status"));
+        row.put("value", 499d);
+        assertEquals(List.of(), query.find(List.of()).ruleMatches());
     }
 
     private Map<String, Object> certificate(String status, Double days) {
@@ -95,6 +105,6 @@ final class DashboardStatusCauseQueryTest {
                                         Map.of(
                                                 "CERTIFICATE_DAYS",
                                                 new ThresholdResolver.Limits(30, 7)))));
-        return new DashboardStatusCauseQuery(db, resolver).find(List.of()).getFirst();
+        return new DashboardStatusCauseQuery(db, resolver).find(List.of()).all().getFirst();
     }
 }

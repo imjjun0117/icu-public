@@ -1,0 +1,19 @@
+name: Set up archived Java 7
+description: Install the pinned Azul Java 7 runtime for Collector compatibility checks
+runs:
+  using: composite
+  steps:
+    # 공식 목록에서 제외된 Java 7은 고정 아카이브와 SHA-256으로 검증
+    - shell: bash
+      run: |
+        curl --fail --silent --show-error --location --retry 3 \
+          https://cdn.azul.com/zulu/bin/zulu7.56.0.11-ca-jdk7.0.352-linux_x64.tar.gz \
+          --output "$RUNNER_TEMP/zulu-jdk7.tar.gz"
+        printf '%s  %s\n' \
+          8a7387c1ed151474301b6553c6046f865dc6c1e1890bcf106acc2780c55727c8 \
+          "$RUNNER_TEMP/zulu-jdk7.tar.gz" | sha256sum --check
+    - uses: actions/setup-java@v5
+      with:
+        distribution: jdkfile
+        java-version: "7.0.352"
+        jdk-file: ${{ runner.temp }}/zulu-jdk7.tar.gz

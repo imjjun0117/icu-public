@@ -61,7 +61,7 @@ class SmtpSettingsIntegrationTest {
         return """
         {"host":"localhost","port":%d,"security":"%s","authentication":%s,
         "username":"monitor@example.com","password":"%s","senderEmail":"monitor@example.com",
-        "senderName":"Monitoring","enabled":true}
+        "senderName":"ICU","enabled":true}
         """
                 .formatted(port, security, auth, password);
     }
@@ -112,7 +112,7 @@ class SmtpSettingsIntegrationTest {
                         "monitor@example.com",
                         "",
                         "monitor@example.com",
-                        "Monitoring",
+                        "ICU",
                         true);
         var sender = controller.sender(write);
         assertEquals("short-pass", sender.getPassword());

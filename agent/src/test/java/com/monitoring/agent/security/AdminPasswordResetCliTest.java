@@ -83,6 +83,8 @@ class AdminPasswordResetCliTest {
             create table app_users(
               username varchar(100) primary key,
               password_hash varchar(100) not null,
+              password_state varchar(16) not null default 'PERMANENT',
+              security_version bigint not null default 0,
               role varchar(20) not null default 'ADMIN',
               enabled boolean not null default true
             )

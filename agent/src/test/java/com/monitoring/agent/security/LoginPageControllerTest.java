@@ -15,7 +15,7 @@ class LoginPageControllerTest {
         CsrfToken csrf = new DefaultCsrfToken("X-CSRF-TOKEN", "_csrf", "\"><script>alert(1)</script>");
         request.setAttribute(CsrfToken.class.getName(), csrf);
 
-        String html = new LoginPageController().login(request);
+        String html = new LoginPageController(null, null).login(request);
 
         assertTrue(html.contains("<form method=\"post\" action=\"/api/v1/session/login\""));
         assertTrue(html.contains("name=\"_csrf\" value=\"&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;\""));
@@ -35,7 +35,7 @@ class LoginPageControllerTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("error", "<script>alert(1)</script>");
 
-        String html = new LoginPageController().login(request);
+        String html = new LoginPageController(null, null).login(request);
 
         assertTrue(html.contains("data-login-error=\"true\""));
         assertTrue(html.contains("role=\"alert\">아이디 또는 비밀번호를 확인해 주세요."));

@@ -55,8 +55,8 @@ class IncidentPostgresTest {
                 """
                 insert into instances(
                     project_id, instance_id, display_name, agent_base_url,
-                    token_ciphertext, token_iv, last_seen_at)
-                values ('p', 'i', 'Instance', 'https://test.invalid', '\\x00', '\\x00', now())
+                    token_ciphertext, token_iv, last_seen_at, transport_mode)
+                values ('p', 'i', 'Instance', 'https://test.invalid', '\\x00', '\\x00', now(), 'WSS')
                 """);
         db.update(
                 """
@@ -120,6 +120,16 @@ class IncidentPostgresTest {
     }
 
     @Test
+    void stoppingCollectionClosesExistingIncidentsWithoutRaisingStaleOnes() {
+        reconcile();
+        long id = id();
+        db.update("update instances set transport_mode='NONE', last_seen_at=now()-interval '1 day'");
+        reconcile();
+        assertEquals("MONITORING_STOPPED", query.get(id, false).get("state"));
+        assertEquals(0, query.list(null, "ACTIVE", 0, 50).total());
+    }
+
+    @Test
     void certificateCauseChangesKeepTheSameIncident() {
         status("UP");
         db.update(
@@ -130,6 +140,11 @@ class IncidentPostgresTest {
                 """);
         db.update(
                 """
+                insert into incident_target_rules(project_id,certificate_target_id,enabled,failures,expiry_days)
+                values ('p',1,true,1,7)
+                """);
+        db.update(
+                """
                 insert into certificate_latest(
                     certificate_target_id, days_remaining, chain_valid, hostname_valid,
                     signature_algorithm, status, checked_at)
@@ -137,11 +152,11 @@ class IncidentPostgresTest {
                 """);
         reconcile();
         long id = id();
-        db.update("update certificate_latest set chain_valid = true, days_remaining = 1");
+        db.update("update certificate_latest set chain_valid = true, days_remaining = 1, checked_at = now()");
         reconcile();
         assertEquals(1, count("incidents"));
         assertEquals("OPEN", query.get(id, false).get("state"));
-        db.update("update certificate_latest set days_remaining = 90, status = 'UP'");
+        db.update("update certificate_latest set days_remaining = 90, status = 'UP', checked_at = now()");
         reconcile();
         assertEquals("RECOVERED", query.get(id, false).get("state"));
     }
@@ -236,6 +251,62 @@ class IncidentPostgresTest {
         assertEquals(8192, logs.getFirst().get("text").toString().length());
         assertEquals(1, ((List<?>) full.get("changes")).size());
         assertFalse(full.toString().contains("secret"));
+    }
+
+    @Test
+    void resourceRulesRequireContinuousSamplesAndRespectDisabledRules() {
+        status("UP");
+        db.update("""
+                insert into instance_incident_rules
+                    (project_id,instance_id,metric_key,enabled,threshold_percent,duration_minutes,revision,changed_at)
+                values ('p','i','SYSTEM_CPU',true,90,5,1,now()-interval '1 hour'),
+                       ('p','i','COLLECTION',false,null,3,1,now()-interval '1 hour')
+                """);
+        db.update("""
+                insert into instance_snapshot_latest
+                    (project_id,instance_id,central_received_at,agent_observed_at,status,system_cpu_ratio)
+                select project_id,instance_id,last_seen_at,last_seen_at,'UP',.9 from instances
+                """);
+        db.update("""
+                insert into instance_metric_samples(project_id,instance_id,sampled_at,system_cpu_ratio)
+                select project_id,instance_id,last_seen_at - s * interval '1 minute',.90
+                from instances cross join generate_series(0,7) s where s<>2
+                """);
+        reconcile();
+        assertEquals(0, count("incidents"));
+        db.update("""
+                insert into instance_metric_samples(project_id,instance_id,sampled_at,system_cpu_ratio)
+                select project_id,instance_id,last_seen_at - interval '2 minutes',.89 from instances
+                """);
+        reconcile();
+        assertEquals(0, count("incidents"));
+        db.update("update instance_metric_samples set system_cpu_ratio=.90");
+        db.update("update instance_incident_rules set duration_minutes=8 where metric_key='SYSTEM_CPU'");
+        reconcile();
+        assertEquals(0, count("incidents"));
+        db.update("update instance_incident_rules set duration_minutes=5 where metric_key='SYSTEM_CPU'");
+        reconcile();
+        reconcile();
+        assertEquals(1, count("incidents"));
+        long cpu = id();
+        assertEquals(1, query.inbox("p", "i", "PENDING", 7, 0, 10).total());
+        assertEquals(0, query.inbox("p", "other", "ALL", 7, 0, 10).total());
+        db.update("""
+                update incidents set resolution='RESOLVED', resolved_at=now(),
+                    resolved_by='operator', resolution_note='작업 완료'
+                """);
+        reconcile();
+        assertEquals(1, count("incidents"));
+        assertEquals(0, query.inbox("p", "i", "PENDING", 7, 0, 10).total());
+        assertEquals(1, query.inbox("p", "i", "RESOLVED", 7, 0, 10).total());
+        db.update("update instance_incident_rules set enabled=false");
+        db.update("update instances set last_seen_at=now()-interval '4 minutes'");
+        reconcile();
+        assertEquals("MONITORING_STOPPED", query.get(cpu, false).get("state"));
+        assertEquals(1, count("incidents"));
+        db.update("update instance_incident_rules set enabled=true where metric_key='COLLECTION'");
+        reconcile();
+        assertEquals(2, count("incidents"));
     }
 
     private void reconcile() {

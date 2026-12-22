@@ -1,19 +1,23 @@
 package com.monitoring.collector.servlet;
 
+import static org.junit.Assert.*;
+
 import com.monitoring.collector.CollectorConnection;
 import com.monitoring.collector.LogReader;
 import com.monitoring.collector.MonitorCollectorBuilder;
 import com.monitoring.collector.MonitorRuntime;
+
+import org.junit.Test;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
+
 import javax.servlet.*;
 import javax.servlet.http.*;
-import org.junit.Test;
-import static org.junit.Assert.*;
 
 public class XlogFilterTest {
     @Test
@@ -62,6 +66,12 @@ public class XlogFilterTest {
                                 if ("getContextPath".equals(method.getName())) {
                                     return "";
                                 }
+                                if ("getRemoteAddr".equals(method.getName())) {
+                                    return "2001:db8::1";
+                                }
+                                if ("getRemoteAddr".equals(method.getName())) {
+                                    return "2001:db8::1";
+                                }
                                 if ("getMethod".equals(method.getName())) {
                                     return "POST";
                                 }
@@ -105,7 +115,9 @@ public class XlogFilterTest {
             listener[0].onComplete(new AsyncEvent(async));
             listener[0].onComplete(new AsyncEvent(async));
             assertEquals(1, queue(connection).size());
-            assertEquals(202, queue(connection).poll().get("status"));
+            Map<String, Object> event = queue(connection).poll();
+            assertEquals(202, event.get("status"));
+            assertEquals("2001:db8::1", event.get("client_ip"));
         } finally {
             connection.destroy();
             runtime.shutdown();
@@ -149,8 +161,17 @@ public class XlogFilterTest {
                                 if ("getContextPath".equals(method.getName())) {
                                     return "";
                                 }
+                                if ("getRemoteAddr".equals(method.getName())) {
+                                    return "203.0.113.7";
+                                }
+                                if ("getRemoteAddr".equals(method.getName())) {
+                                    return "203.0.113.7";
+                                }
                                 if ("getMethod".equals(method.getName())) {
                                     return "GET";
+                                }
+                                if ("getServletPath".equals(method.getName())) {
+                                    return "/sample";
                                 }
                                 if ("isAsyncStarted".equals(method.getName())) {
                                     return false;
@@ -175,10 +196,12 @@ public class XlogFilterTest {
                                 return null;
                             }
                         });
+        final java.util.concurrent.atomic.AtomicInteger applicationCalls = new java.util.concurrent.atomic.AtomicInteger();
         FilterChain chain =
                 new FilterChain() {
                     public void doFilter(ServletRequest req, ServletResponse res) {
-                        ((HttpServletResponse) res).setStatus(403);
+                        applicationCalls.incrementAndGet();
+                        ((HttpServletResponse) res).setStatus(200);
                     }
                 };
         try {
@@ -188,14 +211,25 @@ public class XlogFilterTest {
             field("xlogEnabled").set(connection, true);
             filter.doFilter(request, response, chain);
             Map<String, Object> event = queue(connection).poll();
-            assertEquals(5, event.size());
+            assertEquals(6, event.size());
+            assertEquals("203.0.113.7", event.get("client_ip"));
             assertEquals("/sample", event.get("path"));
-            assertEquals(403, event.get("status"));
+            assertEquals(200, event.get("status"));
             assertEquals("GET", event.get("method"));
             assertTrue(((Long) event.get("duration_ms")) >= 0);
+            field("blockedIps").set(connection, java.util.Collections.singleton("203.0.113.7"));
+            filter.doFilter(request, response, chain);
+            assertEquals(403, queue(connection).poll().get("status"));
+            assertEquals(2, applicationCalls.get());
             connection.stop();
             filter.doFilter(request, response, chain);
+            assertEquals(403, finalStatus.get());
+            assertEquals(2, applicationCalls.get());
             assertEquals(0, queue(connection).size());
+            field("blockedIps").set(connection, java.util.Collections.emptySet());
+            filter.doFilter(request, response, chain);
+            assertEquals(200, finalStatus.get());
+            assertEquals(3, applicationCalls.get());
         } finally {
             connection.destroy();
             runtime.shutdown();

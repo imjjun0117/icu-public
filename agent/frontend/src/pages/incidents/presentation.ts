@@ -25,8 +25,21 @@ const metrics: Record<string, string> = {
   API_LATENCY_MS: 'API 응답시간',
   CERTIFICATE_DAYS: '인증서 만료',
 };
+export function isApiCheckFailure(observation: Incident['first_observation']) {
+  if (observation.kind === 'CHECK' && observation.rule_reason)
+    return observation.critical_value == null;
+  return (
+    observation.kind === 'CHECK' &&
+    observation.metric_key === 'API_LATENCY_MS' &&
+    !!observation.result_code &&
+    observation.result_code !== 'HTTP_ASSERTIONS_PASSED' &&
+    (observation.status === 'DOWN' || observation.status === 'WARN')
+  );
+}
 export function incidentTitle(incident: Incident) {
-  const name = metrics[incident.metric_key ?? ''] ?? incidentKinds[incident.kind];
+  const name = isApiCheckFailure(incident.first_observation)
+    ? 'API 점검'
+    : (metrics[incident.metric_key ?? ''] ?? incidentKinds[incident.kind]);
   return incident.subject_name ? `${name} · ${incident.subject_name}` : name;
 }
 export function incidentDuration(incident: Incident) {
@@ -63,6 +76,9 @@ export function observationValue(metric: string | null, value: number | null) {
 export function observationSummary(observation: Incident['latest_observation']) {
   if (!observation.status || observation.status === 'UNKNOWN') {
     return '최근 상태를 확인하지 못했습니다.';
+  }
+  if (isApiCheckFailure(observation)) {
+    return checkFailure(observation.result_code, observation.subject_id ?? '');
   }
   if (observation.metric_key && observation.value != null) {
     const threshold =

@@ -13,7 +13,12 @@ test('native login survives a blocked React bundle and submits bad then good cre
   await page.route('**/assets/login.js', (route) => route.abort());
   await page.goto('/login');
   await expect(page.locator('#login-root .native-login-fields')).toBeVisible();
-  await expect(page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' })).toHaveCount(1);
+  await expect(page.locator('#username')).toHaveAttribute('placeholder', '아이디를 입력하세요');
+  await expect(page.locator('#password')).toHaveAttribute('placeholder', '비밀번호를 입력하세요');
+  await expect(page.getByRole('img', { name: 'ICU' })).toBeVisible();
+  await expect(page.locator('.login-entry a[target="_blank"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '회원가입' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '로그인' })).toHaveCount(1);
   await expect(page.locator('input[name="_csrf"]')).not.toHaveValue('');
   await expect(page.getByRole('textbox', { name: '아이디' })).toBeVisible();
   await expect(page.getByLabel('비밀번호')).toBeVisible();
@@ -25,7 +30,7 @@ test('native login survives a blocked React bundle and submits bad then good cre
   await page.getByRole('button', { name: '로그인' }).click();
   await expect(page).toHaveURL(/\/login\?error(?:=|$)/);
   await expect(page.getByRole('alert')).toHaveText('아이디 또는 비밀번호를 확인해 주세요.');
-  await expect(page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: '로그인' })).toHaveCount(1);
 
   await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
   await page.getByLabel('비밀번호').fill(credentials.password);
@@ -63,12 +68,16 @@ for (const width of [320, 390, 1024, 1440]) {
       await page.goto('/login');
       await expect(page.locator('#login-root .login-form-content')).toBeVisible();
       await expect(page.locator('#login-root .native-login-fields')).toHaveCount(0);
-      await expect(page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' })).toHaveCount(1);
+      await expect(page.getByRole('heading', { name: '로그인' })).toHaveCount(1);
       await expect(page.locator('input[name="_csrf"]')).not.toHaveValue('');
-      await expect(page.locator('.login-brand')).toHaveText('Monitoring');
+      await expect(page.getByRole('img', { name: 'ICU' })).toBeVisible();
       await expect(page.locator('.login-theme-toggle')).toHaveText('');
       await expect(page.locator('.login-description, .login-access-note')).toHaveCount(0);
-      await expect(page.locator('input[placeholder]')).toHaveCount(2);
+      await expect(page.locator('#username')).toHaveAttribute('placeholder', '아이디를 입력하세요');
+      await expect(page.locator('#password')).toHaveAttribute(
+        'placeholder',
+        '비밀번호를 입력하세요',
+      );
       await page.evaluate(() => document.fonts.ready);
       const layout = await page.evaluate(() => {
         const content = document.querySelector('.login-content')!.getBoundingClientRect();

@@ -24,7 +24,8 @@ public final class DashboardController {
     Map<String, Object> dashboard(
             @RequestParam(name = "period", defaultValue = "24h") String period,
             @RequestParam(name = "project", defaultValue = "") String project,
-            @RequestParam(name = "instance", defaultValue = "") String instance) {
-        return query.dashboard(period, project, instance);
+            @RequestParam(name = "instance", defaultValue = "") String instance,
+            @RequestParam(name = "include_history", defaultValue = "true") boolean includeHistory) {
+        return query.dashboard(period, project, instance, includeHistory);
     }
 }

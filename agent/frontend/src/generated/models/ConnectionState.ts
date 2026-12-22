@@ -4,16 +4,13 @@
 /* eslint-disable */
 export type ConnectionState = {
     state: string;
-    mode?: ConnectionState.mode;
+    /**
+     * Whether the instance may initiate and restore its Collector connection.
+     */
+    connection_enabled: boolean;
     xlog_enabled?: boolean;
     reason?: string;
     dropped?: number;
     last_received_at?: string;
 };
-export namespace ConnectionState {
-    export enum mode {
-        HTTP = 'HTTP',
-        WSS = 'WSS',
-    }
-}
 

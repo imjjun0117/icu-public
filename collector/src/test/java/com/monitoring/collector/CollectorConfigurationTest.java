@@ -16,12 +16,14 @@ public class CollectorConfigurationTest {
         properties.setProperty(
                 "monitor.central.url", "wss://monitor.example.com/collector/connect");
         properties.setProperty("monitor.log.allowed-roots", "/var/log/tomcat");
+        properties.setProperty("monitor.ip-blocking.enabled", "true");
         properties.setProperty("checking.token", "private-project-token");
         MonitorCollectorBuilder builder = new MonitorCollectorBuilder().configuration(properties);
         CollectorConfiguration configuration = new CollectorConfiguration(null, null);
         configuration.override(builder.configuration());
         assertEquals("wss://monitor.example.com/collector/connect", configuration.websocketUrl());
         assertEquals("/var/log/tomcat", configuration.get("monitor.log.allowed-roots", ""));
+        assertEquals("true", configuration.get("monitor.ip-blocking.enabled", "false"));
         assertFalse(builder.configuration().containsKey("checking.token"));
         properties.setProperty("monitor.central.url", "ws://remote.example/collector/connect");
         configuration.override(
@@ -112,7 +114,7 @@ public class CollectorConfigurationTest {
                                             throws Exception {
                                         if ("getResourceAsStream".equals(method.getName())) {
                                             assertEquals(
-                                                    "/WEB-INF/dcp/properties/monitor.properties",
+                                                    "/WEB-INF/sample/properties/monitor.properties",
                                                     args[0]);
                                             return new ByteArrayInputStream(
                                                     text.getBytes("ISO-8859-1"));
@@ -120,6 +122,6 @@ public class CollectorConfigurationTest {
                                         return null;
                                     }
                                 });
-        return new CollectorConfiguration(context, "/WEB-INF/dcp/properties/monitor.properties");
+        return new CollectorConfiguration(context, "/WEB-INF/sample/properties/monitor.properties");
     }
 }

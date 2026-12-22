@@ -105,6 +105,84 @@ public class InstanceThresholdController {
                 metrics);
     }
 
+    private static final Set<String> RULE_KEYS =
+            Set.of("SYSTEM_CPU", "PHYSICAL_MEMORY", "JVM_HEAP", "DISK", "DB_POOL", "COLLECTION");
+
+    record Rule(String metric, Boolean enabled, Double percent, Number minutes, List<RuleMail> mail) {}
+
+    record Rules(Integer revision, List<Rule> rules, Integer gapSeconds) {}
+
+    @GetMapping("/rules")
+    Rules rules(
+            @PathVariable("projectId") String projectId,
+            @PathVariable("instanceId") String instanceId) {
+        int poll = ((Number) instance(projectId, instanceId).get("poll_interval_seconds")).intValue();
+        var rows = db.queryForList(
+                """
+                select metric_key, enabled, threshold_percent, duration_minutes, revision, mail::text
+                from instance_incident_rules where project_id=? and instance_id=?
+                order by metric_key
+                """, projectId, instanceId);
+        int revision = rows.isEmpty() ? 0 : (int) rows.getFirst().get("revision");
+        return new Rules(revision, rows.stream().map(row -> new Rule(
+                (String) row.get("metric_key"),
+                (Boolean) row.get("enabled"),
+                row.get("threshold_percent") instanceof Number n ? n.doubleValue() : null,
+                (int) row.get("duration_minutes"), RuleMail.read(json, row.get("mail")))).toList(), Math.max(60, poll * 3));
+    }
+
+    @PutMapping("/rules")
+    @Transactional
+    Rules saveRules(
+            @PathVariable("projectId") String projectId,
+            @PathVariable("instanceId") String instanceId,
+            @RequestBody Rules value) {
+        if (value == null || value.revision() == null || value.rules() == null
+                || value.rules().size() != RULE_KEYS.size()) {
+            throw new IllegalArgumentException("INCIDENT_RULE_INVALID");
+        }
+        var remaining = new LinkedHashSet<>(RULE_KEYS);
+        for (Rule rule : value.rules()) {
+            if (rule == null || !remaining.remove(rule.metric()) || rule.enabled() == null
+                    || rule.minutes() == null || rule.minutes().doubleValue() != rule.minutes().intValue()
+                    || rule.minutes().intValue() < 1 || rule.minutes().intValue() > 1440
+                    || ("COLLECTION".equals(rule.metric())
+                            ? rule.percent() != null
+                            : rule.percent() == null || !Double.isFinite(rule.percent())
+                                    || rule.percent() < 0.01 || rule.percent() > 100)) {
+                throw new IllegalArgumentException("INCIDENT_RULE_INVALID");
+            }
+        }
+        instance(projectId, instanceId);
+        db.queryForList("select 1 from instances where project_id=? and instance_id=? for update",
+                projectId, instanceId);
+        if (!rules(projectId, instanceId).revision().equals(value.revision())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "INCIDENT_RULE_CHANGED");
+        }
+        for (Rule rule : value.rules()) {
+            RuleMail.validate(rule.mail(), false, null);
+            db.update(
+                    """
+                    insert into instance_incident_rules as r
+                        (project_id,instance_id,metric_key,enabled,threshold_percent,duration_minutes,revision,mail)
+                    values (?,?,?,?,?,?,?,coalesce(?::jsonb,'[]'))
+                    on conflict (project_id,instance_id,metric_key) do update
+                    set enabled=excluded.enabled, threshold_percent=excluded.threshold_percent,
+                        duration_minutes=excluded.duration_minutes, revision=excluded.revision,
+                        mail=case when ? then excluded.mail else r.mail end,
+                        mail_since=case when ? and r.mail is distinct from excluded.mail
+                            then now() else r.mail_since end,
+                        changed_at=case when (r.enabled,r.threshold_percent,r.duration_minutes)
+                            is distinct from (excluded.enabled,excluded.threshold_percent,excluded.duration_minutes)
+                            then now() else r.changed_at end
+                    """, projectId, instanceId, rule.metric(), rule.enabled(),
+                    rule.percent(), rule.minutes().intValue(), value.revision() + 1,
+                    rule.mail() == null ? null : json.writeValueAsString(rule.mail()),
+                    rule.mail() != null, rule.mail() != null);
+        }
+        return rules(projectId, instanceId);
+    }
+
     @GetMapping("/certificates")
     List<CertificateChoice> certificates(
             @PathVariable("projectId") String projectId,
@@ -397,6 +475,7 @@ public class InstanceThresholdController {
                 select
                     p.display_name as project_name
                     ,i.display_name as instance_name
+                    ,i.poll_interval_seconds
                 from instances i
                 join projects p using(project_id)
                 where

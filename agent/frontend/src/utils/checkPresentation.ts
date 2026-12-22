@@ -26,8 +26,8 @@ export function checkOutcome(
   check: Pick<ApiCheck, 'result_code' | 'message' | 'check_id' | 'details'>,
 ) {
   const code = check.result_code || check.message || '';
-  if (check.check_id === 'sms-seesaw' && code === 'HTTP_ASSERTIONS_PASSED') {
-    return '시소톡 서버에서 HTTPS 응답을 받았습니다. 문자 발송·계정 인증·잔액 조회가 정상이라는 뜻은 아닙니다.';
+  if (check.check_id === 'sms-provider' && code === 'HTTP_ASSERTIONS_PASSED') {
+    return '문자 서비스 서버에서 HTTPS 응답을 받았습니다. 문자 발송·계정 인증·잔액 조회가 정상이라는 뜻은 아닙니다.';
   }
   if (
     check.check_id === 'popbill' &&

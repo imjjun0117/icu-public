@@ -1,10 +1,22 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import LoginPage from './LoginPage';
 
 afterEach(cleanup);
 
 describe('Spring login UI', () => {
+  it('requires a new password and confirmation on first login', () => {
+    window.history.replaceState({}, '', '/password-change');
+    try {
+      render(<LoginPage />);
+      expect(document.querySelector('form')).toHaveAttribute('action', '/password-change');
+      expect(document.querySelectorAll('input[autocomplete="new-password"]')).toHaveLength(2);
+      expect(screen.queryByLabelText('아이디')).toBeNull();
+    } finally {
+      window.history.replaceState({}, '', '/login');
+    }
+  });
+
   it('renders official controls in a native same-origin POST form', () => {
     document.body.innerHTML = '<div id="login-root"></div>';
     document.head.innerHTML = '<meta name="_csrf" content="test-token">';
@@ -19,14 +31,13 @@ describe('Spring login UI', () => {
       'autocomplete',
       'username',
     );
-    expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAttribute(
-      'placeholder',
-      '아이디를 입력해주세요',
-    );
+    expect(screen.getByRole('heading', { name: '로그인' })).toBeVisible();
+    expect(screen.getByLabelText('아이디')).toHaveAttribute('placeholder', '아이디를 입력하세요');
     expect(screen.getByLabelText('비밀번호')).toHaveAttribute(
       'placeholder',
-      '비밀번호를 입력해주세요',
+      '비밀번호를 입력하세요',
     );
+    expect(screen.queryByRole('link', { name: '회원가입' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('비밀번호')).toHaveAttribute('name', 'password');
     expect(screen.getByLabelText('비밀번호')).toHaveAttribute('autocomplete', 'current-password');
     expect(screen.getByRole('button', { name: '로그인' })).toHaveAttribute('type', 'submit');
@@ -58,20 +69,5 @@ describe('Spring login UI', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(localStorage.getItem('monitoring.theme')).toBe('dark');
     localStorage.removeItem('monitoring.theme');
-  });
-
-  it('pauses decorative motion while the login tab is hidden', () => {
-    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-    try {
-      render(<LoginPage />);
-      hidden.mockReturnValue(true);
-      fireEvent(document, new Event('visibilitychange'));
-      expect(document.documentElement).toHaveAttribute('data-login-paused');
-      hidden.mockReturnValue(false);
-      fireEvent(document, new Event('visibilitychange'));
-      expect(document.documentElement).not.toHaveAttribute('data-login-paused');
-    } finally {
-      hidden.mockRestore();
-    }
   });
 });

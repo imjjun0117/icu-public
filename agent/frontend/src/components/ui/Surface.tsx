@@ -1,6 +1,7 @@
 // 제목·동작·본문을 동일한 기준선으로 배치하는 공통 표면
 import type { HTMLAttributes, ReactNode } from 'react';
 import '../../styles/ui.css';
+import './compact.css';
 
 type SurfaceProps = Omit<HTMLAttributes<HTMLElement>, 'title'> & {
   title?: ReactNode;

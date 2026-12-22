@@ -10,5 +10,7 @@ export type ManagedMenu = {
     enabled: boolean;
     canRead: boolean;
     canWrite: boolean;
+    parentId?: string | null;
+    targetId?: string | null;
 };
 

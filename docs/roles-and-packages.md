@@ -1,5 +1,7 @@
 # Agent와 Collector
 
+처음 적용한다면 [Collector 개념과 실제 SM 프로젝트 적용 가이드](sm-project-integration.md)부터 확인하세요.
+
 | 구성 | 역할 | 모듈 | Java 패키지 | 빌드 산출물 |
 |---|---|---|---|---|
 | Agent | 중앙 수집 서버와 대시보드 | `agent` | `com.monitoring.agent` | `agent/target/agent-0.1.0-SNAPSHOT.jar` |

@@ -88,7 +88,10 @@ async function captureResponsive(
       await page.setViewportSize({ width, height: 900 });
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-theme', appearance);
-      if ((screen === 'xlog-list' || screen === 'instance-xlog') && fixture) {
+      if (screen === 'xlog-list' && fixture) {
+        await page.getByRole('textbox', { name: '요청 경로 또는 IP 검색' }).fill(fixture);
+        await expect(page.locator('.xl-table tbody tr')).toHaveCount(6);
+      } else if (screen === 'instance-xlog' && fixture) {
         const filteredResponse = page.waitForResponse((response) => {
           const url = new URL(response.url());
           return url.pathname === '/api/v1/xlog' && url.searchParams.get('path') === fixture;
@@ -382,16 +385,9 @@ test('XLog scatter click selects a real request and mouse drag zooms time', asyn
     expect(inserted).toBe(6);
     await page.setViewportSize({ width: 1440, height: 900 });
     await login(page);
-    const response = page.waitForResponse((received) => {
-      const url = new URL(received.url());
-      return url.pathname === '/api/v1/xlog' && url.searchParams.get('path') === fixture;
-    });
     await page.goto('/xlog?project=sample-b&instance=local-02&minutes=60');
-    await page.getByRole('textbox', { name: '요청 경로 검색' }).fill(fixture);
-    const data = await response;
-    expect(data.ok()).toBe(true);
-    const body = (await data.json()) as { items: Array<{ payload: { path: string } }> };
-    expect(body.items).toHaveLength(6);
+    await page.getByRole('textbox', { name: '요청 경로 또는 IP 검색' }).fill(fixture);
+    await expect(page.locator('.xl-table tbody tr')).toHaveCount(6);
     await expect(page.getByRole('img', { name: 'XLog 요청 응답시간 분포 차트' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'XLog 요청 목록' }).getByRole('row')).toHaveCount(
       7,
@@ -421,6 +417,7 @@ test('XLog scatter click selects a real request and mouse drag zooms time', asyn
     const modal = page.getByRole('dialog', { name: '요청 정보' });
     await expect(modal).toContainText(`/${fixture}/4`);
     await modal.getByRole('button', { name: '닫기' }).last().click();
+    await expect(modal).toBeHidden();
     const before = await chart.evaluate(async (element) => {
       const resource = performance
         .getEntriesByType('resource')
@@ -433,12 +430,9 @@ test('XLog scatter click selects a real request and mouse drag zooms time', asyn
       );
     });
     await chart.screenshot({ path: resolve(screenshotDirectory, 'xlog-scatter-before-zoom.png') });
-    // 슬라이더 왼쪽 핸들(차트 grid 좌측 62px + 손잡이 4px)을 실제 마우스로 드래그
-    await page.mouse.move(chartBox.x + 66, chartBox.y + chartBox.height - 14);
+    await page.mouse.move(chartBox.x + chartBox.width * 0.25, chartBox.y + 70);
     await page.mouse.down();
-    await page.mouse.move(chartBox.x + chartBox.width * 0.32, chartBox.y + chartBox.height - 14, {
-      steps: 12,
-    });
+    await page.mouse.move(chartBox.x + chartBox.width * 0.75, chartBox.y + 70, { steps: 12 });
     await page.mouse.up();
     await expect
       .poll(async () =>
@@ -486,7 +480,7 @@ test('XLog scatter click selects a real request and mouse drag zooms time', asyn
         return (
           received.request().method() === 'GET' &&
           url.pathname === '/api/v1/xlog' &&
-          url.searchParams.get('path') === fixture
+          url.searchParams.get('project') === 'sample-b'
         );
       },
       { timeout: 15_000 },
@@ -499,7 +493,7 @@ test('XLog scatter click selects a real request and mouse drag zooms time', asyn
     expect(Math.abs(refreshedWindow.start - selectedWindow.start)).toBeLessThan(1_000);
     expect(Math.abs(refreshedWindow.end - selectedWindow.end)).toBeLessThan(1_000);
     await chart.screenshot({ path: resolve(screenshotDirectory, 'xlog-scatter-after-zoom.png') });
-    await captureResponsive(page, 'xlog-list', '.xlog-list-panel', fixture);
+    await captureResponsive(page, 'xlog-list', '.xl-list', fixture);
     await page.goto('/projects/sample-b/instances/local-02?tab=xlog');
     await captureResponsive(page, 'instance-xlog', '.xlog-list-panel', fixture);
   } finally {

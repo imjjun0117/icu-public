@@ -22,12 +22,12 @@ class SampleFixtureSeederTest {
         when(cipher.encrypt(anyString()))
                 .thenReturn(new TokenCipher.EncryptedToken(new byte[32], new byte[12]));
 
-        new SampleFixtureSeeder(db, cipher, "explicit-test-token-value-32-bytes", 18181).run();
+        new SampleFixtureSeeder(db, cipher, "explicit-test-token-value-32-bytes", 18181, "NONE").run();
 
         verify(db).update(anyString(), eq("sample-a"), eq("local-01"), anyString(),
-                eq("local"), eq("http://127.0.0.1:18181"), any(), any(), eq(true));
+                eq("local"), eq("http://127.0.0.1:18181"), any(), any(), eq(true), eq("NONE"));
         verify(db).update(anyString(), eq("sample-b"), eq("local-02"), anyString(),
-                eq("local"), eq("http://127.0.0.1:18184"), any(), any(), eq(true));
+                eq("local"), eq("http://127.0.0.1:18184"), any(), any(), eq(true), eq("NONE"));
 
         verify(cipher, times(4)).encrypt("explicit-test-token-value-32-bytes");
         verify(db, times(6)).update(anyString(), any(Object[].class));
@@ -36,7 +36,7 @@ class SampleFixtureSeederTest {
     @Test
     void enabledSeederFailsClosedWhenTokenIsMissing() {
         SampleFixtureSeeder seeder =
-                new SampleFixtureSeeder(mock(JdbcTemplate.class), mock(TokenCipher.class), "", 18081);
+                new SampleFixtureSeeder(mock(JdbcTemplate.class), mock(TokenCipher.class), "", 18081, "NONE");
         assertThrows(IllegalStateException.class, seeder::run);
     }
 }

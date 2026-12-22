@@ -102,7 +102,9 @@ for (const appearance of ['light', 'dark'] as const) {
     for (const width of [1440, 1920, 2560, 1024, 390]) {
       await page.setViewportSize({ width, height: 1024 });
       await page.goto('/incidents?project=example');
-      await expect(page.getByRole('region', { name: '장애 처리 현황' })).toBeVisible();
+      await expect(page.getByRole('region', { name: '장애 처리 현황' })).toBeVisible({
+        timeout: 15_000,
+      });
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await expect(page.getByRole('heading', { name: '장애 관리대장', level: 1 })).toHaveCount(1);
@@ -122,8 +124,8 @@ for (const appearance of ['light', 'dark'] as const) {
         expect(geometry.heading.x).toBe(256);
         expect(geometry.heading.y).toBe(95);
         expect(geometry.summary).toMatchObject({ x: 256, y: 179, width: width - 288, height: 102 });
-        expect(geometry.toolbar).toMatchObject({ x: 256, y: 297, height: 57 });
-        expect(geometry.list).toMatchObject({ x: 256, y: 370 });
+        expect(geometry.toolbar).toMatchObject({ x: 256, y: 297, height: 64 });
+        expect(geometry.list).toMatchObject({ x: 256, y: 377 });
         expect(geometry.list.height).toBe(583);
         await expect(page.locator('tbody tr')).toHaveCount(5);
         const heights = await page
@@ -136,6 +138,23 @@ for (const appearance of ['light', 'dark'] as const) {
         expect(geometry.toolbar).toMatchObject({ x: 16, y: 274, width: 358, height: 90 });
         expect((await page.locator('.incident-state-filters').boundingBox())!.width).toBe(358);
         expect(geometry.list.y).toBe(380);
+        const filterStyles = await page
+          .locator('.incident-state-filter[aria-pressed="true"]')
+          .evaluate((element) => {
+            const style = getComputedStyle(element);
+            return { color: style.color, background: style.backgroundColor };
+          });
+        expect(filterStyles.color).toBe(
+          appearance === 'light' ? 'rgb(91, 33, 182)' : 'rgb(221, 209, 255)',
+        );
+        expect(filterStyles.background).toBe(
+          appearance === 'light' ? 'rgba(124, 58, 237, 0.1)' : 'rgba(149, 117, 245, 0.14)',
+        );
+        await expect(page.locator('.incident-ledger-toolbar')).toHaveCSS('box-shadow', 'none');
+        await expect(page.locator('.incident-ledger-list')).toHaveCSS(
+          'background-color',
+          'rgba(0, 0, 0, 0)',
+        );
         await expect(page.locator('.incident-ledger-card')).toHaveCount(5);
         await expect(page.getByRole('table')).toHaveCount(0);
       }
@@ -155,6 +174,17 @@ for (const appearance of ['light', 'dark'] as const) {
         expect(offset.x).toBeLessThanOrEqual(1);
         expect(offset.y).toBeLessThanOrEqual(1);
       }
+      const buttonGaps = await page
+        .locator('.incident-state-filter')
+        .evaluateAll((buttons) =>
+          buttons
+            .slice(1)
+            .map(
+              (button, index) =>
+                button.getBoundingClientRect().left - buttons[index].getBoundingClientRect().right,
+            ),
+        );
+      expect(buttonGaps.every((gap) => gap >= (width === 390 ? 4 : 8))).toBe(true);
       expect(offsets.at(-1)!.y).toBeLessThanOrEqual(1);
       await page.screenshot({
         path: `${captured}/list-${width}-${appearance}.png`,
@@ -211,3 +241,73 @@ for (const appearance of ['light', 'dark'] as const) {
     await expect(page.locator('.monitor-query-empty strong')).toBeVisible();
   });
 }
+
+test('장애 상세: 카드 간격·메모 입력 정렬과 동작 줄이기 설정 유지', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('monitoring.theme', 'light'));
+  await page
+    .context()
+    .addCookies([{ name: 'XSRF-TOKEN', value: 'layout-test', url: 'http://127.0.0.1:5173' }]);
+  mkdirSync(captured, { recursive: true });
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let json: object = { items: [] };
+    if (path.endsWith('/session/me')) {
+      json = { username: '운영자', role: 'ADMIN' };
+    } else if (path.endsWith('/projects')) {
+      json = { items: [{ project_id: 'example', display_name: '예시 프로젝트' }] };
+    } else if (path.endsWith('/incidents/1')) {
+      json = { incident: items[0], events: [], assignees: ['운영자'] };
+    } else if (path.endsWith('/evidence')) {
+      json = {
+        from: new Date(now - 900_000).toISOString(),
+        to: new Date(now).toISOString(),
+        resources: [],
+        checks: [],
+        logs: [],
+        changes: [],
+        logs_allowed: false,
+        changes_allowed: false,
+      };
+    }
+    return route.fulfill({ json });
+  });
+
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 1024 });
+    await page.goto('/incidents/1?project=example');
+    const side = page.getByRole('complementary', { name: '담당자와 조치 기록' });
+    await expect(side.getByRole('button', { name: '메모 등록' })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const panels = await side.locator(':scope > *').evaluateAll((elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x, y: box.y, right: box.right, bottom: box.bottom };
+      }),
+    );
+    expect(width === 1024 ? panels[1].x - panels[0].right : panels[1].y - panels[0].bottom).toBe(
+      16,
+    );
+    const note = (await page.getByRole('textbox', { name: '조치 메모' }).boundingBox())!;
+    const save = (await side.getByRole('button', { name: '메모 등록' }).boundingBox())!;
+    expect(save.y).toBe(note.y);
+    expect(save.x - note.x - note.width).toBe(8);
+    expect(save.height).toBe(44);
+    expect(note.height).toBe(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({
+      path: `${captured}/detail-${width}-light.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+
+  const action = page.getByRole('button', { name: '담당자 저장' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(action).toHaveCSS('transition-duration', '0.12s, 0.12s, 0.12s, 0.12s');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(action).toHaveCSS('transition-duration', '0s');
+  await expect(page.locator('.ant-pro-page-container-children-container > div').last()).toHaveCSS(
+    'animation-name',
+    'none',
+  );
+});

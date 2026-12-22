@@ -1,0 +1,104 @@
+/* 진입 시 한 번만 표시하고 주기적인 데이터 갱신에는 모션을 반복하지 않음 */
+@keyframes monitoring-content-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #main-content > .dashboard-frame,
+  .login-panel {
+    animation: monitoring-content-enter 180ms ease-out;
+  }
+
+  .monitor-form-modal .ant-modal-container {
+    animation: monitoring-content-enter 140ms ease-out;
+  }
+
+  .ui-action.ant-btn,
+  .ui-button,
+  .ui-metric__actions > a,
+  .ui-detail-link,
+  .monitor-pro-layout .ant-menu-item {
+    transition:
+      color 120ms ease-out,
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+}
+
+/* 포털로 열리는 선택 메뉴·모달도 운영체제의 동작 줄이기 설정 준수 */
+@media (prefers-reduced-motion: reduce) {
+  /* 선택 메뉴는 animationend를 받아야 초기 크기와 투명도가 해제된다. */
+  .ui-select-menu.ant-select-dropdown {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition: none !important;
+  }
+  :is(
+    .monitor-app-canvas,
+    .monitor-form-modal,
+    .monitor-detail-drawer,
+    .login-panel
+  ),
+  :is(
+      .monitor-app-canvas,
+      .monitor-form-modal,
+      .monitor-detail-drawer,
+      .ui-select-menu,
+      .login-panel
+    )
+    *,
+  :is(
+      .monitor-app-canvas,
+      .monitor-form-modal,
+      .monitor-detail-drawer,
+      .ui-select-menu,
+      .login-panel
+    )
+    *::before,
+  :is(
+      .monitor-app-canvas,
+      .monitor-form-modal,
+      .monitor-detail-drawer,
+      .ui-select-menu,
+      .login-panel
+    )
+    *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* XLog 대화상자는 요청 확인과 차단 관리 사이에서 배율을 바꾸지 않는다. */
+:is(.xlog-request-dialog, .xl-block-dialog) :is(.xl-dialog-appear, .xl-dialog-enter) {
+  opacity: 0;
+}
+:is(.xlog-request-dialog, .xl-block-dialog)
+  :is(.xl-dialog-appear-active, .xl-dialog-enter-active, .xl-dialog-leave-active) {
+  animation: monitoring-content-enter 150ms ease-out both;
+}
+:is(.xlog-request-dialog, .xl-block-dialog) .xl-dialog-leave-active {
+  animation-direction: reverse;
+  animation-duration: 110ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xl-block-dialog .settings-scroll {
+    animation: monitoring-content-enter 140ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.xlog-request-dialog, .xl-block-dialog)
+    :is(.xl-dialog-appear-active, .xl-dialog-enter-active, .xl-dialog-leave-active) {
+    animation: monitoring-content-enter 1ms linear both !important;
+  }
+  :is(.xlog-request-dialog, .xl-block-dialog) * {
+    animation-duration: 1ms !important;
+    transition: none !important;
+  }
+}

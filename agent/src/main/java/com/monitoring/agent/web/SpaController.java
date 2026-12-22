@@ -17,6 +17,8 @@ public final class SpaController {
         "/xlog",
         "/logs",
         "/certificates",
+        "/notices",
+        "/notices/{id}",
         "/settings/**"
     })
     String applicationRoute() {

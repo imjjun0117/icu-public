@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CancelablePromise, DefaultService, ConnectionState } from '../generated';
+import { CancelablePromise, DefaultService } from '../generated';
 import { MemoryRouter } from 'react-router-dom';
 import TransportPanel from './TransportPanel';
 import { PermissionContext } from './PermissionContext';
@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(DefaultService, 'getConnection').mockResolvedValue({
     state: 'IDLE',
-    mode: ConnectionState.mode.WSS,
+    connection_enabled: false,
   });
   vi.spyOn(DefaultService, 'getXlogSettings').mockResolvedValue({ enabled: false });
 });
@@ -20,7 +20,7 @@ beforeEach(() => {
 it('never starts on mount and starts only after the button click', async () => {
   const start = vi
     .spyOn(DefaultService, 'startConnection')
-    .mockResolvedValue({ state: 'CONNECTING' });
+    .mockResolvedValue({ state: 'CONNECTING', connection_enabled: true });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <MemoryRouter>
@@ -66,7 +66,7 @@ it('blocks duplicate operations across panels for the same instance', async () =
   const start = vi.spyOn(DefaultService, 'startConnection').mockImplementation(
     () =>
       new CancelablePromise((resolve) => {
-        finish = () => resolve({ state: 'CONNECTING' });
+        finish = () => resolve({ state: 'CONNECTING', connection_enabled: true });
       }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -142,7 +142,7 @@ it('shows a state-query failure without offering a connection action', async () 
 it('embedded connected status uses collection guidance without a reconnect instruction', async () => {
   vi.mocked(DefaultService.getConnection).mockResolvedValue({
     state: 'CONNECTED',
-    mode: ConnectionState.mode.WSS,
+    connection_enabled: true,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -152,7 +152,9 @@ it('embedded connected status uses collection guidance without a reconnect instr
       </QueryClientProvider>
     </MemoryRouter>,
   );
-  expect(await screen.findByText('웹소켓으로 수집 중입니다.')).toBeVisible();
+  const status = (await screen.findByText('연결됨')).closest('[role="status"]')!;
+  expect(status).toHaveTextContent('웹소켓으로 수집 중입니다.');
+  expect(status.querySelector('.ant-tag')).toBeNull();
   expect(screen.getByRole('button', { name: '연결 종료' })).toBeVisible();
   expect(screen.queryByText(/연결 시작으로 수집을 재개/)).not.toBeInTheDocument();
   client.clear();

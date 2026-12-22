@@ -17,25 +17,22 @@ for (const browserName of ['chromium', 'webkit'] as const) {
             (value) => localStorage.setItem('monitoring.theme', value),
             theme,
           );
-          await page.route(/\/(login|signup)$/, (route) => {
-            const signup = new URL(route.request().url()).pathname === '/signup';
+          await page.route(/\/(login|password-change)$/, (route) => {
             return route.fulfill({
               contentType: 'text/html',
               body: template
                 .replaceAll('{{CSRF_TOKEN}}', 'visual-test-token')
                 .replace('{{LOGIN_ERROR}}', 'false')
-                .replace('{{AUTH_PAGE}}', signup ? 'signup' : 'login')
-                .replace('{{PANEL_CLASS}}', signup ? 'auth-panel--signup' : '')
+                .replace('{{AUTH_PAGE}}', 'login')
+                .replace('{{PANEL_CLASS}}', '')
                 .replace('{{ERROR}}', ''),
             });
           });
           for (const width of [390, 844]) {
             await page.setViewportSize({ width, height: width === 390 ? 844 : 390 });
-            for (const path of ['/login', '/signup']) {
+            for (const path of ['/login', '/password-change']) {
               await page.goto(path);
-              await expect(
-                page.locator(path === '/login' ? '.login-fields' : '.auth-field-grid'),
-              ).toBeVisible();
+              await expect(page.locator('.login-fields')).toBeVisible();
               const inputs = page.locator('.login-panel input:not([type="hidden"])');
               for (const input of await inputs.all()) {
                 expect(

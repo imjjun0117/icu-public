@@ -154,7 +154,6 @@ final class AccessAuditFilter extends OncePerRequestFilter {
         }
         if (path.startsWith("/api/v1/settings/roles")
                 || path.startsWith("/api/v1/settings/users")
-                || path.startsWith("/api/v1/settings/registrations")
                 || path.startsWith("/api/v1/settings/menus")
                 || path.startsWith("/api/v1/settings/permissions")
                 || path.startsWith("/api/v1/settings/audit")) {

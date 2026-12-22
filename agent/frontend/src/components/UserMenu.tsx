@@ -1,7 +1,7 @@
 import { Button } from './ui';
 // 로그인 사용자 메뉴와 로그아웃 처리
 import { useRef, useState } from 'react';
-import { Avatar, Dropdown, theme as antTheme, type MenuProps } from 'antd';
+import { Avatar, Dropdown, type MenuProps } from 'antd';
 import { UserOutlined, UpOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -12,7 +12,6 @@ import { setTheme, useTheme } from '../theme';
 export default function UserMenu({ variant = 'default' }: { variant?: 'default' | 'sidebar' }) {
   const sidebar = variant === 'sidebar';
   const theme = useTheme();
-  const { token } = antTheme.useToken();
   const navigate = useNavigate();
   const session = useQuery({ queryKey: ['session'], queryFn: getSession, staleTime: 5 * 60_000 });
   const [open, setOpen] = useState(false);
@@ -90,14 +89,7 @@ export default function UserMenu({ variant = 'default' }: { variant?: 'default' 
         aria-haspopup="menu"
       >
         <span className="monitor-account-content">
-          <Avatar
-            size={32}
-            icon={sidebar ? <UserOutlined /> : undefined}
-            style={{
-              color: token.colorPrimary,
-              background: theme === 'dark' ? '#2a1e49' : '#ede9fe',
-            }}
-          >
+          <Avatar size={32} icon={sidebar ? <UserOutlined /> : undefined}>
             {sidebar ? undefined : username.slice(0, 1).toUpperCase()}
           </Avatar>
           <span className="monitor-account-identity">

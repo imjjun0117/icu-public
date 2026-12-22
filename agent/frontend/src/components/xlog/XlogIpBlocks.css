@@ -1,0 +1,150 @@
+.xl-block-dialog[data-density='compact'] {
+  --ui-brand-soft: var(--highlight);
+  --ui-border: var(--line);
+  --ui-text: var(--ink);
+  .ant-modal-mask {
+    background: rgb(14 24 38 / 32%);
+  }
+  .ant-modal-container {
+    outline: 1px solid var(--line);
+  }
+  .ant-modal-close {
+    color: var(--muted);
+    top: 9px;
+  }
+  .settings-scroll {
+    max-height: calc(100dvh - 158px);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .settings-footer,
+  .xl-block-tools,
+  .xl-block-scope {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .settings-footer {
+    justify-content: flex-end;
+  }
+  .xl-block-scope {
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .xl-block-scope [role='status'] {
+    color: var(--alert);
+    font-size: 12px;
+  }
+  .xl-block-scope [data-applied='true'] {
+    color: var(--ok);
+  }
+  .xl-block-scope [role='status']:before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    background: currentColor;
+    vertical-align: 2px;
+  }
+  .xl-block-tools {
+    margin: 16px 0 12px;
+  }
+  .xl-block-tools .ant-input {
+    flex: 1;
+    min-width: 100px;
+    height: 32px;
+  }
+  .ant-modal .xl-block-tools .ant-btn.ant-btn-primary:not(:disabled) {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--panel);
+  }
+  .xl-block-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .xl-block-table :is(td, th) {
+    text-align: left;
+    padding: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .xl-block-table th {
+    background: var(--canvas);
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .xl-block-table th:first-child {
+    width: 30%;
+  }
+  .xl-block-table th:nth-child(3) {
+    width: 17%;
+  }
+  .xl-block-table th:last-child {
+    width: 54px;
+  }
+  .xl-block-table button {
+    display: block;
+    width: 100%;
+    border: none;
+    background: none;
+    padding: 4px 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    text-align: left;
+    cursor: pointer;
+    color: var(--ink);
+    font: inherit;
+  }
+  .xl-block-table td:last-child button {
+    color: var(--alert);
+  }
+  .xl-block-table button:hover {
+    text-decoration: underline;
+  }
+  .ant-modal .settings-footer .ant-btn-dangerous:not(:disabled) {
+    background: var(--alert);
+    border-color: var(--alert);
+    color: var(--panel);
+  }
+  .xl-block-empty,
+  .xl-block-note {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .xl-block-empty {
+    text-align: center;
+    padding: 30px 0;
+    border-top: 1px solid var(--line);
+    margin: 0;
+  }
+  .xl-block-reason {
+    white-space: pre-wrap;
+  }
+  .ant-input[readonly] {
+    background: var(--canvas);
+  }
+  [role='alert'] {
+    color: var(--alert);
+  }
+  @media (max-width: 510px) {
+    .xl-block-tools strong {
+      width: 100%;
+    }
+    .xl-block-table :is(td, th):nth-child(3) {
+      display: none;
+    }
+    .xl-block-table th:first-child {
+      width: 40%;
+    }
+    .xl-block-table :is(td, th) {
+      padding-inline: 4px;
+    }
+  }
+}

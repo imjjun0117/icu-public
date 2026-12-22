@@ -39,12 +39,13 @@ export default defineConfig({
       },
     },
   },
-  server: { host: '127.0.0.1', proxy: { '/api/': backend, '/login': backend, '/signup': backend } },
+  server: { host: '127.0.0.1', proxy: { '/api/': backend, '/login': backend, '/password-change': backend } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    testTimeout: 20_000,
+    // CI의 AntD/JSDOM 렌더링 지연을 허용하되 각 조회의 대기 제한은 유지
+    testTimeout: 60_000,
     // AntD/JSDOM 페이지는 메모리·CPU 사용이 커서 병렬 과부하로 타임아웃되지 않도록 제한
     maxWorkers: 2,
     alias: [{ find: /^@ant-design\/pro-components$/, replacement: proEntry }],

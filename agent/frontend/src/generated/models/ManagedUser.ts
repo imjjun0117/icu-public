@@ -4,6 +4,8 @@
 /* eslint-disable */
 export type ManagedUser = {
     username: string;
+    name?: string | null;
+    email?: string | null;
     role: string;
     role_name?: string;
     enabled: boolean;

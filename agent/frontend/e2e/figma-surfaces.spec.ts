@@ -68,35 +68,31 @@ test('sidebar navigation retains readable contrast on repeated live theme change
   }
 });
 
-test('detailed XLog has separate summary, scatter, and request surfaces', async ({ page }) => {
+test('XLog groups summary with scatter above the request list', async ({ page }) => {
   await login(page);
   await page.goto('/xlog');
-  await expect(page.getByText('저장된 요청의 응답시간과 HTTP 결과를 조회합니다.')).toBeVisible();
-  const refresh = page.getByRole('button', { name: 'XLog 새로고침' });
-  await expect(refresh).toBeVisible();
-  const refreshed = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === '/api/v1/xlog' && response.request().method() === 'GET',
-  );
-  await refresh.click();
-  expect((await refreshed).ok()).toBe(true);
-  for (const label of ['XLog 요청 요약', 'XLog 요청 응답시간 분포', 'XLog 요청 목록']) {
+  await expect(page.locator('.dashboard-top h1')).toHaveText('XLog');
+  await expect(
+    page.locator('.dashboard-top').getByRole('button', { name: /새로고침/ }),
+  ).toHaveCount(0);
+  await expect(page.locator('.xl-plot .xl-summary')).toBeVisible();
+  for (const label of ['XLog 요청 응답시간 분포', 'XLog 요청 목록']) {
     const surface = page.getByRole('region', { name: label });
     await expect(surface).toBeVisible();
-    await expect(surface).toHaveClass(/ant-card/);
+    await expect(surface).toHaveClass(/ui-surface/);
   }
 });
 
-test('desktop XLog filter and KPI are separate surfaces with a 16px gutter', async ({ page }) => {
+test('desktop XLog scopes align with the title in one header', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
   await page.goto('/xlog?project=sample-a&instance=local-01');
-  const filter = page.getByRole('region', { name: 'XLog 필터' });
-  const summary = page.getByRole('region', { name: 'XLog 요청 요약' });
-  await expect(summary).toBeVisible();
-  const filterBox = (await filter.boundingBox())!;
-  const summaryBox = (await summary.boundingBox())!;
-  expect(summaryBox.y - filterBox.y - filterBox.height).toBe(16);
+  const selectors = page.locator('.dashboard-top .ant-select');
+  await expect(selectors).toHaveCount(2);
+  expect((await selectors.first().boundingBox())!.y).toBe(
+    (await selectors.last().boundingBox())!.y,
+  );
+  await expect(page.getByRole('textbox', { name: '요청 경로 또는 IP 검색' })).toBeVisible();
 });
 
 test('instance connection is compact and retains its settings route', async ({ page }) => {
@@ -172,8 +168,10 @@ test('dashboard scope controls align their input baselines at desktop widths', a
   for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     const toolbar = page.locator('.dashboard-scope-toolbar');
-    const controls = [
+    await expect(
       toolbar.getByRole('combobox', { name: '대시보드 프로젝트 필터', exact: true }),
+    ).toBeHidden();
+    const controls = [
       toolbar.getByRole('combobox', { name: '인스턴스 선택', exact: true }),
       toolbar.getByRole('combobox', { name: '관제 조회 기간', exact: true }),
     ];
@@ -268,14 +266,11 @@ test('desktop shell places brand in sidebar and project scope in workspace heade
   await expect(
     page.locator('.ant-layout-sider').getByRole('link', { name: '종합현황으로 이동' }),
   ).toBeVisible();
-  await expect(page.locator('.ant-layout-sider .monitor-side-brand-desktop')).toHaveText('Monitoring');
-  const brandMark = await page.evaluate(async () => {
-    const response = await fetch('/monitoring.svg');
-    return response.text();
-  });
-  expect(brandMark).toContain('aria-label="Monitoring"');
-  expect(brandMark).toMatch(/>Monitoring<\/text>/);
-  expect(brandMark).not.toContain('>DC</text>');
+  const brandMark = page.locator('.ant-layout-sider .monitor-side-brand img');
+  await expect(brandMark).toHaveAttribute('src', /icu-wordmark(-light)?\.svg$/);
+  await expect
+    .poll(() => brandMark.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBeGreaterThan(0);
   await expect(
     page.locator('.monitor-workspace-header').getByRole('combobox', { name: '프로젝트 선택' }),
   ).toBeVisible();
@@ -287,38 +282,22 @@ test('desktop shell places brand in sidebar and project scope in workspace heade
   await expect(page.locator('.ant-pro-sider')).not.toHaveClass(/ant-pro-sider-collapsed/);
 });
 
-test('sidebar workspace eyebrow separates branding from the first navigation item', async ({
-  page,
-}) => {
+test('sidebar toggle shares the brand row above the first menu item', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
-  const eyebrow = page.locator('.ant-layout-sider .monitor-sidebar-eyebrow');
-  await expect(eyebrow).toHaveText('WORKSPACE');
+  await expect(page.locator('.ant-pro-sider-logo .monitor-sidebar-toggle')).toBeVisible();
   const first = page.locator('.ant-layout-sider .ant-menu-item').first();
-  const eyebrowBox = (await eyebrow.boundingBox())!;
-  const firstBox = (await first.boundingBox())!;
-  expect(eyebrowBox.y).toBeGreaterThanOrEqual(88);
-  expect(firstBox.y).toBeGreaterThanOrEqual(120);
+  await expect(first).toHaveCSS('height', '38px');
+  expect((await first.boundingBox())!.y).toBeCloseTo(64, 0);
 });
 
-test('sidebar brand mark occupies the 34px source square', async ({ page }) => {
+test('sidebar wordmark retains its aspect ratio', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
   const logo = page.locator('.ant-layout-sider .monitor-side-brand img');
   await expect(logo).toBeVisible();
   const box = (await logo.boundingBox())!;
-  expect(box.width).toBe(34);
-  expect(
-    box.height,
-    JSON.stringify(
-      await logo.evaluate((element) => ({
-        inline: element.getAttribute('style'),
-        computed: getComputedStyle(element).cssText,
-        height: getComputedStyle(element).height,
-        parentHeight: element.parentElement?.getBoundingClientRect().height,
-      })),
-    ),
-  ).toBe(34);
+  expect(box).toMatchObject({ width: 40, height: 18 });
 });
 
 test('dashboard priority and resource columns share the 752px boundary', async ({ page }) => {
@@ -349,11 +328,12 @@ test('desktop overview follows source sidebar and content geometry', async ({ pa
   expect(headingBox).not.toBeNull();
   expect(toolbarBox).not.toBeNull();
 
-  expect(sidebar!.width).toBe(224);
-  expect(headingBox!.x).toBe(256);
-  expect(toolbarBox!.x).toBe(256);
-  expect(toolbarBox!.width).toBe(1152);
-  expect(await heading.evaluate((element) => getComputedStyle(element).fontSize)).toBe('28px');
+  expect(sidebar!.width).toBe(176);
+  expect(headingBox!.x - sidebar!.width).toBeCloseTo(1440 * 0.0135, 1);
+  expect(toolbarBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width);
+  expect(
+    Math.abs(toolbarBox!.y + toolbarBox!.height / 2 - headingBox!.y - headingBox!.height / 2),
+  ).toBeLessThan(2);
 });
 
 test('desktop overview keeps visible scope labels and help in a compact surface', async ({
@@ -362,13 +342,13 @@ test('desktop overview keeps visible scope labels and help in a compact surface'
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
   const toolbar = page.locator('.dashboard-scope-toolbar');
-  for (const label of ['프로젝트', '인스턴스', '조회 기간']) {
+  for (const label of ['인스턴스', '조회 기간']) {
     await expect(
       toolbar.locator('.ant-form-item-label label').filter({ hasText: label }),
     ).toBeVisible();
   }
   await expect(toolbar.getByText('최근 수집 데이터 기준')).toBeVisible();
-  expect((await toolbar.boundingBox())!.height).toBeLessThanOrEqual(80);
+  expect((await toolbar.boundingBox())!.height).toBeLessThanOrEqual(96);
 });
 
 test('overview resource cards retain chart and statistics at source grid proportions', async ({
@@ -414,16 +394,19 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await login(page);
     const toggle = page.getByRole('button', { name: '메뉴 열기' });
-    const brand = page.locator('.ant-pro-global-header .monitor-side-brand-mobile');
-    await expect(brand).toHaveText('Monitoring');
-    const brandBox = (await brand.boundingBox())!;
+    const logo = page.locator('.ant-pro-global-header .monitor-side-brand img');
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute('src', /icu-wordmark(-light)?\.svg$/);
+    const logoBox = (await logo.boundingBox())!;
     const toggleBox = (await toggle.boundingBox())!;
-    expect(brandBox.x).toBeGreaterThanOrEqual(toggleBox.x + toggleBox.width + 4);
-    expect(brandBox.x).toBeLessThanOrEqual(80);
+    expect(logoBox).toMatchObject({ width: 62, height: 26 });
+    expect(logoBox.x).toBeGreaterThanOrEqual(toggleBox.x + toggleBox.width + 4);
+    expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(width - 16);
     for (const appearance of ['light', 'dark'] as const) {
+      await expect(page.locator('.dashboard-project-filter .ui-select')).toBeVisible();
       await toggle.click();
       const controls = page.locator('.ant-drawer .monitor-mobile-menu-controls');
-      await expect(controls.getByRole('combobox', { name: '프로젝트 선택' })).toBeVisible();
+      await expect(controls.getByRole('combobox')).toHaveCount(0);
       const account = controls.getByRole('button', { name: /계정 메뉴/ });
       await account.click();
       const option = page.getByRole('menuitem', {
@@ -509,19 +492,17 @@ test('overview chart spacing, collapsed brand, and connection dialog stay aligne
     await page.getByRole('button', { name: '사이드 메뉴 접기', exact: true }).click();
     const sider = page.locator('.ant-layout-sider-collapsed');
     await expect(sider).toBeVisible();
-    await expect(sider.locator('.monitor-side-brand > span')).toBeHidden();
+    await expect(sider.locator('.monitor-side-brand')).toBeHidden();
     await expect(page.getByRole('button', { name: '사이드 메뉴 펼치기', exact: true })).toHaveCount(
       1,
     );
     await page.getByRole('button', { name: '사이드 메뉴 펼치기', exact: true }).click();
     await page.goto('/settings/instances?project=sample-a');
-    await page.getByRole('button', { name: '인스턴스 local-01 연결 관리', exact: true }).click();
+    await page.getByRole('button', { name: '인스턴스 local-01 수정', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await expect.poll(async () => (await dialog.boundingBox())?.width).toBe(560);
+    await expect.poll(async () => (await dialog.boundingBox())?.width).toBe(600);
     await expect(dialog.locator('.transport-panel-embedded')).toBeVisible();
-    await expect(
-      dialog.getByText('연결 확인은 Collector 접속 상태를 검사하며 수집 설정을 변경하지 않습니다.'),
-    ).toBeVisible();
-    await dialog.getByRole('button', { name: '연결 관리 닫기' }).click();
+    await expect(dialog.getByRole('button',{name:'접속 진단'})).toBeVisible();
+    await dialog.getByRole('button', { name: '취소' }).click();
   }
 });

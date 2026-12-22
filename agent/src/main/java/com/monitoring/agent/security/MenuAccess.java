@@ -1,5 +1,6 @@
 package com.monitoring.agent.security;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,8 +20,11 @@ public class MenuAccess {
                         """
                         select
                             m.*
-                            ,p.can_read
+                            ,coalesce(m.route, target.route, '') as resolved_route
+                            ,p.can_read and (m.target_id is null or (target.enabled and source.can_read)) as can_read
                             ,case
+                                when m.target_id is not null
+                                    and not coalesce(target.enabled and source.can_read, false) then false
                                 when r.base_role = 'OPERATOR' then p.can_read
                                 else p.can_write
                             end as can_write
@@ -29,6 +33,9 @@ public class MenuAccess {
                             on p.menu_id = m.menu_id
                             and p.role = ?
                         join app_roles r on r.role_id = p.role
+                        left join app_menus target on target.menu_id = m.target_id
+                        left join role_menu_permissions source
+                            on source.menu_id = m.target_id and source.role = p.role
                         order by
                             m.sort_order
                             ,m.menu_id
@@ -37,14 +44,16 @@ public class MenuAccess {
                                 new Menu(
                                         rs.getString("menu_id"),
                                         rs.getString("label"),
-                                        rs.getString("route"),
+                                        rs.getString("resolved_route"),
                                         rs.getInt("sort_order"),
                                         rs.getBoolean("enabled"),
                                         "ADMIN".equals(role)
                                                 || (rs.getBoolean("enabled") && rs.getBoolean("can_read")),
                                         "ADMIN".equals(role)
                                                 || (rs.getBoolean("enabled")
-                                                        && rs.getBoolean("can_write"))),
+                                                        && rs.getBoolean("can_write")),
+                                        rs.getString("parent_id"),
+                                        rs.getString("target_id")),
                         role);
         if (result.stream().noneMatch(menu -> menu.menuId().startsWith("settings_"))) {
             return result;
@@ -66,7 +75,9 @@ public class MenuAccess {
                                                 menu.sortOrder(),
                                                 menu.enabled(),
                                                 readSettings,
-                                                writeSettings)
+                                                writeSettings,
+                                                null,
+                                                null)
                                         : menu)
                 .toList();
     }
@@ -80,7 +91,9 @@ public class MenuAccess {
         if (!write
                 && ("/api/v1/projects".equals(path)
                         || path.matches("^/api/v1/projects/[^/]+/instances$"))) {
-            return permissions.stream().anyMatch(Menu::canRead);
+            return permissions.stream()
+                    .anyMatch(menu -> menu.canRead() && !"notices".equals(menu.menuId())
+                            && !menu.menuId().startsWith("nav_"));
         }
         String menu = menuFor(path, write);
         if (menu == null) {
@@ -104,6 +117,8 @@ public class MenuAccess {
             return "settings_smtp";
         }
         if (path.startsWith("/api/v1/settings/thresholds")
+                || path.matches("^/api/v1/projects/[^/]+/incident-rules$")
+                || path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/thresholds/rules$")
                 || (write
                         && path.matches(
                                 "^/api/v1/projects/[^/]+/instances/[^/]+/thresholds(?:/.*)?$"))) {
@@ -138,6 +153,9 @@ public class MenuAccess {
         if (path.startsWith("/api/v1/certificates")) {
             return "certificates";
         }
+        if (path.equals("/api/v1/notices") || path.startsWith("/api/v1/notices/")) {
+            return "notices";
+        }
         if (path.startsWith("/api/v1/settings")) {
             return "settings";
         }
@@ -156,6 +174,7 @@ public class MenuAccess {
                                         && (!write || item.canWrite()));
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Menu(
             String menuId,
             String label,
@@ -163,5 +182,7 @@ public class MenuAccess {
             int sortOrder,
             boolean enabled,
             boolean canRead,
-            boolean canWrite) {}
+            boolean canWrite,
+            String parentId,
+            String targetId) {}
 }

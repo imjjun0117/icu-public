@@ -389,7 +389,7 @@ class MigrationStartupIntegrationTest {
     @Test
     void allOpenApiOperationsMatchRuntimeStatusContentAndRequiredFields() throws Exception {
         RuntimeOpenApiContract contract = RuntimeOpenApiContract.load(json);
-        assertEquals(63, contract.operationCount());
+        assertEquals(74, contract.operationCount());
         contract.assertControllerRouteCoverage(handlerMapping);
         MockMvc mvc =
                 MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();
@@ -420,6 +420,13 @@ class MigrationStartupIntegrationTest {
             assertContract(
                     mvc, contract, "getSession", authorized(get("/api/v1/session/me"), false));
             assertContract(mvc, contract, "getXlog", authorized(get("/api/v1/xlog"), false));
+            db.update(
+                    """
+                    insert into security_notices(notice_id, title, published_on)
+                    values (81, 'KISA', current_date)
+                    """);
+            assertContract(mvc, contract, "listNotices", authorized(get("/api/v1/notices"), false));
+            assertContract(mvc, contract, "getNotice", authorized(get("/api/v1/notices/{id}", 81), false));
             assertContract(
                     mvc, contract, "listProjects", authorized(get("/api/v1/projects"), false));
 
@@ -492,6 +499,18 @@ class MigrationStartupIntegrationTest {
                             true));
             String transportUrl =
                     "/api/v1/projects/" + project + "/instances/" + instance + "/connection";
+            String ipBlocksUrl =
+                    "/api/v1/projects/" + project + "/instances/" + instance + "/ip-blocks";
+            assertContract(mvc, contract, "getIpBlocks", authorized(get(ipBlocksUrl), false));
+            assertContract(
+                    mvc,
+                    contract,
+                    "updateIpBlock",
+                    authorized(
+                            put(ipBlocksUrl)
+                                    .contentType("application/json")
+                                    .content("{\"ip\":\"203.0.113.7\",\"blocked\":false}"),
+                            true));
             String xlogUrl = "/api/v1/projects/" + project + "/xlog-settings";
             assertContract(mvc, contract, "getXlogSettings", authorized(get(xlogUrl), false));
             assertContract(
@@ -504,15 +523,6 @@ class MigrationStartupIntegrationTest {
                                     .content("{\"enabled\":true}"),
                             true));
             assertContract(mvc, contract, "getConnection", authorized(get(transportUrl), false));
-            assertContract(
-                    mvc,
-                    contract,
-                    "saveConnectionMode",
-                    authorized(
-                            put(transportUrl)
-                                    .contentType("application/json")
-                                    .content("{\"mode\":\"WSS\"}"),
-                            true));
             assertContract(
                     mvc,
                     contract,
@@ -535,13 +545,6 @@ class MigrationStartupIntegrationTest {
                                             + instance
                                             + "/events"),
                             false));
-            mvc.perform(
-                            authorized(
-                                    put(transportUrl)
-                                            .contentType("application/json")
-                                            .content("{\"mode\":\"HTTP\"}"),
-                                    true))
-                    .andExpect(status().isOk());
             assertContract(
                     mvc,
                     contract,
@@ -602,6 +605,8 @@ class MigrationStartupIntegrationTest {
                     "readLog",
                     authorized(get(logPath + "/{logId}/read", project, instance, logId), false));
 
+            db.update("update instances set transport_mode='WSS' where project_id=? and instance_id=?",
+                    project, instance);
             db.update(
                     """
                 insert into check_definitions(project_id,instance_id,check_id,name,category,direction,
@@ -823,6 +828,24 @@ class MigrationStartupIntegrationTest {
                     contract,
                     "listThresholds",
                     authorized(get("/api/v1/settings/thresholds"), false));
+            String ruleUrl = "/api/v1/projects/" + project + "/instances/" + instance + "/thresholds/rules";
+            assertContract(mvc, contract, "getIncidentRules", authorized(get(ruleUrl), false));
+            String ruleBody = """
+                    {"revision":0,"rules":[
+                      {"metric":"SYSTEM_CPU","enabled":true,"percent":90,"minutes":5},
+                      {"metric":"PHYSICAL_MEMORY","enabled":false,"percent":80,"minutes":3},
+                      {"metric":"JVM_HEAP","enabled":false,"percent":90,"minutes":5},
+                      {"metric":"DISK","enabled":false,"percent":90,"minutes":5},
+                      {"metric":"DB_POOL","enabled":false,"percent":90,"minutes":5},
+                      {"metric":"COLLECTION","enabled":false,"percent":null,"minutes":3}]}
+                    """;
+            assertContract(mvc, contract, "saveIncidentRules",
+                    authorized(put(ruleUrl).contentType("application/json").content(ruleBody), true));
+            mvc.perform(authorized(put(ruleUrl).contentType("application/json").content(ruleBody), true))
+                    .andExpect(status().isConflict());
+            mvc.perform(authorized(get(ruleUrl), false))
+                    .andExpect(jsonPath("$.revision").value(1))
+                    .andExpect(jsonPath("$.rules.length()").value(6));
             String thresholdBody =
                     """
                 [{"scope":"INSTANCE","projectId":"contract-project",
@@ -839,10 +862,12 @@ class MigrationStartupIntegrationTest {
                                     .content(thresholdBody),
                             true));
 
+            db.update("insert into app_roles(role_id,name,base_role) values('CONTRACT_READ','Reader','VIEWER')");
+            db.update("insert into role_menu_permissions(role,menu_id,can_read,can_write) select 'CONTRACT_READ',menu_id,true,false from app_menus");
             String userBody =
                     """
-                {"username":"contract-reader","password":"contract-password",
-                 "role":"VIEWER","enabled":true,"projectIds":["contract-project"]}
+                {"username":"contract-reader","name":"Contract Reader","email":"reader@example.org",
+                 "role":"CONTRACT_READ","enabled":true,"projectIds":["contract-project"]}
                 """;
             assertContract(
                     mvc,
@@ -862,8 +887,13 @@ class MigrationStartupIntegrationTest {
                     authorized(
                             put("/api/v1/settings/users/contract-reader")
                                     .contentType("application/json")
-                                    .content(userBody.replace("contract-password", "")),
+                                    .content(userBody),
                             true));
+            assertContract(
+                    mvc,
+                    contract,
+                    "resetUserPassword",
+                    authorized(post("/api/v1/settings/users/contract-reader/reset-password"), true));
             assertContract(
                     mvc, contract, "listAudit", authorized(get("/api/v1/settings/audit"), false));
 
@@ -891,6 +921,17 @@ class MigrationStartupIntegrationTest {
                     mvc, contract, "logout", authorized(post("/api/v1/session/logout"), true));
             assertContract(
                     mvc, contract, "listMenus", authorized(get("/api/v1/settings/menus"), false));
+            assertContract(
+                    mvc,
+                    contract,
+                    "createMenu",
+                    authorized(
+                            post("/api/v1/settings/menus")
+                                    .contentType("application/json")
+                                    .content("""
+                                            {"label":"관제","position":1,"enabled":true,"roles":[]}
+                                            """),
+                            true));
             assertContract(
                     mvc,
                     contract,
@@ -965,19 +1006,19 @@ class MigrationStartupIntegrationTest {
                     contract,
                     "deleteRole",
                     authorized(delete("/api/v1/settings/roles/CONTRACT_ROLE"), true));
-            assertEquals(54, contract.checkedCount());
+            assertEquals(61, contract.checkedCount());
             // 목록 조회의 403은 프로젝트가 없는 조회자가 아닌 메뉴 권한 차단으로 검증
             List<Map<String, Object>> readerPermissions =
                     db.queryForList(
-                            "select menu_id,can_read,can_write from role_menu_permissions where role='VIEWER'");
+                            "select menu_id,can_read,can_write from role_menu_permissions where role='CONTRACT_READ'");
             db.update(
-                    "update role_menu_permissions set can_read=false,can_write=false where role='VIEWER'");
+                    "update role_menu_permissions set can_read=false,can_write=false where role='CONTRACT_READ'");
             try {
                 contract.assertSecurityErrors(mvc);
             } finally {
                 for (Map<String, Object> permission : readerPermissions) {
                     db.update(
-                            "update role_menu_permissions set can_read=?,can_write=? where role='VIEWER' and menu_id=?",
+                            "update role_menu_permissions set can_read=?,can_write=? where role='CONTRACT_READ' and menu_id=?",
                             permission.get("can_read"),
                             permission.get("can_write"),
                             permission.get("menu_id"));
@@ -990,6 +1031,7 @@ class MigrationStartupIntegrationTest {
             deleteContractRows(project, instance);
             db.update(
                     "delete from app_users where username in ('contract-admin','contract-reader')");
+            db.update("delete from app_roles where role_id='CONTRACT_READ'");
         }
     }
 
@@ -1046,6 +1088,25 @@ class MigrationStartupIntegrationTest {
                                             "{\"version\":0,\"action\":\"COMMENT\",\"note\":\"복구 확인\"}"),
                             true));
             assertEquals(4, contract.checkedCount());
+            mvc.perform(authorized(post(path + "/actions").contentType("application/json")
+                            .content("""
+                                    {"version":1,"action":"RESOLVE","note":"  "}
+                                    """), true))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(authorized(post(path + "/actions").contentType("application/json")
+                            .content("""
+                                    {"version":1,"action":"FALSE_POSITIVE","note":"점검 시간 확인"}
+                                    """), true))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.resolution").value("FALSE_POSITIVE"))
+                    .andExpect(jsonPath("$.resolved_by").value("admin"))
+                    .andExpect(jsonPath("$.resolution_note").value("점검 시간 확인"))
+                    .andExpect(jsonPath("$.state").value("RECOVERED"));
+            mvc.perform(authorized(post(path + "/actions").contentType("application/json")
+                            .content("""
+                                    {"version":2,"action":"RESOLVE","note":"중복 처리"}
+                                    """), true))
+                    .andExpect(status().isConflict());
         } finally {
             db.update("delete from projects where project_id = 'incident-contract'");
         }
@@ -1305,6 +1366,7 @@ class MigrationStartupIntegrationTest {
                 String path = ((String) operation.get("_runtimePath")).replaceAll("\\{[^}]+}", "1");
                 Map<String, Object> responses = map(operation.get("responses"));
                 boolean stateChanging = !"get".equals(method);
+                boolean publicOperation = List.of().equals(operation.get("security"));
 
                 if ("login".equals(operationId)) {
                     MvcResult unauthorized =
@@ -1335,10 +1397,15 @@ class MigrationStartupIntegrationTest {
                     if (stateChanging) {
                         request.with(csrf());
                     }
-                    MvcResult unauthorized = mvc.perform(request).andReturn();
-                    assertDocumentedResponse(operationId, "401", unauthorized);
+                    if (publicOperation && stateChanging) {
+                        request.contentType("application/json").content("{}");
+                    }
+                    // 공개 가입 요청은 본문 검증, 상태 조회는 본인 증명 검증
+                    String expectedStatus = publicOperation && stateChanging ? "400" : "401";
+                    MvcResult result = mvc.perform(request).andReturn();
+                    assertDocumentedResponse(operationId, expectedStatus, result);
                 }
-                if (responses.containsKey("403")) {
+                if (responses.containsKey("403") && (stateChanging || !publicOperation)) {
                     MockHttpServletRequestBuilder request =
                             org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                                     .request(
@@ -1378,7 +1445,7 @@ class MigrationStartupIntegrationTest {
                 }
                 documented.add(operation.get("_runtimeMethod") + " " + path);
             }
-            assertEquals(61, runtime.size(), "unexpected controller route count");
+            assertEquals(72, runtime.size(), "unexpected controller route count");
             assertEquals(documented, runtime, "controller routes and OpenAPI paths differ");
         }
 
@@ -2067,7 +2134,7 @@ class MigrationStartupIntegrationTest {
         snapshots.save("sample-a", "local-02", info, snapshot, Instant.now().minusSeconds(61));
         db.update(
                 """
-            update instances set poll_interval_seconds=120,last_seen_at=now()-interval '61 seconds',
+            update instances set transport_mode='WSS',poll_interval_seconds=120,last_seen_at=now()-interval '61 seconds',
               consecutive_failures=0 where project_id='sample-a' and instance_id='local-02'
             """);
         db.update(

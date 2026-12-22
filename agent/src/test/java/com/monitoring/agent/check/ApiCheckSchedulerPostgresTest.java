@@ -49,8 +49,8 @@ class ApiCheckSchedulerPostgresTest {
             db.update(
                     """
                 insert into instances(project_id,instance_id,display_name,agent_base_url,
-                  token_ciphertext,token_iv,api_checks_enabled)
-                values('market',?,?,?,decode('00','hex'),decode('00','hex'),true)
+                  token_ciphertext,token_iv,api_checks_enabled,transport_mode)
+                values('market',?,?,?,decode('00','hex'),decode('00','hex'),true,'WSS')
                 """,
                     instance,
                     instance,
@@ -85,7 +85,10 @@ class ApiCheckSchedulerPostgresTest {
                         .apiChecks(0, 50, "name,asc", null, null, null, null, null);
         assertEquals(1, visible.total());
         assertEquals("secondary", visible.items().get(0).get("check_id"));
-        db.update("update instances set api_checks_enabled=false where instance_id='b'");
+        db.update("update instances set transport_mode='NONE' where instance_id='b'");
+        new ApiCheckScheduler(db, checks, 86_400_000L).runChecks();
+        verifyNoInteractions(checks);
+        db.update("update instances set transport_mode='WSS',api_checks_enabled=false where instance_id='b'");
         new ApiCheckScheduler(db, checks, 86_400_000L).runChecks();
         verifyNoInteractions(checks);
         db.update("update instances set api_checks_enabled=true where instance_id='b'");
@@ -201,11 +204,7 @@ class ApiCheckSchedulerPostgresTest {
                         0,
                         1);
         try {
-            var execute =
-                    CheckRunService.class.getDeclaredMethod(
-                            "execute", String.class, String.class, String.class);
-            execute.setAccessible(true);
-            execute.invoke(service, "market", "a", "unused");
+            service.execute("market", "a", "unused", false);
             verifyNoInteractions(cipher, store);
             assertFalse(
                     db.queryForObject(
@@ -305,11 +304,7 @@ class ApiCheckSchedulerPostgresTest {
                         0,
                         1);
         try {
-            var execute =
-                    CheckRunService.class.getDeclaredMethod(
-                            "execute", String.class, String.class, String.class, boolean.class);
-            execute.setAccessible(true);
-            execute.invoke(service, "market", "a", "off", true);
+            service.execute("market", "a", "off", true);
             verifyNoInteractions(cipher, store);
         } finally {
             service.destroy();
@@ -317,7 +312,7 @@ class ApiCheckSchedulerPostgresTest {
     }
 
     @Test
-    void migrationPreservesOldRepresentativeApiScheduleAndLeavesInternalManual() {
+    void migrationPreservesOldCheckScheduleAndOnlyReplacesHttpTransport() {
         var flyway =
                 Flyway.configure()
                         .dataSource(
@@ -350,8 +345,20 @@ class ApiCheckSchedulerPostgresTest {
         Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration")
+                .target("31")
                 .load()
                 .migrate();
+        db.update("update instances set transport_mode='WSS' where instance_id='b'");
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
+        assertEquals(
+                java.util.List.of("a/NONE/true", "b/WSS/true"),
+                db.queryForList(
+                        "select instance_id||'/'||transport_mode||'/'||enabled from instances order by instance_id",
+                        String.class));
         assertEquals(
                 java.util.List.of("a/API"),
                 db.queryForList(

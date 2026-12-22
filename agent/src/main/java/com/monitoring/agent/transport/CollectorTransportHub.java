@@ -9,7 +9,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -17,6 +19,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -25,6 +30,7 @@ import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -40,7 +46,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public final class CollectorTransportHub extends TextWebSocketHandler
         implements HandshakeInterceptor, DisposableBean {
+    private static final Logger log = LoggerFactory.getLogger(CollectorTransportHub.class);
     private final JdbcTemplate db;
+    private final TransactionTemplate transaction;
     private final TokenCipher cipher;
     private final ObjectMapper json;
     private final SnapshotPersistence snapshots;
@@ -63,6 +71,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             TokenCipher cipher,
             ObjectMapper json,
             SnapshotPersistence snapshots,
+            TransactionTemplate transaction,
             @Value("${hermes.agent-allowed-cidrs:}") String cidrs,
             @Value("${hermes.agent-allowed-hosts:}") String hosts,
             @Value("${hermes.agent-allowlist-file:}") String allowlist) {
@@ -70,23 +79,49 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         this.cipher = cipher;
         this.json = json;
         this.snapshots = snapshots;
+        this.transaction = transaction;
         http = new CollectorClient(new SsrfGuard(cidrs, hosts, allowlist));
     }
 
-    public synchronized Map<String, Object> start(String project, String instance)
+    public synchronized Map<String, Object> startManually(String project, String instance)
             throws Exception {
         Map<String, Object> config = config(project, instance);
         if (!"WSS".equals(config.get("transport_mode"))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "WSS_MODE_REQUIRED");
+            setConnectionMode(project, instance, "WSS");
         }
+        requestStart(project, instance, config);
+        return status(project, instance);
+    }
+
+    public synchronized Map<String, Object> stopManually(String project, String instance) {
+        if ("WSS".equals(config(project, instance).get("transport_mode"))) {
+            setConnectionMode(project, instance, "NONE");
+        }
+        stop(project, instance);
+        return status(project, instance);
+    }
+
+    private void setConnectionMode(String project, String instance, String mode) {
+        db.update(
+                """
+                update instances set transport_mode = ?, updated_at = now()
+                where project_id = ? and instance_id = ?
+                """,
+                mode,
+                project,
+                instance);
+    }
+
+    private void requestStart(String project, String instance, Map<String, Object> config)
+            throws Exception {
         String key = key(project, instance);
         Connection current = connections.get(key);
         if (current != null && current.session.isOpen()) {
-            return Map.of("state", "CONNECTED");
+            return;
         }
         if (permits.values().stream()
                 .anyMatch(p -> p.key.equals(key) && p.expires > System.currentTimeMillis())) {
-            return Map.of("state", "CONNECTING");
+            return;
         }
         if (connections.size() + permits.size() >= 64) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "CONNECTION_LIMIT");
@@ -112,7 +147,6 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "COLLECTOR_START_FAILED");
         }
-        return Map.of("state", "CONNECTING");
     }
 
     // 기동 작업보다 먼저 실행한 수동 시작·종료를 보존하고 인스턴스별 한 번만 요청
@@ -122,8 +156,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             return false;
         }
         try {
-            start(project, instance);
-            return true;
+            return startWebsocket(project, instance);
         } catch (Exception failed) {
             states.putIfAbsent(key, "FAILED");
             String reason =
@@ -134,6 +167,29 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             reasons.putIfAbsent(key, reason);
             throw failed;
         }
+    }
+
+    // 수동 종료와 진행 중 연결은 보존하고 장애 대상에 새 일회용 승인 발급
+    public synchronized boolean reconnect(String project, String instance) throws Exception {
+        String key = key(project, instance);
+        Connection current = connections.get(key);
+        if ("MANUAL_STOP".equals(reasons.get(key))
+                || (current != null && current.session.isOpen())
+                || permits.values().stream()
+                        .anyMatch(
+                                p -> p.key.equals(key) && p.expires > System.currentTimeMillis())) {
+            return false;
+        }
+        return startWebsocket(project, instance);
+    }
+
+    private boolean startWebsocket(String project, String instance) throws Exception {
+        Map<String, Object> config = config(project, instance);
+        if (!"WSS".equals(config.get("transport_mode"))) {
+            return false;
+        }
+        requestStart(project, instance, config);
+        return true;
     }
 
     public synchronized void stop(String project, String instance) {
@@ -155,8 +211,8 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                 permits.values().stream()
                         .anyMatch(p -> p.key.equals(key) && p.expires > System.currentTimeMillis());
         return Map.of(
-                "mode",
-                config.get("transport_mode"),
+                "connection_enabled",
+                "WSS".equals(config.get("transport_mode")),
                 "state",
                 connection != null && connection.session.isOpen()
                         ? "CONNECTED"
@@ -233,19 +289,80 @@ public final class CollectorTransportHub extends TextWebSocketHandler
 
     public void configure(String project, String instance) throws Exception {
         Map<String, Object> config = config(project, instance);
-        if (connections.containsKey(key(project, instance))) {
-            rpc(
-                    key(project, instance),
+        Connection current = connections.get(key(project, instance));
+        if (current != null) {
+            JsonNode result = rpc(
+                    current,
                     "configure",
                     json.valueToTree(
                             Map.of(
                                     "xlog_enabled", config.get("xlog_enabled"),
                                     "interval_seconds", config.get("poll_interval_seconds"))));
+            current.ipBlocking = result.path("ip_blocking").asBoolean(false);
         }
     }
 
+    public boolean ipBlockingAvailable(String project, String instance) {
+        Connection current = connections.get(key(project, instance));
+        return current != null && current.session.isOpen() && current.ipBlocking;
+    }
+
+    public boolean ipBlocksApplied(String project, String instance, long revision) {
+        Connection current = connections.get(key(project, instance));
+        return current != null && current.session.isOpen() && current.ipBlocking
+                && current.ipBlockRevision == revision;
+    }
+
+    // HTTP 쓰기와 감사 기록이 커밋된 후에만 차단 목록을 전송
+    @Scheduled(fixedDelay = 5000)
+    public void syncIpBlocks() {
+        connections.forEach((key, current) -> {
+            if (!current.ipBlocking || !current.session.isOpen() || current.syncingIpBlocks.get()) {
+                return;
+            }
+            String[] parts = key.split("/", 2);
+            var rows = db.queryForList(
+                    """
+                    select i.ip_block_revision, i.blocked_ips::text as ips
+                    from instances i join projects p using(project_id)
+                    where i.project_id = ? and i.instance_id = ?
+                        and i.enabled and p.enabled and i.transport_mode = 'WSS'
+                        and i.ip_block_revision <> ?
+                    """,
+                    parts[0], parts[1], current.ipBlockRevision);
+            if (rows.isEmpty()) {
+                return;
+            }
+            var row = rows.getFirst();
+            long revision = ((Number) row.get("ip_block_revision")).longValue();
+            if (revision == current.ipBlockRevision || !current.syncingIpBlocks.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                writes.execute(() -> {
+                    try {
+                        if (connections.get(key) == current && rpc(current, "ip-blocks",
+                                json.createObjectNode().set("ips", json.readTree(row.get("ips").toString())))
+                                .path("applied").asBoolean(false)) {
+                            current.ipBlockRevision = revision;
+                        }
+                    } catch (Exception retry) {
+                        log.debug("IP block list delivery will retry: instance={}", key);
+                    } finally {
+                        current.syncingIpBlocks.set(false);
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException busy) {
+                current.syncingIpBlocks.set(false);
+            }
+        });
+    }
+
     private JsonNode rpc(String key, String endpoint, JsonNode payload) throws Exception {
-        Connection current = connections.get(key);
+        return rpc(connections.get(key), endpoint, payload);
+    }
+
+    private JsonNode rpc(Connection current, String endpoint, JsonNode payload) throws Exception {
         if (current == null || !current.session.isOpen()) {
             throw new IllegalStateException("COLLECTOR_DISCONNECTED");
         }
@@ -322,6 +439,16 @@ public final class CollectorTransportHub extends TextWebSocketHandler
     @Override
     public synchronized void afterConnectionEstablished(WebSocketSession session) throws Exception {
         String key = session.getAttributes().get("instance").toString();
+        String[] parts = key.split("/", 2);
+        try {
+            if (!"WSS".equals(config(parts[0], parts[1]).get("transport_mode"))) {
+                session.close(CloseStatus.POLICY_VIOLATION);
+                return;
+            }
+        } catch (ResponseStatusException unavailable) {
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
         session.setTextMessageSizeLimit(1024 * 1024);
         Connection current =
                 new Connection(new ConcurrentWebSocketSessionDecorator(session, 5000, 1024 * 1024));
@@ -340,7 +467,6 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             writes.execute(
                     () -> {
                         try {
-                            String[] parts = key.split("/", 2);
                             configure(parts[0], parts[1]);
                         } catch (Exception failure) {
                             close(current, CloseStatus.SERVER_ERROR);
@@ -375,80 +501,111 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             return;
         }
         try {
-            writes.execute(
-                    () -> {
-                        try {
-                            String[] parts = key.split("/", 2);
-                            Map<String, Object> config = config(parts[0], parts[1]);
-                            if ("snapshot".equals(type)) {
-                                CollectorPayloadValidator validator =
-                                        new CollectorPayloadValidator();
-                                validator.validateInfo(
-                                        json.writeValueAsBytes(value.path("info")),
-                                        parts[0],
-                                        parts[1]);
-                                validator.validateSnapshot(
-                                        json.writeValueAsBytes(value.path("snapshot")),
-                                        parts[0],
-                                        parts[1]);
-                                snapshots.save(
-                                        parts[0],
-                                        parts[1],
-                                        value.path("info"),
-                                        value.path("snapshot"),
-                                        Instant.now());
-                            } else if ("xlog".equals(type)) {
-                                if (!Boolean.TRUE.equals(config.get("xlog_enabled"))) {
-                                    return;
-                                }
-                                JsonNode items = value.path("items");
-                                if (!items.isArray() || items.size() > 50) {
-                                    throw new IllegalArgumentException("INVALID_XLOG_BATCH");
-                                }
-                                current.dropped += Math.max(0, value.path("dropped").asLong());
-                                for (JsonNode item : items) {
-                                    if (item.path("path").asString().length() > 512
-                                            || !item.path("path").asString().startsWith("/")
-                                            || !item.path("method")
-                                                    .asString()
-                                                    .matches("[A-Z]{1,16}")
-                                            || !item.path("status").isIntegralNumber()
-                                            || !item.path("duration_ms").isIntegralNumber()
-                                            || !item.path("started_at").isIntegralNumber()
-                                            || item.path("status").asInt() < 100
-                                            || item.path("status").asInt() > 599
-                                            || item.path("duration_ms").asLong() < 0) {
-                                        throw new IllegalArgumentException("INVALID_XLOG");
-                                    }
-                                    if (item.path("started_at").asLong() <= 0) {
-                                        throw new IllegalArgumentException("INVALID_XLOG_TIME");
-                                    }
-                                    store(
-                                            key,
-                                            "XLOG",
-                                            json.valueToTree(
-                                                    Map.of(
-                                                            "started_at",
-                                                                    item.path("started_at")
-                                                                            .asLong(),
-                                                            "path", item.path("path").asString(),
-                                                            "method",
-                                                                    item.path("method").asString(),
-                                                            "status", item.path("status").asInt(),
-                                                            "duration_ms",
-                                                                    item.path("duration_ms")
-                                                                            .asLong())));
-                                }
-                            } else {
-                                throw new IllegalArgumentException("UNKNOWN_MESSAGE");
-                            }
-                        } catch (Exception invalid) {
-                            close(current, CloseStatus.SERVER_ERROR);
-                        }
-                    });
+            writes.execute(() -> persistMessage(key, current, type, value));
         } catch (RuntimeException full) {
             close(current, CloseStatus.SERVER_ERROR);
         }
+    }
+
+    private void persistMessage(String key, Connection current, String type, JsonNode value) {
+        try {
+            String[] parts = key.split("/", 2);
+            // 대기열에 들어간 뒤 수집 설정이 바뀌었을 수 있어 저장 시점에 확인한다.
+            Map<String, Object> config = config(parts[0], parts[1]);
+            switch (type) {
+                case "snapshot" -> saveSnapshot(parts[0], parts[1], value);
+                case "xlog" -> {
+                    if (Boolean.TRUE.equals(config.get("xlog_enabled"))) {
+                        current.dropped += Math.max(0, value.path("dropped").asLong());
+                        storeXlogs(key, value.path("items"));
+                    }
+                }
+                default -> throw new IllegalArgumentException("UNKNOWN_MESSAGE");
+            }
+        } catch (Exception invalid) {
+            if ("xlog".equals(type)) {
+                log.warn(
+                        "XLog batch failed: instance={}, failure_type={}",
+                        key,
+                        invalid.getClass().getSimpleName());
+            }
+            close(current, CloseStatus.SERVER_ERROR);
+        }
+    }
+
+    private void saveSnapshot(String project, String instance, JsonNode value) {
+        JsonNode info = value.path("info");
+        JsonNode snapshot = value.path("snapshot");
+        var validator = new CollectorPayloadValidator();
+        validator.validateInfo(json.writeValueAsBytes(info), project, instance);
+        validator.validateSnapshot(json.writeValueAsBytes(snapshot), project, instance);
+        snapshots.save(project, instance, info, snapshot, Instant.now());
+    }
+
+    // 묶음 전체를 검증한 뒤 같은 트랜잭션에서 저장해 부분 저장 방지
+    void storeXlogs(String key, JsonNode items) {
+        if (!items.isArray() || items.size() > 50) {
+            throw new IllegalArgumentException("INVALID_XLOG_BATCH");
+        }
+        String[] parts = key.split("/", 2);
+        var batch = new ArrayList<Object[]>(items.size());
+        for (JsonNode item : items) {
+            if (item.path("path").asString().length() > 512
+                    || !item.path("path").asString().startsWith("/")
+                    || !item.path("method").asString().matches("[A-Z]{1,16}")
+                    || !item.path("status").isIntegralNumber()
+                    || !item.path("duration_ms").isIntegralNumber()
+                    || !item.path("started_at").isIntegralNumber()
+                    || item.path("status").asInt() < 100
+                    || item.path("status").asInt() > 599
+                    || item.path("duration_ms").asLong() < 0) {
+                throw new IllegalArgumentException("INVALID_XLOG");
+            }
+            if (item.has("client_ip")
+                    && (!item.path("client_ip").isString()
+                            || !item.path("client_ip")
+                                    .asString()
+                                    .matches("[0-9a-fA-F:.]{1,45}(?:%[0-9a-zA-Z_.-]{1,18})?"))) {
+                throw new IllegalArgumentException("INVALID_XLOG_CLIENT_IP");
+            }
+            if (item.path("started_at").asLong() <= 0) {
+                throw new IllegalArgumentException("INVALID_XLOG_TIME");
+            }
+            var payload =
+                    new LinkedHashMap<String, Object>(
+                            Map.of(
+                                    "started_at", item.path("started_at").asLong(),
+                                    "path", item.path("path").asString(),
+                                    "method", item.path("method").asString(),
+                                    "status", item.path("status").asInt(),
+                                    "duration_ms", item.path("duration_ms").asLong()));
+            if (item.has("client_ip")) {
+                payload.put("client_ip", item.path("client_ip").asString());
+            }
+            batch.add(new Object[] {parts[0], parts[1], json.writeValueAsString(payload)});
+        }
+        if (batch.isEmpty()) {
+            return;
+        }
+        long started = System.nanoTime();
+        transaction.executeWithoutResult(
+                status ->
+                        db.batchUpdate(
+                                """
+                                insert into collector_events(
+                                    project_id
+                                    ,instance_id
+                                    ,kind
+                                    ,payload
+                                )
+                                values(?, ?, 'XLOG', ?::jsonb)
+                                """,
+                                batch));
+        log.debug(
+                "Stored XLog batch: instance={}, rows={}, elapsed_ms={}",
+                key,
+                batch.size(),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
     }
 
     private void store(String key, String kind, JsonNode value) {
@@ -528,8 +685,11 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                 });
         db.update(
                 """
-                delete from collector_events
-                where received_at < now() - interval '1 day'
+                delete from collector_events where id in (
+                    select id from collector_events
+                    where received_at < now() - interval '1 day'
+                    order by received_at, id limit 5000
+                )
                 """);
         db.update(
                 """
@@ -539,8 +699,9 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                             partition by project_id, instance_id, kind order by id desc
                         ) as position
                         from collector_events
+                        where kind = 'LOG'
                     ) ranked
-                    where position > case when kind = 'XLOG' then 5000 else 100 end
+                    where position > 100
                 )
                 """);
     }
@@ -599,6 +760,9 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         final Map<String, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
         volatile long lastReceived = System.currentTimeMillis();
         volatile long dropped;
+        volatile boolean ipBlocking;
+        volatile long ipBlockRevision = -1;
+        final AtomicBoolean syncingIpBlocks = new AtomicBoolean();
 
         Connection(WebSocketSession session) {
             this.session = session;

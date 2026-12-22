@@ -1,6 +1,7 @@
 // Collector 오류 코드를 운영자 안내로 변환
 export const messages: Record<string, string> = {
   LOG_DISABLED: '미사용으로 설정된 로그입니다.',
+  COLLECTOR_CONNECTION_REQUIRED: '실시간 로그를 보려면 인스턴스의 연결 관리에서 연결을 시작하세요.',
   LOG_ROOTS_NOT_CONFIGURED:
     'Collector 설정의 monitor.log.allowed-roots에 로그 허용 폴더를 설정해야 합니다.',
   LOG_PATH_NOT_ALLOWED: '이 경로는 Collector의 로그 허용 폴더에 포함되지 않습니다.',

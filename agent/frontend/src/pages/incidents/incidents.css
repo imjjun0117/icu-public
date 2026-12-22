@@ -1,12 +1,10 @@
 /* 장애 상세의 조사 열과 증거 콘텐츠 배치. 목록은 incident-list.css에서 관리 */
-.incident-page,
 .incident-side,
 .incident-section {
   display: grid;
   gap: 20px;
   min-width: 0;
 }
-.incident-page > *,
 .incident-section > *,
 .incident-side > * {
   min-width: 0;
@@ -31,28 +29,12 @@
 .incident-detail-facts {
   margin-top: 12px;
 }
-.incident-heading,
-.incident-toolbar,
-.incident-filters,
-.incident-metric-options {
+.incident-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
-
-.incident-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 24px;
-}
-.incident-observations {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-.incident-facts dd,
-.incident-observations > div,
 .incident-note {
   overflow-wrap: anywhere;
 }
@@ -61,7 +43,7 @@
 }
 .incident-assignee-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 100px;
   align-items: end;
 }
 .incident-assignee-row .ant-form-item {
@@ -77,18 +59,6 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
-}
-.incident-comparison summary:focus-visible,
-.incident-history summary:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 4px;
-}
-.incident-timeline,
-.incident-filters {
-  overflow: auto;
-}
-.incident-timeline {
-  max-height: 480px;
 }
 .incident-log {
   max-height: 360px;
@@ -106,15 +76,10 @@
   }
 }
 @media (max-width: 767px) {
-  .incident-side,
-  .incident-observations {
+  .incident-side {
     grid-template-columns: minmax(0, 1fr);
   }
-  .incident-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
-.incident-page,
 .incident-side,
 .incident-section {
   gap: 16px;
@@ -144,4 +109,22 @@
   background: var(--ant-color-primary-bg);
   color: var(--ant-color-primary);
   border-color: transparent;
+}
+.incident-action-form {
+  margin-top: 16px;
+}
+.incident-action-form > .ant-form-item:last-child {
+  margin: 16px 0 0;
+}
+.incident-note-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 91px;
+  align-items: start;
+  gap: 8px;
+}
+.incident-note-row .ant-input {
+  min-height: 44px;
+}
+.incident-note-row > .ant-btn {
+  height: 44px;
 }

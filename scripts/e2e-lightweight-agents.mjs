@@ -10,6 +10,7 @@ const basePort = Number(process.env.HERMES_E2E_AGENT_BASE_PORT ?? 18181);
 if (!Number.isInteger(basePort) || basePort < 1 || basePort > 65532) {
   throw new Error('HERMES_E2E_AGENT_BASE_PORT must allow four TCP ports');
 }
+const centerPorts = (process.env.HERMES_E2E_CENTER_PORTS ?? '18179,18180').split(',');
 const agents = [
   { port: basePort, projectId: 'sample-a', instanceId: 'local-01' },
   { port: basePort + 1, projectId: 'sample-a', instanceId: 'local-02' },
@@ -26,6 +27,75 @@ for (const agent of agents) {
     ['sample-api', checkResult('sample-api', 'API')],
     ['e2e-internal-api', checkResult('e2e-internal-api', 'API')],
   ]);
+  function runChecks(body) {
+    const requested = Array.isArray(body.check_ids) ? body.check_ids : [];
+    const accepted = [];
+    const rejected = [];
+    const results = [];
+    for (const id of requested) {
+      if (!latest.has(id)) {
+        rejected.push({ check_id: id, reason: 'NOT_REGISTERED' });
+        continue;
+      }
+      const category = id === 'internal-health' ? 'INTERNAL' : 'API';
+      const result = checkResult(id, category);
+      latest.set(id, result);
+      results.push(result);
+      accepted.push(id);
+    }
+    const jobId = randomUUID();
+    jobs.set(jobId, { results, readyAt: Date.now() + 1_500 });
+    return { job_id: jobId, accepted_check_ids: accepted, rejected };
+  }
+
+  function getResults(jobId) {
+    const job = jobs.get(jobId);
+    return job && Date.now() >= job.readyAt ? job.results : [];
+  }
+
+  function connect(centerPort, ticket) {
+    const socket = new WebSocket(`ws://127.0.0.1:${centerPort}/collector/connect`, {
+      headers: { 'X-Monitor-Ticket': ticket, 'X-Monitor-Token': token },
+    });
+    const send = (value) => socket.send(JSON.stringify(value));
+    const publish = () => send({
+      type: 'snapshot', info: info(agent), snapshot: snapshot(agent, startedAt, [...latest.values()]),
+    });
+    let interval;
+    const heartbeat = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) send({ type: 'heartbeat' });
+    }, 20_000);
+    socket.addEventListener('message', ({ data }) => {
+      const { id, endpoint, body } = JSON.parse(data);
+      let result;
+      switch (endpoint) {
+        case 'configure':
+          clearInterval(interval);
+          result = { status: 'OK' };
+          interval = setInterval(publish, body.interval_seconds * 1000);
+          break;
+        case 'info':
+          result = info(agent);
+          break;
+        case 'checks/run':
+          result = runChecks(body);
+          break;
+        case 'checks/results':
+          result = getResults(body.job_id);
+          break;
+        default:
+          result = { code: 'NOT_FOUND' };
+      }
+      send({ type: 'result', id, body: result });
+      if (endpoint === 'configure') publish();
+    });
+    socket.addEventListener('close', () => {
+      clearInterval(heartbeat);
+      clearInterval(interval);
+    });
+    socket.addEventListener('error', () => {});
+  }
+
   const server = createServer(async (request, response) => {
     try {
       if (request.headers['x-monitor-token'] !== token) {
@@ -38,34 +108,20 @@ for (const agent of agents) {
       if (request.method === 'GET' && url.pathname === '/monitor/v1/snapshot') {
         return json(response, 200, snapshot(agent, startedAt, [...latest.values()]));
       }
-      if (request.method === 'POST' && url.pathname === '/monitor/v1/checks/run') {
-        const body = JSON.parse(await readBody(request));
-        const requested = Array.isArray(body.check_ids) ? body.check_ids : [];
-        const accepted = [];
-        const rejected = [];
-        const results = [];
-        for (const id of requested) {
-          const category = id === 'internal-health' ? 'INTERNAL' : 'API';
-          if (!latest.has(id)) {
-            rejected.push({ check_id: id, reason: 'NOT_REGISTERED' });
-            continue;
-          }
-          const result = checkResult(id, category);
-          latest.set(id, result);
-          results.push(result);
-          accepted.push(id);
+      if (request.method === 'POST' && url.pathname === '/monitor/v1/connection/start') {
+        const { ticket } = JSON.parse(await readBody(request));
+        if (typeof ticket !== 'string' || !/^[a-f0-9]{64}$/.test(ticket)) {
+          return json(response, 400, { code: 'INVALID_TICKET' });
         }
-        const jobId = randomUUID();
-        jobs.set(jobId, { results, readyAt: Date.now() + 1_500 });
-        return json(response, 202, {
-          job_id: jobId,
-          accepted_check_ids: accepted,
-          rejected,
-        });
+        json(response, 202, { state: 'CONNECTING' });
+        for (const port of centerPorts) connect(port, ticket);
+        return;
+      }
+      if (request.method === 'POST' && url.pathname === '/monitor/v1/checks/run') {
+        return json(response, 202, runChecks(JSON.parse(await readBody(request))));
       }
       if (request.method === 'GET' && url.pathname === '/monitor/v1/checks/results') {
-        const job = jobs.get(url.searchParams.get('job_id'));
-        return json(response, 200, job && Date.now() >= job.readyAt ? job.results : []);
+        return json(response, 200, getResults(url.searchParams.get('job_id')));
       }
       return json(response, 404, { code: 'NOT_FOUND' });
     } catch {
@@ -110,7 +166,7 @@ function snapshot(agent, startedAt, recentChecks) {
       pid: process.pid,
       start_time: new Date(startedAt).toISOString(),
       uptime_ms: Date.now() - startedAt,
-      java_vendor: 'E2E lightweight HTTP agent',
+      java_vendor: 'E2E lightweight Collector',
       java_version: 'protocol-v1',
       process_cpu_ratio: 0.1,
       heap_used_bytes: unsupported ? null : 32_000_000,

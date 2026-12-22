@@ -1,10 +1,12 @@
 package com.monitoring.collector.servlet;
 
 import com.monitoring.collector.CollectorConnection;
+
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+
 import javax.servlet.AsyncEvent;
 import javax.servlet.AsyncListener;
 import javax.servlet.Filter;
@@ -37,8 +39,15 @@ public final class XlogFilter implements Filter {
         final CollectorConnection connection = (CollectorConnection) configured;
         final HttpServletRequest http = (HttpServletRequest) request;
         String path = http.getRequestURI();
+        // 프록시 헤더를 직접 신뢰하지 않고 WAS가 확인한 주소만 사용
+        final String clientIp = http.getRemoteAddr();
+        boolean blocked = connection.isIpBlocked(clientIp) && !"/monitor/v1".equals(http.getServletPath());
         if (!connection.isXlogEnabled() || path.startsWith(http.getContextPath() + "/monitor/")) {
-            chain.doFilter(request, response);
+            if (blocked) {
+                ((HttpServletResponse) response).setStatus(403);
+            } else {
+                chain.doFilter(request, response);
+            }
             return;
         }
         final long generation = connection.xlogGeneration();
@@ -61,6 +70,9 @@ public final class XlogFilter implements Filter {
                                         Math.max(0, System.nanoTime() - startedNanos) / 1000000L));
                         value.put("method", http.getMethod());
                         value.put("path", recordedPath);
+                        if (clientIp != null && clientIp.length() > 0) {
+                            value.put("client_ip", clientIp);
+                        }
                         value.put(
                                 "status",
                                 Integer.valueOf(status.failed ? 500 : status.getStatus()));
@@ -68,7 +80,11 @@ public final class XlogFilter implements Filter {
                     }
                 };
         try {
-            chain.doFilter(request, status);
+            if (blocked) {
+                status.setStatus(403);
+            } else {
+                chain.doFilter(request, status);
+            }
         } catch (IOException error) {
             status.failed = true;
             throw error;
@@ -109,8 +125,7 @@ public final class XlogFilter implements Filter {
         }
     }
 
-    public void destroy() {
-    }
+    public void destroy() {}
 
     private static final class Response extends HttpServletResponseWrapper {
         private volatile boolean failed;

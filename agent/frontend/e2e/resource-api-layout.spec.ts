@@ -29,20 +29,40 @@ for (const theme of ['light','dark']) {
     await page.setViewportSize({width:1440,height:1180});
     await page.goto('/resources?project=example&instance=prod');
     await expect(page.getByRole('heading',{name:'자원 현황',exact:true})).toBeVisible();
-    await expect(page.locator('.resource-summary-grid .ui-metric')).toHaveCount(4);
+    await expect(page.locator('.resource-summary-grid .ui-metric')).toHaveCount(5);
+    await expect(page.locator('.resource-summary-grid .ui-title-icon')).toHaveCount(5);
+    await expect(
+      page.getByRole('navigation', { name: '자원 분류' }).getByRole('button', { name: '요약', exact: true }),
+    ).toHaveAttribute('aria-current','page');
     await expect(page.getByRole('region',{name:'자원 조회 범위'}).getByText('프로젝트',{exact:true})).toHaveCount(0);
     mkdirSync('../../.run/resource-api',{recursive:true});
+    const tabs=page.getByRole('navigation', {name:'자원 분류'});
+    const cpu = tabs.getByRole('button',{name:'CPU',exact:true});
+    await cpu.hover();
+    await expect(cpu).toHaveCSS('box-shadow','none');
+    await expect(cpu).toHaveCSS('border-width','0px');
+    const highlight = theme === 'dark' ? 'rgb(41, 62, 84)' : 'rgb(234, 241, 251)';
+    await expect(cpu).toHaveCSS('background-color', highlight);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCSS('background-color', highlight);
     const metrics=await page.evaluate(()=>{const box=(s:string)=>{const r=document.querySelector(s)!.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};return {scope:box('.resource-scope'),tabs:box('.resource-tabs'),summary:box('.resource-summary-grid')};});
     writeFileSync(`../../.run/resource-api/metrics-${theme}.json`,JSON.stringify(metrics,null,2));
-    expect(metrics.scope).toEqual({x:256,y:195,width:1152,height:94});
-    expect(metrics.tabs.height).toBe(40);
-    await expect(page.locator('.resource-summary-grid canvas')).toHaveCount(4);
+    const header = (await page.locator('.dashboard-top').boundingBox())!;
+    expect(header.height).toBe(52);
+    expect(metrics.scope.x).toBeCloseTo(header.x + 1440 * 0.0135, 1);
+    expect(metrics.scope.width).toBe(metrics.summary.width);
+    expect(metrics.summary.x).toBe(metrics.scope.x);
+    expect(metrics.tabs.height).toBe(30);
+    await expect(page.getByRole('progressbar',{name:'DB 연결 풀 사용률'})).toHaveAttribute('aria-valuenow','50');
+    await expect(page.getByRole('combobox', { name: '조회 기간' })).toBeVisible();
+    await expect(page.locator('.monitor-workspace-header')).toHaveCount(0);
+    await expect(page.locator('.dashboard-top').getByRole('button', { name: '새로고침' })).toHaveCount(0);
+    await expect(page.locator('.resource-summary-grid canvas')).toHaveCount(5);
     await page.screenshot({path:`../../.run/resource-api/resources-summary-${theme}.png`,fullPage:true,animations:'disabled'});
     for(const [tab,label] of [['cpu','CPU'],['memory','메모리'],['jvm','JVM'],['disk','디스크'],['db','DB']]) {
       await page.getByRole('navigation',{name:'자원 분류'}).getByRole('button',{name:label,exact:true}).click();
       await expect(page).toHaveURL(new RegExp('tab='+tab));
       await expect(page.locator('.resource-detail-chart')).toBeVisible();
-      expect((await page.locator('.resource-detail-chart').boundingBox())!.height).toBe(420);
+      await expect(page.locator('.resource-detail-chart')).toHaveCSS('height', '420px');
       await expect(page.locator('.resource-detail-chart canvas')).toHaveCount(1);
       await page.screenshot({path:`../../.run/resource-api/resources-${tab}-${theme}.png`,fullPage:true,animations:'disabled'});
     }
@@ -52,26 +72,54 @@ for (const theme of ['light','dark']) {
     await page.getByRole('combobox',{name:'디스크 경로'}).click();
     await page.locator('.ant-select-item-option[title="/var/log"]').click();
     await expect(page).toHaveURL(/disk=logs/);
+    await expect(page.locator('.resource-scope')).toHaveCSS('height', '44px');
+    await page.getByRole('combobox', { name: '조회 기간' }).click();
+    const periodSelect = page.locator('.resource-scope .dashboard-period .ant-select');
+    const accent = theme === 'dark' ? 'rgb(166, 199, 238)' : 'rgb(36, 95, 166)';
+    await expect(periodSelect).toHaveCSS('outline-color', accent);
+    await page.locator('.ui-compact-menu:visible .ant-select-item-option[title="한 달"]').click();
+    await expect(periodSelect).toHaveCSS('outline-color', accent);
+    await page.getByRole('combobox', { name: '조회 기간' }).press('ArrowDown');
+    await expect(periodSelect).toHaveCSS('outline-color', accent);
+    await page.locator('.ui-compact-menu:visible .ant-select-item-option[title="최근 1시간"]').click();
+    await expect(page).toHaveURL(/period=1h/);
+    await expect(page).toHaveURL(/disk=logs/);
+    await expect(page.locator('.resource-detail-chart canvas')).toHaveCount(1);
+    for (const width of [390, 1024, 1920]) {
+      await page.setViewportSize({width, height:900});
+      await expect(page.getByRole('combobox', { name: '디스크 경로' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: '조회 기간' })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await page.setViewportSize({width:1440,height:1180});
     await page.goto('/projects/example?instance=prod&tab=db');
     await expect(page).toHaveURL(/\/resources\?/);
     await expect(page.locator('.resource-detail-chart')).toBeVisible();
     await page.getByRole('menu',{name:'주 메뉴',exact:true}).getByRole('link',{name:'API 모니터링',exact:true}).click();
     const table=page.getByRole('table',{name:'API 점검 목록'});
     await expect(table.locator('tbody tr')).toHaveCount(20);
+    await expect(page.locator('.api-tools .ui-tab[aria-pressed="true"]')).toHaveCSS('background-color', highlight);
+    const currentPage = page.locator('.ui-pagination [aria-current="page"]');
+    await expect(currentPage).toHaveCSS('background-color', highlight);
+    await expect(table.locator('tbody tr').nth(6)).toBeInViewport({ratio: 0.99});
     await table.getByRole('button',{name:'결제 승인 0',exact:true}).click();
     const detail=page.getByRole('region',{name:'API 점검 상세',exact:true});
     await expect(detail).toBeVisible();
     await expect(detail.getByLabel('응답 본문',{exact:true})).toContainText('<script>literal</script>');
     expect(await detail.locator('script').count()).toBe(0);
     await page.screenshot({path:`../../.run/resource-api/api-detail-${theme}.png`,fullPage:true,animations:'disabled'});
-    const apiMetrics=await page.evaluate(()=>{const box=(s:string)=>{const r=document.querySelector(s)!.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};return {filter:box('.api-filter-panel'),list:box('.api-list-panel'),detail:box('.api-detail-panel')};});
-    expect(apiMetrics.filter.y).toBe(195);expect(apiMetrics.filter.height).toBe(112);expect(apiMetrics.list.y).toBe(323);expect(apiMetrics.list.width).toBe(548);expect(apiMetrics.detail.width).toBe(588);
-    await detail.getByRole('button',{name:'지금 테스트 실행',exact:true}).click();
+    const apiMetrics=await page.evaluate(()=>{const box=(s:string)=>{const r=document.querySelector(s)!.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};return {list:box('.api-list-panel'),detail:box('.api-detail-panel')};});
+    expect(apiMetrics.detail.width).toBeCloseTo(apiMetrics.list.width,1);
+    expect(apiMetrics.detail.y).toBeGreaterThan(apiMetrics.list.y+apiMetrics.list.height);
+    await detail.getByRole('button',{name:'재점검',exact:true}).click();
     await expect.poll(()=>writes).toBe(1);
-    await detail.getByRole('button',{name:'상세 닫기',exact:true}).click();
-    await expect(detail).toHaveCount(0);
     await page.getByRole('navigation',{name:'API 점검 페이지 이동'}).getByRole('button',{name:'2 페이지',exact:true}).click();
     await expect(table.locator('tbody tr')).toHaveCount(5);
+    await expect(currentPage).toHaveCSS('background-color', highlight);
+    await page.getByRole('navigation',{name:'점검 결과'}).getByRole('button',{name:/경고/}).click();
+    await expect(table.locator('tbody tr')).toHaveCount(9);
+    await expect(currentPage).toHaveText('1');
+    await expect(page.getByRole('button',{name:'다음 페이지',exact:true})).toBeDisabled();
     for(const width of [1920,1024,390]) {
       await page.setViewportSize({width,height:1000});
       await page.goto('/resources?project=example&instance=prod&tab=db');
@@ -79,7 +127,7 @@ for (const theme of ['light','dark']) {
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.screenshot({path:`../../.run/resource-api/resource-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
       await page.goto('/api-monitoring?project=example&instance=prod&check=check-0');
-      await expect(page.getByRole(width>=1280?'region':'dialog',{name:'API 점검 상세',exact:true})).toBeVisible();
+      await expect(page.getByRole('region',{name:'API 점검 상세',exact:true})).toBeVisible();
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.screenshot({path:`../../.run/resource-api/api-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
     }

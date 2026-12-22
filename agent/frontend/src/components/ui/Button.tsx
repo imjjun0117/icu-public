@@ -42,3 +42,16 @@ export function TextButton({
     <button {...props} type={type} className={`ui-button ${className}`} data-ui="text-button" />
   );
 }
+
+export function TabButton({
+  count,
+  children,
+  ...props
+}: ComponentPropsWithRef<'button'> & { count?: number | string }) {
+  return (
+    <button {...props} type="button" className="ui-tab">
+      {children}
+      {count != null && <b>{count}</b>}
+    </button>
+  );
+}

@@ -1,8 +1,8 @@
 package com.monitoring.agent.security;
 
 import com.monitoring.agent.web.ApiPage;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/settings/users")
 public class UserAdminController {
+    private static final SecureRandom RANDOM = new SecureRandom();
     private final JdbcTemplate db;
     private final PasswordEncoder passwords;
 
@@ -32,7 +33,7 @@ public class UserAdminController {
         }
         var rows =
                 db.queryForList(
-                        "select u.username,u.role,r.name as"
+                        "select u.username,u.name,u.email,u.role,r.name as"
                             + " role_name,u.enabled,u.created_at,u.updated_at from app_users u join"
                             + " app_roles r on r.role_id=u.role order by u.username limit ? offset"
                             + " ?",
@@ -56,24 +57,43 @@ public class UserAdminController {
     @PostMapping
     @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @Transactional
-    void create(@RequestBody UserWrite value) {
+    Map<String, String> create(@RequestBody UserWrite value) {
         validate(value, true);
         db.execute("select pg_advisory_xact_lock(hashtext('hermes.user-administration'))");
-        if (Boolean.TRUE.equals(
-                db.queryForObject(
-                        "select exists(select 1 from registration_requests"
-                                + " where username = ? and status <> 'APPROVED')",
-                        Boolean.class,
-                        value.username()))) {
-            throw new RegistrationException(org.springframework.http.HttpStatus.CONFLICT, "USERNAME_TAKEN");
-        }
+        String temporary = temporaryPassword();
         db.update(
-                "insert into app_users(username,password_hash,role,enabled) values(?,?,?,?)",
-                value.username(),
-                passwords.encode(value.password()),
-                value.role(),
-                value.enabled());
+                """
+                insert into app_users(username,name,email,password_hash,role,enabled,password_state)
+                values(?,?,?,?,?,true,'TEMPORARY')
+                """,
+                value.username(), value.name(), value.email(), passwords.encode(temporary), value.role());
         assignments(value);
+        return Map.of("temporaryPassword", temporary);
+    }
+
+    @PostMapping("/{username}/reset-password")
+    @Transactional
+    Map<String, String> resetPassword(@PathVariable("username") String username) {
+        if (username.equals(SecurityContextHolder.getContext().getAuthentication().getName())) {
+            throw new IllegalArgumentException("SELF_RESET_FORBIDDEN");
+        }
+        String temporary = temporaryPassword();
+        int changed = db.update(
+                """
+                update app_users set password_hash=?, password_state='TEMPORARY',
+                    security_version=security_version+1, updated_at=now()
+                where username=? and enabled
+                """, passwords.encode(temporary), username);
+        if (changed != 1) {
+            throw new IllegalArgumentException("USER_UNAVAILABLE");
+        }
+        return Map.of("temporaryPassword", temporary);
+    }
+
+    private static String temporaryPassword() {
+        byte[] bytes = new byte[18];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     @PutMapping("/{username}")
@@ -91,7 +111,7 @@ public class UserAdminController {
         }
         var original =
                 db.queryForMap(
-                        "select role,enabled from app_users where username=? for update", username);
+                        "select role,enabled,name,email from app_users where username=? for update", username);
         if ("ADMIN".equals(original.get("role"))
                 && Boolean.TRUE.equals(original.get("enabled"))
                 && (!value.enabled() || !"ADMIN".equals(value.role()))) {
@@ -103,22 +123,17 @@ public class UserAdminController {
                 throw new IllegalArgumentException("LAST_ADMIN_REQUIRED");
             }
         }
-        if (value.password() == null || value.password().isEmpty()) {
-            db.update(
-                    "update app_users set role=?,enabled=?,updated_at=now() where username=?",
-                    value.role(),
-                    value.enabled(),
-                    username);
-        } else {
-            db.update(
-                    "update app_users set"
-                        + " role=?,enabled=?,password_hash=?,security_version=security_version+1,updated_at=now()"
-                        + " where username=?",
-                    value.role(),
-                    value.enabled(),
-                    passwords.encode(value.password()),
-                    username);
+        if ((original.get("name") != null && value.name() == null)
+                || (original.get("email") != null && value.email() == null)) {
+            throw new IllegalArgumentException("USER_PROFILE_REQUIRED");
         }
+        db.update(
+                """
+                update app_users set name=?,email=?,role=?,enabled=?,updated_at=now(),
+                    security_version=security_version+case when enabled<>? then 1 else 0 end
+                where username=?
+                """,
+                value.name(), value.email(), value.role(), value.enabled(), value.enabled(), username);
         assignments(value);
     }
 
@@ -166,13 +181,11 @@ public class UserAdminController {
                 || ("ADMIN".equals(value.role()) && !value.projectIds().isEmpty())) {
             throw new IllegalArgumentException("USER_INVALID");
         }
-        boolean supplied = value.password() != null && !value.password().isEmpty();
-        if ((creating && !supplied)
-                || (supplied
-                        && (value.password().length() < 12
-                                || value.password().getBytes(StandardCharsets.UTF_8).length
-                                        > 72))) {
-            throw new IllegalArgumentException("PASSWORD_INVALID");
+        if ((creating && (!value.enabled() || value.name() == null || value.email() == null))
+                || (value.name() != null && (value.name().isBlank() || value.name().length() > 80))
+                || (value.email() != null && (value.email().length() > 254
+                        || !value.email().matches("[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+")))) {
+            throw new IllegalArgumentException("USER_PROFILE_INVALID");
         }
         for (String id : value.projectIds()) {
             if (!Boolean.TRUE.equals(
@@ -187,7 +200,8 @@ public class UserAdminController {
 
     public record UserWrite(
             String username,
-            String password,
+            String name,
+            String email,
             String role,
             Boolean enabled,
             List<String> projectIds) {}

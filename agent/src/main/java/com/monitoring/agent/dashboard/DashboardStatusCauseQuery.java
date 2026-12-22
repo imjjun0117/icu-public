@@ -1,5 +1,6 @@
 package com.monitoring.agent.dashboard;
 
+import com.monitoring.agent.project.InstanceStatusSql;
 import com.monitoring.agent.security.ProjectAccess;
 import com.monitoring.agent.metric.ThresholdResolver;
 import com.monitoring.agent.metric.ThresholdResolver.Limits;
@@ -24,16 +25,18 @@ public final class DashboardStatusCauseQuery {
         this.thresholds = thresholds;
     }
 
-    List<Map<String, Object>> find(List<Map<String, Object>> dashboardInstances) {
+    Causes find(List<Map<String, Object>> dashboardInstances) {
         return observations(dashboardInstances, false);
     }
 
     // 장애 판정에서도 대시보드와 동일한 기준을 사용하고 정상·미확인 결과 유지
     public List<Map<String, Object>> observations() {
-        return observations(List.of(), true);
+        return observations(List.of(), true).all();
     }
 
-    private List<Map<String, Object>> observations(
+    record Causes(List<Map<String, Object>> all, List<Map<String, Object>> ruleMatches) {}
+
+    private Causes observations(
             List<Map<String, Object>> dashboardInstances, boolean includeHealthy) {
         Set<Scope> scopes = new LinkedHashSet<>();
         for (Map<String, Object> i : dashboardInstances) {
@@ -50,6 +53,7 @@ public final class DashboardStatusCauseQuery {
         }
         Map<Scope, ThresholdResolver.Resolved> resolved = thresholds.resolveBatch(scopes);
         List<Map<String, Object>> result = new ArrayList<>();
+        List<Map<String, Object>> ruleMatches = new ArrayList<>();
         for (Map<String, Object> row : raw) {
             String kind = text(row, "kind");
             String metric = text(row, "metric_key");
@@ -58,16 +62,19 @@ public final class DashboardStatusCauseQuery {
                     resolved.get(new Scope(text(row, "project_id"), text(row, "instance_id")));
             Limits limits = metric == null || scopeLimits == null ? null : scopeLimits.get(metric);
             String persisted = text(row, "status");
+            String thresholdStatus =
+                    "CERTIFICATE".equals(kind) && value != null
+                            ? certificateStatus(value, limits)
+                            : metricStatus(value, limits);
             String status =
                     "METRIC".equals(kind)
-                            ? metricStatus(value, limits)
+                            ? thresholdStatus
                             : "CHECK".equals(kind)
                                             && "API".equals(text(row, "check_category"))
                                             && value != null
-                                    ? worstStatus(persisted, metricStatus(value, limits))
+                                    ? worstStatus(persisted, thresholdStatus)
                                     : "CERTIFICATE".equals(kind) && value != null
-                                            ? worstStatus(
-                                                    persisted, certificateStatus(value, limits))
+                                            ? worstStatus(persisted, thresholdStatus)
                                             : persisted;
             if (!includeHealthy
                     && (status == null
@@ -104,8 +111,21 @@ public final class DashboardStatusCauseQuery {
                     "critical_value",
                     limits == null || nonExpiryCertificate ? null : limits.critical());
             result.add(cause);
+            if (!includeHealthy
+                    && limits != null
+                    && limits.instanceRule()
+                    && ("DOWN".equals(thresholdStatus) || "WARN".equals(thresholdStatus))) {
+                Map<String, Object> match = new LinkedHashMap<>(cause);
+                match.put("status", thresholdStatus);
+                match.put("metric_key", metric);
+                match.put("value", row.get("value"));
+                match.put("warning_value", limits.warning());
+                match.put("critical_value", limits.critical());
+                match.put("result_code", null);
+                ruleMatches.add(match);
+            }
         }
-        result.sort(
+        var bySeverity =
                 java.util.Comparator.comparingInt(
                                 (Map<String, Object> row) ->
                                         List.of("DOWN", "WARN", "UNKNOWN")
@@ -118,8 +138,10 @@ public final class DashboardStatusCauseQuery {
                                 java.util.Comparator.nullsLast(String::compareTo))
                         .thenComparing(
                                 row -> text(row, "kind"),
-                                java.util.Comparator.nullsLast(String::compareTo)));
-        return result;
+                                java.util.Comparator.nullsLast(String::compareTo));
+        result.sort(bySeverity);
+        ruleMatches.sort(bySeverity);
+        return new Causes(result, ruleMatches);
     }
 
     private String metricStatus(Double value, Limits limits) {
@@ -174,26 +196,30 @@ public final class DashboardStatusCauseQuery {
 
     private static final String SQL =
             """
+      with collecting_instances as not materialized (
+        select i.* from instances i join projects p using(project_id)
+        where i.enabled and p.enabled and i.transport_mode = 'WSS'
+      )
       select i.project_id,i.instance_id,'COLLECTION' kind,null::varchar metric_key,null::varchar check_category,null::varchar subject_id,
         i.display_name subject_name,null::numeric value,
-        case when i.last_seen_at is null then 'UNKNOWN' when i.consecutive_failures>=3 or i.last_seen_at<now()-(greatest(i.poll_interval_seconds::bigint*3,60)*interval '1 second') then 'DOWN' when i.consecutive_failures>0 then 'WARN' else 'UP' end status,
+        __COLLECTION_STATUS__ status,
         i.last_collection_error_code result_code,i.last_seen_at observed_at
-      from instances i join projects p using(project_id) where i.enabled and p.enabled
+      from collecting_instances i
       union all
       select i.project_id,i.instance_id,'METRIC','SYSTEM_CPU',null,null,null,l.system_cpu_ratio,null,null,l.agent_observed_at
-      from instances i join projects p using(project_id) join instance_snapshot_latest l using(project_id,instance_id) where i.enabled and p.enabled
+      from collecting_instances i join instance_snapshot_latest l using(project_id,instance_id)
       union all
       select i.project_id,i.instance_id,'METRIC','JVM_HEAP',null,null,null,case when l.heap_max_bytes>0 then l.heap_used_bytes::numeric/l.heap_max_bytes end,null,null,l.agent_observed_at
-      from instances i join projects p using(project_id) join instance_snapshot_latest l using(project_id,instance_id) where i.enabled and p.enabled
+      from collecting_instances i join instance_snapshot_latest l using(project_id,instance_id)
       union all
       select i.project_id,i.instance_id,'METRIC','PHYSICAL_MEMORY',null,null,null,case when l.physical_memory_total_bytes>0 then l.physical_memory_used_bytes::numeric/l.physical_memory_total_bytes end,null,null,l.agent_observed_at
-      from instances i join projects p using(project_id) join instance_snapshot_latest l using(project_id,instance_id) where i.enabled and p.enabled
+      from collecting_instances i join instance_snapshot_latest l using(project_id,instance_id)
       union all
       select d.project_id,d.instance_id,'METRIC','DISK',null,d.path_id,d.path_display,case when d.total_bytes>0 then d.used_bytes::numeric/d.total_bytes end,d.status,null,l.agent_observed_at
-      from disk_latest d join instances i using(project_id,instance_id) join projects p using(project_id) left join instance_snapshot_latest l using(project_id,instance_id) where i.enabled and p.enabled
+      from disk_latest d join collecting_instances i using(project_id,instance_id) left join instance_snapshot_latest l using(project_id,instance_id)
       union all
       select d.project_id,d.instance_id,'METRIC','DB_POOL',null,d.pool_id,d.name,case when d.max_size>0 then d.active::numeric/d.max_size end,d.status,null,l.agent_observed_at
-      from db_pool_latest d join instances i using(project_id,instance_id) join projects p using(project_id) left join instance_snapshot_latest l using(project_id,instance_id) where i.enabled and p.enabled
+      from db_pool_latest d join collecting_instances i using(project_id,instance_id) left join instance_snapshot_latest l using(project_id,instance_id)
       union all
       select r.project_id,r.instance_id,'CHECK',case when d.category='API' then 'API_LATENCY_MS' end,d.category,r.check_id,d.name,r.duration_ms::numeric,r.status,
         coalesce(r.result_code,case when r.message in ('INTERNAL_CHECK_FAILED','TCP_TIMEOUT','TCP_CONNECTION_FAILED',
@@ -202,7 +228,7 @@ public final class DashboardStatusCauseQuery {
           'HTTP_TLS_ERROR','HTTP_CONNECTION_FAILED','HTTP_DNS_ERROR','HTTP_STATUS_MISMATCH','CONFIGURATION_MISSING',
           'POPBILL_BALANCE_LOW','POPBILL_BALANCE_EMPTY','POPBILL_BALANCE_QUERY_FAILED','CHECK_DEADLINE_EXCEEDED')
           then r.message end),r.checked_at
-      from check_results_latest r join check_definitions d using(project_id,instance_id,check_id) join instances i using(project_id,instance_id) join projects p using(project_id) where d.enabled and i.enabled and p.enabled and d.monitoring_enabled
+      from check_results_latest r join check_definitions d using(project_id,instance_id,check_id) join collecting_instances i using(project_id,instance_id) where d.enabled and d.monitoring_enabled
       union all
       select t.project_id,b.instance_id,'CERTIFICATE','CERTIFICATE_DAYS',null,t.certificate_target_id::varchar,t.hostname,c.days_remaining::numeric,c.status,
         case when c.chain_valid=false then 'CERT_CHAIN_INVALID' when c.hostname_valid=false then 'CERT_HOSTNAME_INVALID'
@@ -215,6 +241,6 @@ public final class DashboardStatusCauseQuery {
       where t.enabled and p.enabled
       union all
       select l.project_id,l.instance_id,case l.status_reason when 'CLOCK_SKEW' then 'CLOCK_SKEW' else 'PARTIAL_COLLECTION' end,null,null,null,null,null,'WARN',l.status_reason,l.agent_observed_at
-      from instance_snapshot_latest l join instances i using(project_id,instance_id) join projects p using(project_id) where i.enabled and p.enabled and l.status_reason in ('CLOCK_SKEW','PARTIAL_COLLECTION')
-      """;
+      from instance_snapshot_latest l join collecting_instances i using(project_id,instance_id) where l.status_reason in ('CLOCK_SKEW','PARTIAL_COLLECTION')
+      """.replace("__COLLECTION_STATUS__", InstanceStatusSql.collectionExpression());
 }

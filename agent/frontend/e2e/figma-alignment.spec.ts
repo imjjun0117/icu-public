@@ -24,12 +24,12 @@ async function checkAlignment(page: Page) {
       const box = element.getBoundingClientRect();
       return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
     };
-    const header = document.querySelector('.monitor-workspace-header')!;
-    const centers = [
-      '.monitor-workspace-path',
-      '.global-project-selector',
-      '.monitor-account-trigger',
-    ].map((selector) => {
+    const dashboard = document.querySelector('.dashboard-top');
+    const header = dashboard ?? document.querySelector('.monitor-workspace-header')!;
+    const selectors = dashboard
+      ? ['h1', '.dashboard-account', ...(header.querySelector('.dashboard-scope-toolbar') ? ['.dashboard-scope-toolbar'] : [])]
+      : ['.monitor-workspace-path', '.global-project-selector', '.monitor-account-trigger'];
+    const centers = selectors.map((selector) => {
       const box = header.querySelector(selector)!.getBoundingClientRect();
       return box.y + box.height / 2;
     });
@@ -113,19 +113,23 @@ for (const appearance of ['light', 'dark']) {
       await page.goto(`${route}${route.includes('?') ? '&' : '?'}project=sample-a&instance=local-01`);
       await expect(page.locator('.monitor-account-trigger')).toBeVisible();
       await expect(page.getByText('화면을 불러오는 중입니다.', { exact: true })).toHaveCount(0);
-      await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      await expect(page.locator('.ant-spin-spinning, .monitor-panel-loading')).toHaveCount(0);
       await checkAlignment(page);
+      if (route === '/settings/certificates') {
+        await page.getByRole('button', { name: '인증서 대상 등록' }).click();
+        await expect(page.getByRole('form', { name: '인증서 대상 등록' })).toBeVisible();
+        await checkAlignment(page);
+      }
     }
     for (const [route, trigger, width] of [
       ['/settings/projects', '프로젝트 등록', 560],
-      ['/settings/instances', '등록', 760],
-      ['/settings/certificates', '인증서 대상 등록', 760],
-      ['/settings/users', '사용자 등록', 560],
+      ['/settings/instances', '인스턴스 등록', 760],
       ['/settings/roles', '역할 등록', 760],
-      ['/logs', '로그 파일 등록', 760],
+      ['/logs', '로그 파일 등록', 560],
       ['/settings/thresholds', '규칙 등록', 960],
     ] as const) {
-      await page.goto(`${route}?project=sample-a&instance=local-01`);
+      await page.goto(route.startsWith('/settings/') ? `${route}?project=sample-a` : `${route}?project=sample-a&instance=local-01`);
+      if (route === '/logs') await page.getByRole('button', { name: '로그 관리', exact: true }).click();
       await page.getByRole('button', { name: trigger, exact: true }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
@@ -145,6 +149,7 @@ for (const appearance of ['light', 'dark']) {
         await page.keyboard.press('Escape');
       }
       await dialog.getByRole('button', { name: '취소', exact: true }).click();
+      if (route === '/logs') await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
     }
   });
@@ -156,6 +161,7 @@ test('registered log opens aligned controls without starting collection automati
   await page.setViewportSize({ width: 1440, height: 1050 });
   await login(page);
   await page.goto('/logs?project=sample-a&instance=local-01');
+  await page.getByRole('button', { name: '로그 관리', exact: true }).click();
   await page.getByRole('button', { name: '로그 파일 등록', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const name = `정렬 검증 ${Date.now()}`;
@@ -168,14 +174,12 @@ test('registered log opens aligned controls without starting collection automati
   );
   await dialog.getByRole('button', { name: '등록', exact: true }).click();
   expect((await saved).ok()).toBe(true);
+  await expect(page.getByRole('dialog', { name: '로그 관리' })).toBeVisible();
+  await page.getByRole('button', { name: `${name} 선택`, exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
-  await page.getByRole('button', { name, exact: true }).click();
+  await expect(page.locator('.live-log-viewer-header .ant-select')).toContainText(name);
   await expect(page.getByRole('button', { name: '조회 시작', exact: true })).toBeEnabled();
-  await expect(page.getByRole('button', { name: '일시 중지', exact: true })).toBeDisabled();
-  await expect(page.getByLabel('로그 원문', { exact: true })).toContainText(
-    '표시할 로그가 없습니다.',
-  );
+  await expect(page.getByLabel('로그 원문', { exact: true })).toHaveCount(0);
   await checkAlignment(page);
   await page.route('**/logs/*/read*', (route) =>
     route.fulfill({
@@ -191,10 +195,11 @@ test('registered log opens aligned controls without starting collection automati
   );
   await page.getByRole('button', { name: '조회 시작', exact: true }).click();
   await expect(page.getByLabel('로그 원문', { exact: true })).toContainText('정렬 검증 로그');
-  await page.getByRole('button', { name: '일시 중지', exact: true }).click();
-  await expect(page.getByRole('button', { name: '조회 시작', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: '맨 아래로 이동', exact: true }).click();
-  await page.getByRole('button', { name: '로그 설정', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '로그 설정' })).toBeVisible();
+  await page.getByRole('button', { name: '일시 정지', exact: true }).click();
+  await expect(page.getByRole('button', { name: '조회 재개', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: '맨 아래로', exact: true }).click();
+  await page.getByRole('button', { name: '로그 관리', exact: true }).click();
+  await page.getByRole('button', { name: `${name} 설정`, exact: true }).click();
+  await expect(page.getByRole('dialog', { name: `로그 설정 · ${name}` })).toBeVisible();
   await expect(page.getByLabel('로그 이름', { exact: true })).toHaveValue(name);
 });

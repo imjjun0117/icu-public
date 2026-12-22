@@ -88,8 +88,8 @@
   display: none;
 }
 .incident-ledger-toolbar {
-  height: 57px;
-  padding: 8px 11px;
+  min-height: 64px;
+  padding: 12px;
   border-radius: 9px;
 }
 .incident-ledger-toolbar > .ui-surface__body {
@@ -99,16 +99,16 @@
   gap: 16px;
 }
 .incident-state-filters {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: 123px 101px 111px 111px 120px;
-  grid-auto-columns: 111px;
-  justify-items: start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: thin;
 }
 .incident-state-filter {
+  flex: none;
+  height: 36px;
   min-width: 99px;
   border-color: transparent;
   background: transparent;
@@ -370,7 +370,7 @@
   }
   .incident-state-filters {
     display: flex;
-    gap: 0;
+    gap: 4px;
     height: 42px;
     padding: 3px;
     border: 1px solid var(--ui-border);

@@ -4,7 +4,7 @@
 
 ## 기능 검증
 
-실제 Tomcat 웹앱의 `WEB-INF/lib`에 배포용 Collector JAR을 넣고 `/WEB-INF/dcp/properties/monitor.properties`를 읽었다. 프로젝트 Configurer 없이 기본 구성이 초기화되는 것을 확인했다. 중앙 Agent와 실제 브라우저를 연결한 시험은 localhost `ws://`를 사용했다. 운영 인증서의 WSS 성공을 주장하는 시험은 아니다.
+실제 Tomcat 웹앱의 `WEB-INF/lib`에 배포용 Collector JAR을 넣고 `/WEB-INF/sample/properties/monitor.properties`를 읽었다. 프로젝트 Configurer 없이 기본 구성이 초기화되는 것을 확인했다. 중앙 Agent와 실제 브라우저를 연결한 시험은 localhost `ws://`를 사용했다. 운영 인증서의 WSS 성공을 주장하는 시험은 아니다.
 
 | 항목 | 확인 결과 |
 | --- | --- |

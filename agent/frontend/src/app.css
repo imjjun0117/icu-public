@@ -29,7 +29,6 @@ body {
 }
 /* 공통 목록·차트·입력의 반응형 배치 */
 .chart-grid,
-.service-balance-grid,
 .service-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -37,7 +36,6 @@ body {
 }
 
 .chart-grid > *,
-.service-balance-grid > *,
 .service-field-grid > *,
 .metric-chart-card {
   min-width: 0;
@@ -58,28 +56,13 @@ body {
   overflow-wrap: anywhere;
 }
 
-.chart-project-filter,
-.filter-actions,
-.settings-row-actions,
 .settings-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
-
-.resource-overflow,
-.project-overview-scroll {
-  min-width: 0;
-  overflow-x: auto;
-}
 /* 권한 차단은 유지하고 fieldset의 기본 최소 너비가 표 내부 스크롤을 막지 않도록 정리 */
-.settings-content {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
 
 .field-help,
 .api-detail-note,
@@ -96,11 +79,6 @@ body {
 
 .threshold-email-list {
   overflow-wrap: anywhere;
-}
-
-.user-project-picker {
-  max-height: 260px;
-  overflow: auto;
 }
 /* ECharts는 고정 높이 없이는 캔버스를 생성할 수 없음 */
 .chart {
@@ -159,11 +137,6 @@ body {
   vertical-align: middle;
 }
 
-.resource-usage-meter {
-  width: 100%;
-  accent-color: #0072b2;
-}
-
 .xlog-scatter {
   width: 100%;
   height: 340px;
@@ -215,24 +188,6 @@ body {
   min-width: 0;
 }
 
-.xlog-filter-card {
-  min-width: 0;
-  margin-bottom: 16px;
-}
-
-.xlog-page-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 16px;
-}
-
-.xlog-page-toolbar p {
-  margin: 0;
-}
-
 .xlog-inline-filters {
   margin-bottom: 16px;
 }
@@ -242,24 +197,13 @@ body {
   margin-bottom: 0;
 }
 
-.xlog-filter-card .global-project-selector {
-  width: 100%;
-}
-
 /* 실제 로그·코드 원문만 고정폭 스크롤/줄바꿈 사용 */
+
 .log-panel,
 .log-viewer {
   display: grid;
   gap: 20px;
   min-width: 0;
-}
-
-.log-source-heading,
-.log-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
 }
 
 .log-output {
@@ -293,7 +237,6 @@ body {
 
 @media (max-width: 767px) {
   .chart-grid,
-  .service-balance-grid,
   .service-field-grid,
   .service-info-metrics,
   .threshold-limit-fields {
@@ -310,9 +253,6 @@ body {
 }
 
 @media (max-width: 1100px) {
-  .xlog-filter-card .query-filters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 
   .xlog-inline-filters .query-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -320,9 +260,6 @@ body {
 }
 
 @media (max-width: 767px) {
-  .xlog-filter-card .query-filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
   .xlog-inline-filters .query-filters {
     grid-template-columns: minmax(0, 1fr);
@@ -363,26 +300,6 @@ body {
   line-height: 20px;
 }
 
-.monitor-workspace-header .monitor-workspace-actions {
-  gap: 24px;
-}
-
-.monitor-workspace-header .global-project-selector {
-  width: 192px;
-}
-
-.monitor-workspace-header .global-project-selector .ant-select {
-  height: 38px;
-}
-
-.monitor-workspace-header .account-username {
-  display: block;
-  width: 48px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
-}
-
 .monitor-sidebar-brand-row {
   display: flex;
   align-items: center;
@@ -394,46 +311,9 @@ body {
   flex-shrink: 0;
 }
 
-
 .log-panel,
 .log-viewer {
   gap: 16px;
-}
-
-.log-scope-card .query-filters {
-  grid-template-columns: repeat(2, minmax(0, 344px));
-  gap: 24px;
-}
-
-.log-scope-card .global-project-selector {
-  width: 100%;
-}
-
-.log-sources-card .ant-table-wrapper {
-  margin: 0;
-}
-
-.log-toolbar h3 {
-  margin: 0;
-}
-
-.log-toolbar-card .ant-card-body {
-  padding-top: 8px;
-}
-
-.log-toolbar {
-  gap: 8px;
-}
-
-.log-read-status {
-  margin-top: 12px;
-  font-size: 11px;
-  line-height: 20px;
-  color: var(--ant-color-text-secondary, #475467);
-}
-
-.log-output-card .ant-card-body {
-  padding: 0 16px 16px;
 }
 
 .log-output {
@@ -447,24 +327,13 @@ body {
 }
 
 @media (max-width: 767px) {
-  .monitor-form-grid,
-  .log-scope-card .query-filters {
+  .monitor-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .monitor-form-modal .ant-modal-body {
     padding: 16px;
   }
-}
-
-.log-intro.ant-typography {
-  font-size: 13px;
-  line-height: 20px;
-  margin: 0 0 20px;
-}
-
-.log-sources-card {
-  min-height: 224px;
 }
 
 .monitor-form-modal .ant-form-item-extra {
@@ -506,10 +375,6 @@ body {
     flex: 1;
   }
 
-  .monitor-pro-layout .ant-pro-global-header .monitor-side-brand img {
-    display: none;
-  }
-
   .monitor-pro-layout .ant-pro-global-header .ant-pro-global-header-right-content {
     order: 3;
   }
@@ -542,63 +407,22 @@ body {
   line-height: 28px;
 }
 
-.monitor-page-refresh.ant-btn {
-  position: absolute;
-  top: 49px;
-  right: 0;
-  min-width: 100px;
-  height: 28px;
-  border-radius: 16px;
-  background: var(--ant-color-primary-bg, #ede9fe);
-  color: var(--ant-color-primary, #5b21b6);
-  font-size: 11px;
+/* 수집 목록은 카드 사이의 기존 여백을 사용하고 헤더와의 간격만 프레임에서 받는다. */
+.server-collection {
+  padding-inline: calc(var(--ui-space-8) - var(--inset));
+  font-size: 14px;
+  line-height: 22px;
 }
 
-.monitor-settings-heading {
-  padding-top: 36px;
-  padding-bottom: 14px;
-  margin-bottom: 28px;
-  border-bottom: 1px solid var(--ant-color-border-secondary, #dce3ed);
+.monitor-ui[data-density='compact'] .server-collection .query-filters .ant-select {
+  height: 32px;
+  font-size: 14px;
 }
 
-.monitor-settings-heading h1 {
-  margin-top: 6px;
-  font-size: 28px;
-  line-height: 45px;
-}
-
-.monitor-settings-heading p {
-  margin-top: 6px;
-  font-size: 13px;
-  line-height: 21px;
-}
-
-.monitor-summary-cards {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.monitor-summary-cards .ant-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 110px;
-  padding: 16px;
-  box-sizing: border-box;
-}
-
-.monitor-summary-label,
-.monitor-summary-note {
-  color: var(--ant-color-text-tertiary, #667085);
-  font-size: 11px;
-  line-height: 16px;
-}
-
-.monitor-summary-cards strong {
-  font-size: 24px;
-  line-height: 32px;
+@media (max-width: 991px) {
+  .server-collection {
+    padding-inline: calc(var(--ui-space-4) - var(--inset));
+  }
 }
 
 .monitor-filter-card,
@@ -677,25 +501,14 @@ body {
 }
 
 @media (max-width: 767px) {
-  .monitor-page-heading,
-  .monitor-settings-heading {
+  .monitor-page-heading {
     padding-top: 24px;
   }
 
-  .monitor-page-heading h1,
-  .monitor-settings-heading h1 {
+  .monitor-page-heading h1 {
     margin-right: 0;
     font-size: 24px;
     line-height: 34px;
-  }
-
-  .monitor-page-refresh.ant-btn {
-    position: static;
-    margin-top: 8px;
-  }
-
-  .monitor-summary-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -742,41 +555,8 @@ body {
   }
 }
 
-.monitor-api-page > .api-page-help,
-.monitor-certificates-page > .api-page-help,
-.log-panel > .log-intro {
+.monitor-certificates-page > .api-page-help {
   display: none;
-}
-
-.monitor-api-page > .api-management-help {
-  margin-bottom: 12px;
-  font-size: 12px;
-}
-
-.monitor-inline-filters .query-filters {
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 12px;
-}
-
-.monitor-inline-filters .ant-form-item-label > label {
-  font-size: 11px;
-  line-height: 18px;
-}
-
-.monitor-inline-filters .ant-form-item-extra {
-  font-size: 10px;
-  line-height: 16px;
-}
-
-.monitor-split-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 548fr) minmax(0, 588fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.monitor-split-workspace > * {
-  min-width: 0;
 }
 
 .monitor-inline-detail h2 {
@@ -792,14 +572,6 @@ body {
   font-size: 14px;
 }
 
-.monitor-inline-detail .api-purpose,
-.monitor-inline-detail .api-outcome,
-.monitor-inline-detail .api-run-action p {
-  color: var(--ant-color-text-secondary, #475467);
-  font-size: 12px;
-  line-height: 20px;
-}
-
 .monitor-inline-detail .ant-descriptions-item-label,
 .monitor-inline-detail .ant-descriptions-item-content {
   padding-block: 4px;
@@ -811,29 +583,10 @@ body {
   color: var(--ant-color-text-secondary, #475467);
 }
 
-.monitor-inline-detail .api-run-action {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-block: 20px;
-}
-
-.monitor-inline-detail .api-run-action p {
-  flex-basis: 100%;
-  margin: 0;
-}
-
 .monitor-inline-detail .api-code-block {
   padding: 16px;
   border: 1px solid var(--ant-color-border, #b9c7d8);
   border-radius: 8px;
-}
-
-@media (max-width: 1199px) {
-  .monitor-split-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .monitor-instance-detail {
@@ -871,7 +624,7 @@ body {
 }
 
 .monitor-instance-tabs > .ant-tabs-nav .ant-tabs-tab-active {
-  background: var(--ant-color-primary-bg, #ede9fe);
+  background: var(--ant-color-primary-bg, #eaf1fb);
 }
 
 .monitor-instance-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
@@ -977,43 +730,12 @@ body {
     sans-serif;
 }
 
-.monitor-mobile-menu-controls {
-  display: grid;
-  gap: 16px;
-  padding: 16px;
-}
-
-.monitor-mobile-menu-controls .global-project-selector {
-  width: 100%;
-}
-
 @media (max-width: 991px) {
   .monitor-pro-layout .ant-pro-global-header > .ant-btn {
     width: 24px;
     min-width: 24px;
     height: 24px;
     padding: 0;
-  }
-
-  .monitor-pro-layout .ant-pro-global-header .monitor-side-brand {
-    gap: 0;
-  }
-
-  .monitor-pro-layout .ant-pro-global-header .monitor-side-brand strong {
-    font-size: 16px;
-  }
-}
-
-@media (max-width: 767px) {
-  .monitor-settings-heading {
-    padding-top: 28px;
-    padding-bottom: 0;
-    margin-bottom: 16px;
-    border: 0;
-  }
-
-  .monitor-settings-heading p {
-    display: none;
   }
 }
 /* 작은 높이에서도 제목과 동작을 유지하고 입력 영역만 스크롤 */
@@ -1026,55 +748,6 @@ body {
 .monitor-mobile-instance-list {
   display: grid;
   gap: 12px;
-}
-
-.monitor-mobile-instance-card .ant-card-body {
-  padding: 14px;
-}
-
-.monitor-mobile-instance-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 24px;
-  font-size: 16px;
-}
-
-.monitor-mobile-instance-title .ant-tag {
-  min-width: 62px;
-  text-align: center;
-  margin: 0;
-}
-
-.monitor-mobile-instance-card p {
-  font-size: 12px;
-  line-height: 20px;
-  margin: 8px 0;
-  color: var(--ant-color-text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.monitor-mobile-instance-note {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--ant-color-border-secondary);
-  font-size: 11px;
-  color: var(--ant-color-text-tertiary);
-}
-
-@media (max-width: 767px) {
-  .settings-instances .monitor-settings-toolbar > .ant-form-item:first-child {
-    width: 100% !important;
-  }
-
-  .settings-instances .monitor-settings-toolbar > .ant-form-item:nth-child(2) {
-    display: none;
-  }
-
-  .settings-instances .monitor-settings-toolbar > .ant-btn {
-    margin-left: auto;
-    min-width: 86px;
-  }
 }
 
 .metric-chart-bars .ant-card-head {
@@ -1104,6 +777,18 @@ body {
   margin-block: 12px;
 }
 
+.monitor-stale {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-warning);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: normal;
+  word-break: keep-all;
+}
+
 .monitor-query-state {
   min-height: 240px;
   margin-block: 16px;
@@ -1123,24 +808,6 @@ body {
   align-self: flex-end;
 }
 
-.threshold-proposal-note.ant-alert {
-  background: var(--ant-color-primary-bg);
-  border: 0;
-  padding: 12px 18px;
-  font-size: 12px;
-}
-
-.threshold-proposal-note .ant-alert-title {
-  color: var(--ant-color-primary);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.threshold-proposal-note .ant-alert-description {
-  font-size: 11px;
-  margin-top: 4px;
-}
-
 @media (max-width: 991px) {
   .monitor-pro-layout .ant-pro-global-header .monitor-sidebar-brand-row {
     flex: 0 0 auto;
@@ -1152,104 +819,9 @@ body {
   }
 }
 
-.monitor-form-grid > .monitor-form-section,
 .monitor-form-grid > .threshold-limit-fields,
 .monitor-form-grid > .ant-form-item:has(#threshold-emails) {
   grid-column: 1 / -1;
-}
-
-.monitor-form-section {
-  margin: 4px 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--ant-color-border-secondary);
-  font-size: 13px;
-  line-height: 22px;
-}
-
-@media (max-width: 1100px) {
-  .monitor-form-modal:has(form[id^='edit-instance']) {
-    width: 560px !important;
-    max-width: calc(100vw - 32px);
-  }
-
-  .monitor-form-modal form[id^='edit-instance'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .monitor-form-modal form[id^='edit-instance'] > * {
-    grid-column: 1;
-  }
-}
-
-.monitor-api-page {
-  position: relative;
-}
-
-.monitor-api-page > .api-management-help {
-  position: absolute;
-  top: -50px;
-  right: 120px;
-  z-index: 2;
-}
-
-.monitor-api-page > .api-management-help[open] {
-  background: var(--ant-color-bg-container);
-  padding: 12px;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: 8px;
-  max-width: 540px;
-}
-
-.monitor-inline-filters .filter-actions {
-  margin: 0;
-}
-
-.monitor-inline-filters .ant-card-head {
-  min-height: 44px;
-}
-
-@media (min-width: 1200px) {
-  .monitor-inline-filters .ant-card-body {
-    padding: 8px 16px;
-  }
-
-  .monitor-inline-filters .query-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
-  }
-
-  .monitor-inline-filters .ant-form-item {
-    margin: 0;
-    flex: 1 1 120px;
-    min-width: 0;
-  }
-
-  .monitor-inline-filters .ant-form-item-row {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .monitor-inline-filters .ant-form-item-label {
-    padding: 0;
-    flex: 0 0 auto;
-  }
-
-  .monitor-inline-filters .ant-form-item-control {
-    min-width: 0;
-    flex: 1;
-  }
-
-  .monitor-inline-filters .ant-form-item-extra {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 
 @media (max-width: 991px) {
@@ -1265,8 +837,8 @@ body {
     order: 1;
   }
 }
-/* 접힌 탐색에는 마크와 펼치기 동작만 남겨 워크스페이스 헤더 침범 방지 */
-.ant-layout-sider-collapsed .monitor-side-brand > span,
+/* 접힌 메뉴 상단은 펼치기 버튼만 가운데 정렬 */
+.ant-layout-sider-collapsed .monitor-side-brand,
 .ant-layout-sider-collapsed .monitor-sidebar-collapse {
   display: none;
 }
@@ -1274,15 +846,6 @@ body {
 .ant-layout-sider-collapsed .monitor-sidebar-brand-row {
   justify-content: center;
   min-width: 0;
-}
-
-.ant-layout-sider-collapsed .monitor-side-brand {
-  flex: 0 0 34px;
-}
-
-.monitor-sidebar-expand {
-  display: flex;
-  margin: 8px auto;
 }
 
 .ant-layout-sider-collapsed .monitor-sidebar-connection {
@@ -1314,19 +877,104 @@ body {
   line-height: 20px;
 }
 
-.connection-management-body {
-  display: grid;
-  gap: 16px;
+.monitor-app-canvas {
+  overflow: clip;
+}
+.monitor-app-canvas #main-content {
+  position: relative;
+  min-height: calc(100dvh - 64px);
 }
 
-.connection-management-body > .field-help {
-  padding-top: 16px;
-  border-top: 1px solid var(--ant-color-border-secondary);
-  margin: 0;
-  font-weight: 400;
+/* 여러 줄 안내에서도 아이콘과 첫 줄의 기준선 유지 */
+:is(.monitor-app-canvas, .monitor-form-modal) .ant-alert {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  line-height: 22px;
+}
+:is(.monitor-app-canvas, .monitor-form-modal) .ant-alert .ant-alert-icon {
+  flex: none;
+  margin: 3px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+:is(.monitor-app-canvas, .monitor-form-modal) .ant-alert :is(.ant-alert-title, .ant-alert-description) {
+  line-height: 22px;
+  overflow-wrap: anywhere;
 }
 
-.connection-management-body > .ant-btn {
-  justify-self: start;
-  min-width: 96px;
+/* 카드 제목과 상세·초기화 동작의 세로 중심을 하나의 행에 고정 */
+.ui-metric__body {
+  grid-template-rows: minmax(40px, auto) 47px minmax(140px, 1fr) 63px;
+}
+.ui-metric {
+  padding-top: 8px;
+}
+.ui-metric__header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ui-metric__header h3 {
+  flex: 1 1 auto;
+}
+.ui-metric__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}
+.ui-metric__actions > :is(a, .ant-btn),
+.monitor-app-canvas .ui-detail-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 60px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 22px;
+  text-decoration: none;
+  box-sizing: border-box;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-text);
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.monitor-app-canvas .ui-detail-link:hover,
+.ui-metric__actions > a:hover {
+  color: var(--ui-brand);
+  border-color: currentColor;
+}
+.ui-detail-link:focus-visible,
+.ui-metric__actions > a:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 3px;
+}
+.ui-metric__actions .ui-metric__reset {
+  width: 32px;
+  height: 28px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-secondary);
+  font-size: 13px;
+}
+.ui-metric__actions .ui-metric__reset:hover {
+  color: var(--ui-brand);
+  border-color: currentColor;
+}
+.ui-metric__actions .ant-select {
+  max-width: 116px;
+}
+
+@media (max-width: 767px) {
+  .monitor-app-canvas #main-content {
+    min-height: calc(100dvh - 56px);
+  }
 }

@@ -10,6 +10,14 @@ export const chartPeriods = {
   '365d': '1년',
 } as const;
 
+export function parseChartPeriod(value: string | null): ChartPeriod {
+  return value && Object.hasOwn(chartPeriods, value) ? (value as ChartPeriod) : '15m';
+}
+
+export function chartRefreshMs(period: ChartPeriod) {
+  return liveWindowMs(period) ? 5_000 : 15_000;
+}
+
 export function liveWindowMs(period: ChartPeriod): number | undefined {
   switch (period) {
     case '5m':

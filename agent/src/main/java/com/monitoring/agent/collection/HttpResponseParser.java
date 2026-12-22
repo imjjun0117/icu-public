@@ -62,6 +62,10 @@ final class HttpResponseParser {
                 throw protocolError();
             }
             String normalizedName = name.toLowerCase(Locale.ROOT);
+            // 프록시와 WAS가 각각 보낸 쿠키는 저장하거나 다시 전송하지 않는다.
+            if ("set-cookie".equals(normalizedName)) {
+                continue;
+            }
             if (headers.putIfAbsent(normalizedName, rawValue.trim()) != null) {
                 throw protocolError();
             }

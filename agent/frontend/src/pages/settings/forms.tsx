@@ -2,7 +2,6 @@ import { Input, InputNumber, Select } from '../../components/ui';
 // 설정 화면의 입력·오류·등록 창 공통 구성
 import { usePermissions } from '../../components/PermissionContext';
 import { Alert } from 'antd';
-import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Empty, Failure, Loading } from '../../components/QueryState';
 
@@ -130,48 +129,6 @@ export function NumberInput({
   );
 }
 
-export function DecimalInput({
-  id,
-  label,
-  value,
-  onChange,
-  ariaLabel = label,
-}: {
-  id: string;
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  ariaLabel?: string;
-}) {
-  const [text, changeText] = useNumericText(value, onChange);
-  return (
-    <LabeledField id={id} label={label}>
-      <Input
-        id={id}
-        aria-label={ariaLabel}
-        type="text"
-        inputMode="decimal"
-        value={text}
-        onChange={(event) => changeText(event.target.value)}
-      />
-    </LabeledField>
-  );
-}
-
-function useNumericText(value: number, onChange: (value: number) => void) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => {
-    if (Number.isFinite(value) && Number(text) !== value) {
-      setText(String(value));
-    }
-  }, [text, value]);
-  function changeText(next: string) {
-    setText(next);
-    onChange(next.trim() === '' ? Number.NaN : Number(next));
-  }
-  return [text, changeText] as const;
-}
-
 export function QueryContent({
   query,
   empty,
@@ -251,6 +208,7 @@ export function SettingsDialog({
   id,
   title,
   submitLabel,
+  cancelLabel,
   submitAriaLabel = submitLabel,
   isOpen,
   isPending,
@@ -268,6 +226,7 @@ export function SettingsDialog({
   id: string;
   title: string;
   submitLabel: string;
+  cancelLabel?: string;
   submitAriaLabel?: string;
   isOpen: boolean;
   isPending: boolean;
@@ -288,6 +247,7 @@ export function SettingsDialog({
       id={id}
       title={title}
       submitLabel={submitLabel}
+      cancelLabel={cancelLabel}
       submitAriaLabel={submitAriaLabel}
       isOpen={isOpen}
       isPending={isPending}
@@ -309,15 +269,5 @@ export function SettingsDialog({
     >
       {children}
     </FormDialog>
-  );
-}
-
-// 읽기 전용 값 표시. 값이 없으면 공통 빈 값 표시 사용
-export function ReadonlyValue({ children }: { children: ReactNode }) {
-  const empty = children === null || children === undefined || children === '';
-  return (
-    <span className={empty ? 'settings-value empty' : 'settings-value'}>
-      {empty ? '—' : children}
-    </span>
   );
 }

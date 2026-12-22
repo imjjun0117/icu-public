@@ -57,7 +57,7 @@ public final class AdminPasswordResetCli {
             int updated;
             try (PreparedStatement update =
                     connection.prepareStatement(
-                            "update app_users set password_hash=? where username=?")) {
+                            "update app_users set password_hash=?, password_state='PERMANENT', security_version=security_version+1 where username=?")) {
                 update.setString(1, hash);
                 update.setString(2, username);
                 updated = update.executeUpdate();

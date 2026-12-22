@@ -2,11 +2,14 @@
 import { Modal, theme, type ModalProps } from 'antd';
 import { monitoringCssVariables } from '../../theme';
 import './forms.css';
+import '../checks/ApiSettingsDialog.css';
 
-export type DialogProps = ModalProps & { busy?: boolean };
+export type DialogProps = ModalProps & { busy?: boolean; compact?: boolean };
 
 export default function Dialog({
   busy = false,
+  compact = false,
+  rootClassName,
   className = '',
   onCancel,
   keyboard,
@@ -23,10 +26,12 @@ export default function Dialog({
       maskTransitionName=""
       mask={{ closable: false }}
       {...props}
-      style={{ ...monitoringCssVariables(token), ...style }}
-      className={`monitor-form-modal ui-glass ${className}`}
+      data-density={compact ? 'compact' : undefined}
+      rootClassName={compact ? `api-settings-dialog ${rootClassName ?? ''}` : rootClassName}
+      style={compact ? style : { ...monitoringCssVariables(token), ...style }}
+      className={compact ? className : `monitor-form-modal ${className}`}
       keyboard={busy ? false : keyboard}
-      closable={busy ? { disabled: true } : closable}
+      closable={closable !== false && busy ? { disabled: true } : closable}
       onCancel={(event) => {
         if (!busy) {
           onCancel?.(event);

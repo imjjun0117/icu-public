@@ -1,0 +1,310 @@
+.single-cert.ui-surface {
+  --inset: var(--pad);
+  padding: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.single-cert :is(h2, h3, figure) {
+  margin: 0;
+  color: var(--ink);
+}
+.cert-identity,
+.cert-identity h2,
+.cert-heading,
+.cert-dates,
+.cert-remaining {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cert-identity {
+  padding: 14px var(--inset) 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cert-identity > .anticon {
+  font-size: 26px;
+  color: var(--accent);
+}
+.cert-identity div {
+  min-width: 0;
+  flex: 1;
+}
+.certificate-frame .single-cert .cert-identity h2 {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.4;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.cert-identity .ui-status-label {
+  font-size: 13px;
+}
+.cert-identity .ui-status-label:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+.single-cert .ant-tabs > .ant-tabs-nav {
+  margin: 0;
+  padding: 8px var(--inset);
+  border-bottom: 1px solid var(--line);
+}
+.single-cert .ant-tabs-tab {
+  padding: 0;
+}
+.single-cert .ant-tabs-nav::before,
+.single-cert .ant-tabs-ink-bar {
+  display: none;
+}
+.single-cert .ant-tabs-tab-btn {
+  display: flex;
+  align-items: center;
+  text-shadow: none;
+}
+.cert-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(335px, 1fr);
+  color: var(--ink);
+  font-size: 13px;
+}
+.cert-columns > div {
+  padding: var(--inset);
+  min-width: 0;
+}
+.cert-columns > div + div {
+  background: var(--rail);
+  border-left: 1px solid var(--line);
+}
+.cert-columns h3 {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 24px;
+}
+.cert-columns section,
+.cert-columns figure + .ant-alert {
+  margin-top: 22px;
+}
+.cert-columns .ui-facts {
+  gap: 0;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.cert-columns .ui-facts > div {
+  grid-template-columns: minmax(110px, 27%) minmax(0, 1fr);
+  min-height: 49px;
+  padding: 8px 0;
+}
+.cert-columns .ui-facts > div + div,
+.cert-result + .cert-result {
+  border-top: 1px solid var(--line);
+}
+.cert-columns :is(.ui-facts dt, .cert-dates time, .cert-heading, .cert-remaining span) {
+  color: var(--muted);
+}
+.cert-columns .ui-facts dd {
+  text-align: left;
+  font-weight: 530;
+}
+.cert-columns .ant-typography {
+  font: inherit;
+  color: inherit;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.cert-columns .ant-typography-copy {
+  color: var(--muted);
+  flex: none;
+}
+.cert-heading,
+.cert-dates {
+  justify-content: space-between;
+}
+.cert-remaining {
+  align-items: baseline;
+  gap: 5px;
+  font-size: 17px;
+  font-weight: 560;
+  margin: 10px 0;
+}
+.cert-remaining strong {
+  font-size: 37px;
+  line-height: 1.2;
+  font-weight: 670;
+  letter-spacing: -0.035em;
+}
+.cert-remaining span {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 450;
+}
+.cert-track {
+  height: 9px;
+  background: var(--line);
+  position: relative;
+  margin: 43px 5px 15px;
+}
+.cert-track i {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+}
+.cert-track .cert-warning {
+  background: #f1c889;
+}
+.cert-track .cert-critical {
+  background: #e89792;
+}
+.cert-track b {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  background: var(--accent);
+  border: 3px solid var(--panel);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--accent);
+  transform: translate(-50%, -50%);
+}
+.cert-track span {
+  position: absolute;
+  bottom: 18px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+}
+.cert-dates {
+  font-weight: 550;
+}
+@media (min-width: 601px) {
+  .cert-dates:has(.cert-warning) {
+    display: grid;
+    gap: 0;
+    --critical-edge: clamp(260px, var(--critical), 100% - 88px);
+    grid-template-columns:
+      clamp(88px, var(--warning) - 40px, var(--critical-edge) - 172px)
+      minmax(86px, 1fr) 86px calc(100% - var(--critical-edge));
+  }
+  .cert-dates .cert-critical {
+    text-align: right;
+  }
+}
+.cert-dates time {
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+}
+.cert-dates span:last-child {
+  text-align: right;
+}
+.cert-dates .cert-warning {
+  color: var(--ui-warning);
+}
+.cert-dates .cert-critical {
+  color: var(--ui-danger);
+}
+.cert-columns figure + section {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.cert-result {
+  display: grid;
+  grid-template-columns: 18px minmax(100px, 18%) 1fr auto;
+  gap: 9px;
+  align-items: center;
+  min-height: 53px;
+  padding: 8px 0;
+  color: var(--muted);
+}
+.cert-result b {
+  color: var(--ink);
+}
+.cert-result .anticon {
+  font-size: 16px;
+}
+.cert-result[data-state='ok'] :is(.anticon, strong) {
+  color: var(--ok);
+}
+.cert-result[data-state='failed'] :is(.anticon, strong) {
+  color: var(--ui-danger);
+}
+@keyframes certificate-result-enter {
+  from {
+    opacity: 0.4;
+    transform: translateY(2px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .single-cert [role='tabpanel'][aria-hidden='false'] {
+    animation: monitoring-content-enter 150ms cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .cert-identity[data-rechecked] .ui-status-label {
+    animation: certificate-result-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .cert-heading .anticon-right {
+    transition: transform 140ms ease-out;
+  }
+  .cert-heading .ant-btn:is(:hover, :focus-visible) .anticon-right {
+    transform: translateX(2px);
+  }
+}
+@media (max-width: 1150px) {
+  .cert-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cert-columns > div + div {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 600px) {
+  .cert-identity {
+    flex-wrap: wrap;
+    padding-top: 15px;
+  }
+  .cert-identity > .anticon {
+    display: none;
+  }
+  .cert-identity .ant-btn {
+    width: 100%;
+  }
+  .cert-columns > div {
+    padding-block: 16px;
+  }
+  .cert-result {
+    grid-template-columns: 18px 1fr auto;
+    gap: 4px 8px;
+  }
+  .cert-result span:not(.anticon) {
+    grid-area: 2/2/3/4;
+  }
+  .cert-columns .ui-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .cert-dates {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .cert-dates span:nth-child(even) {
+    text-align: right;
+  }
+  .cert-remaining {
+    flex-wrap: wrap;
+  }
+  .cert-remaining span {
+    width: 100%;
+    margin: 0;
+  }
+}

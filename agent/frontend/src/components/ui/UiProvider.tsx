@@ -5,14 +5,9 @@ import koKR from 'antd/locale/ko_KR';
 import { DownOutlined, LoadingOutlined } from '@ant-design/icons';
 import { getMonitoringTheme, useTheme } from '../../theme';
 import './controls.css';
+import './motion.css';
 
-export default function UiProvider({
-  children,
-  surface = 'default',
-}: {
-  children: ReactNode;
-  surface?: 'default' | 'glass';
-}) {
+export default function UiProvider({ children }: { children: ReactNode }) {
   const appearance = useTheme();
 
   return (
@@ -21,12 +16,11 @@ export default function UiProvider({
       theme={getMonitoringTheme(appearance)}
       button={{ className: 'ui-action', loadingIcon: <LoadingOutlined aria-hidden spin /> }}
       input={{ className: 'ui-input' }}
-      modal={{ classNames: { root: surface === 'glass' ? 'monitor-glass-modal ui-glass' : '' } }}
       select={{
         className: 'ui-select',
         suffixIcon: <DownOutlined />,
         classNames: {
-          popup: { root: `ui-select-menu${surface === 'glass' ? ' ui-select-menu--glass' : ''}` },
+          popup: { root: 'ui-select-menu ui-compact-menu' },
         },
       }}
     >

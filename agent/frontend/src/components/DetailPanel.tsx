@@ -39,7 +39,7 @@ export default function DetailPanel(props: Props) {
     return (
       <Drawer
         {...props}
-        rootClassName="monitor-glass-drawer ui-glass"
+        rootClassName="monitor-detail-drawer"
         rootStyle={monitoringCssVariables(token)}
       />
     );

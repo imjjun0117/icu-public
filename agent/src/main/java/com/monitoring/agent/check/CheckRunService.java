@@ -29,7 +29,7 @@ public final class CheckRunService implements DisposableBean {
         QUEUE_FULL
     }
 
-    @Autowired(required = false)
+    @Autowired
     private com.monitoring.agent.transport.CollectorTransportHub transport;
     private final JdbcTemplate db;
     private final TokenCipher cipher;
@@ -155,13 +155,8 @@ public final class CheckRunService implements DisposableBean {
         }
     }
 
-    // 현재 사용 여부 확인 후 점검 실행 및 결과 저장
-    private void execute(String projectId, String instanceId, String checkId) {
-        execute(projectId, instanceId, checkId, false);
-    }
-
-    // 현재 사용 여부 확인 후 점검 실행 및 결과 저장
-    private void execute(String projectId, String instanceId, String checkId, boolean automatic) {
+    // 대기열에 머무는 사이 사용자가 점검을 중지했을 수 있어 실행 직전에 다시 확인한다.
+    void execute(String projectId, String instanceId, String checkId, boolean automatic) {
         final Map<String, Object> instance;
         try {
             instance =
@@ -172,6 +167,7 @@ public final class CheckRunService implements DisposableBean {
                 join check_definitions d using(project_id,instance_id)
                 where i.project_id=? and i.instance_id=? and d.check_id=?
                   and i.enabled and p.enabled and d.enabled
+                  and i.transport_mode = 'WSS'
                   and d.monitoring_enabled
                 """
                                     + (automatic

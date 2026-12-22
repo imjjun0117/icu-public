@@ -1,0 +1,327 @@
+/* 운영 화면에서만 선택하는 밀도. 라우트 밖의 폼과 대화상자는 기본 테마를 유지한다. */
+[data-density='compact'],
+.workspace-lnb .ant-pro-sider,
+.monitor-mobile-menu-controls,
+.ui-compact-menu {
+  --canvas: #f4f6f9;
+  --rail: #fcfdff;
+  --panel: #fff;
+  --line: #dfe6ef;
+  --ink: #1e3047;
+  --muted: #556a83;
+  --accent: #245fa6;
+  --highlight: #eaf1fb;
+  --ok: #127257;
+  --alert: #ad421c;
+  --gap: 12px;
+  --pad: clamp(14px, 1.2vw, 20px);
+  --heading: 42px;
+}
+:root[data-theme='dark']
+  :is([data-density='compact'], .workspace-lnb .ant-pro-sider, .monitor-mobile-menu-controls, .ui-compact-menu) {
+  --canvas: #15191f;
+  --rail: #1a1f26;
+  --panel: #20262e;
+  --line: #343f4c;
+  --ink: #e1e8f0;
+  --muted: #a5b6ca;
+  --accent: #a6c7ee;
+  --highlight: #293e54;
+  --ok: #94d8bc;
+  --alert: #ffad8b;
+}
+[data-density='compact'] .ui-page {
+  --ui-text: var(--ink);
+  --ui-border: var(--line);
+  --ui-secondary: var(--muted);
+  --ui-brand: var(--accent);
+  --ui-brand-soft: var(--highlight);
+  --ui-muted: var(--muted);
+  --ui-surface: var(--panel);
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+[data-density='compact'] .ui-page :is(h1, h2, h3, h4) {
+  color: var(--ink);
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 24px;
+  font-size: 13px;
+}
+[data-density='compact'] .ui-page h1 {
+  font-size: 17px;
+}
+[data-density='compact'] .ui-page h2 {
+  font-size: 14px;
+}
+[data-density='compact'] .ui-page :is(a, button, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.monitor-ui[data-density='compact'] .ui-page .ui-surface {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--ink);
+}
+[data-density='compact'] .ui-surface__header {
+  min-height: var(--heading);
+  margin: 0;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.ui-surface__action:has(.ui-panel-zoom),
+[data-density='compact'] .ui-surface__action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+[data-density='compact'] .ui-page a {
+  color: inherit;
+}
+[data-density='compact'] .ui-page a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.monitor-ui[data-density='compact'] .ui-page .ant-select {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 6px;
+  height: 30px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.monitor-ui[data-density='compact'] .ui-page .ant-select-borderless {
+  background: none;
+  border-color: transparent;
+}
+.monitor-ui[data-density='compact']
+  .ui-page
+  .ant-select-borderless.ant-select-focused:not(
+    .ant-select-status-error,
+    .ant-select-status-warning
+  ) {
+  outline-color: var(--accent);
+}
+.monitor-ui[data-density='compact'] .ui-page .ant-select:is(:hover, .ant-select-focused) {
+  border-color: var(--accent);
+}
+[data-density='compact'] .ui-page .ant-checkbox {
+  --ant-color-primary: var(--accent);
+  --ant-color-primary-hover: var(--accent);
+  --ant-color-primary-border: var(--accent);
+  --ant-color-white: var(--panel);
+  --ant-color-bg-container: var(--panel);
+}
+[data-density='compact'] .ui-page .ant-select .ant-select-suffix {
+  color: var(--muted);
+  font-size: 10px;
+}
+[data-density='compact'] .ui-page .ant-select-open .ant-select-suffix {
+  transform: rotate(180deg);
+}
+[data-density='compact'] .ui-page .ant-select-open .ant-select-content-has-value {
+  opacity: 1;
+}
+/* 펼친 목록은 페이지 밖의 포털에 렌더링된다. */
+:root[data-theme] .ui-compact-menu.ant-select-dropdown {
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  box-shadow: 0 8px 26px rgb(10 27 48 / 13%);
+  backdrop-filter: none;
+}
+.ui-compact-menu.ant-select-dropdown .ant-select-item-option {
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink);
+  border-radius: 5px;
+}
+.ui-compact-menu .ant-select-item-option-content {
+  line-height: 20px;
+}
+.ui-compact-menu .ant-select-item-option-content small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 17px;
+  color: var(--muted);
+}
+.ui-compact-menu.ant-select-dropdown
+  .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: var(--canvas);
+}
+.ui-compact-menu.ant-select-dropdown
+  .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: var(--highlight);
+  color: var(--accent);
+  font-weight: 600;
+}
+.ui-compact-menu.ant-select-dropdown
+  .ant-select-item-option-selected
+  .ant-select-item-option-state {
+  color: var(--accent);
+  margin-left: 8px;
+}
+.ui-compact-menu .scope-search.ant-input-affix-wrapper {
+  margin-bottom: 5px;
+  padding: 6px 10px 8px;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 12px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.ui-compact-menu .scope-search .ant-input-prefix,
+.ui-compact-menu .scope-search input::placeholder {
+  color: var(--muted);
+}
+.ui-compact-menu .scope-search:focus-within {
+  border-color: var(--accent);
+}
+[data-density='compact'] .ui-page .ant-segmented {
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 11px;
+}
+[data-density='compact'] .ant-segmented :is(.ant-segmented-item-selected, .ant-segmented-thumb) {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #15243624;
+}
+[data-density='compact'] .ant-segmented .ant-segmented-item-label {
+  padding-inline: 8px;
+  min-height: 22px;
+  line-height: 22px;
+}
+.ui-surface__action .ui-panel-zoom {
+  color: var(--ui-secondary);
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ui-panel-dialog .ui-surface {
+  min-height: calc(100dvh - 44px);
+}
+.ui-panel-dialog .ui-surface .ui-surface {
+  min-height: 0;
+}
+[data-density='compact'] .ui-data-row {
+  display: grid;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  width: 100%;
+  min-height: 34px;
+  color: inherit;
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+[data-density='compact'] .ui-data-row + .ui-data-row {
+  border-top: 1px solid var(--line);
+}
+[data-density='compact'] :is(.ui-data-row, .ui-panel-zoom):hover {
+  background: var(--highlight);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-density='compact'] .ui-page .ant-select-suffix {
+    transition: transform 140ms ease-out;
+  }
+  [data-density='compact'] :is(.ui-data-row, .ui-panel-zoom, a) {
+    transition:
+      background-color 0.14s ease,
+      color 0.14s ease;
+  }
+}
+@media (pointer: coarse) {
+  [data-density='compact'] .ui-data-row {
+    min-height: 44px;
+  }
+  [data-density='compact'] .ant-segmented .ant-segmented-item-label {
+    min-height: 32px;
+    line-height: 32px;
+  }
+  [data-density='compact'] .ui-surface__action .ui-panel-zoom {
+    min-width: 34px;
+    height: 36px;
+  }
+}
+
+.ui-page .dashboard-period .ant-select {
+  width: 104px;
+  padding-inline: 6px;
+}
+.dashboard-period .ant-select-prefix {
+  color: var(--muted);
+}
+@media (max-width: 767px) {
+  .ui-page .dashboard-period .ant-select {
+    width: 92px;
+    padding-inline: 2px;
+    font-size: 11px;
+  }
+  .dashboard-period .ant-select-prefix {
+    display: none;
+  }
+}
+
+.dashboard-frame button.ui-tab,
+.dashboard-frame .cert-tabs .ant-tabs-tab-btn {
+  height: 30px;
+  padding: 0 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+.dashboard-frame button.ui-tab:is(:hover, [aria-pressed='true'], [aria-current='page']),
+.dashboard-frame .cert-tabs .ant-tabs-tab-btn:is(:hover, [aria-selected='true']) {
+  color: var(--accent);
+  background: var(--highlight);
+}
+.dashboard-frame button.ui-tab:is([aria-pressed='true'], [aria-current='page']),
+.dashboard-frame .cert-tabs .ant-tabs-tab-btn[aria-selected='true'] {
+  font-weight: 650;
+}
+.ui-tab b {
+  margin-left: 6px;
+  font-weight: 550;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-tab {
+    transition:
+      background-color 130ms,
+      color 130ms;
+  }
+}
+@media (max-width: 1250px) {
+  .dashboard-frame button.ui-tab[aria-pressed] {
+    padding-inline: 8px;
+  }
+  .ui-tab b {
+    margin-left: 3px;
+  }
+}

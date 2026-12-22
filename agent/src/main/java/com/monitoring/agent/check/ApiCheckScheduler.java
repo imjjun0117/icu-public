@@ -37,6 +37,7 @@ public final class ApiCheckScheduler {
             join projects p using(project_id)
             left join check_results_latest r using(project_id,instance_id,check_id)
             where p.enabled and i.enabled and d.enabled and d.monitoring_enabled
+              and i.transport_mode = 'WSS'
               and d.automatic_enabled and (d.category <> 'API' or i.api_checks_enabled)
               and (r.central_received_at is null or r.central_received_at <= now() -
                 (coalesce(d.check_interval_seconds,

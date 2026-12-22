@@ -1,7 +1,6 @@
 package com.monitoring.agent.check;
 
 import com.monitoring.agent.security.TokenCipher;
-import java.lang.reflect.Method;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,23 +23,9 @@ class CheckRunServiceDeletionTest {
         CheckResultStore store = mock(CheckResultStore.class);
         when(db.queryForMap(anyString(), eq("project"), eq("instance"), eq("check")))
                 .thenThrow(new EmptyResultDataAccessException(1));
-        CheckRunService service =
-                new CheckRunService(
-                        db,
-                        mock(TokenCipher.class),
-                        store,
-                        new ObjectMapper(),
-                        "127.0.0.1/32",
-                        1,
-                        1,
-                        0,
-                        1);
+        CheckRunService service = service(db, mock(TokenCipher.class), store);
         try {
-            Method execute =
-                    CheckRunService.class.getDeclaredMethod(
-                            "execute", String.class, String.class, String.class);
-            execute.setAccessible(true);
-            execute.invoke(service, "project", "instance", "check");
+            service.execute("project", "instance", "check", false);
             verify(store, never()).failed("project", "instance", "check");
         } finally {
             service.destroy();
@@ -60,7 +45,7 @@ class CheckRunServiceDeletionTest {
                 .thenReturn(false);
         CheckRunService service = service(db, cipher, store);
         try {
-            invokeExecute(service);
+            service.execute("project", "instance", "check", false);
             verify(store, never()).failed("project", "instance", "check");
         } finally {
             service.destroy();
@@ -86,7 +71,7 @@ class CheckRunServiceDeletionTest {
                 .failed("project", "instance", "check");
         CheckRunService service = service(db, cipher, store);
         try {
-            invokeExecute(service);
+            service.execute("project", "instance", "check", false);
             verify(store).failed("project", "instance", "check");
         } finally {
             service.destroy();
@@ -96,14 +81,6 @@ class CheckRunServiceDeletionTest {
     private CheckRunService service(JdbcTemplate db, TokenCipher cipher, CheckResultStore store) {
         return new CheckRunService(
                 db, cipher, store, new ObjectMapper(), "127.0.0.1/32", 1, 1, 0, 1);
-    }
-
-    private void invokeExecute(CheckRunService service) throws Exception {
-        Method execute =
-                CheckRunService.class.getDeclaredMethod(
-                        "execute", String.class, String.class, String.class);
-        execute.setAccessible(true);
-        execute.invoke(service, "project", "instance", "check");
     }
 
     private Map<String, Object> instance() {

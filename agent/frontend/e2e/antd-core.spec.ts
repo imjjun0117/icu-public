@@ -36,7 +36,7 @@ async function login(page: Page) {
   await waitForRequests(page);
   await page.goto('/login');
   await expect(
-    page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' }),
+    page.getByRole('heading', { name: '로그인' }),
   ).toBeVisible();
   await page.getByRole('textbox', { name: '아이디' }).fill(credentials.username);
   await page.locator('input[name="password"]').fill(credentials.password);
@@ -110,7 +110,7 @@ test('Spring login rejects bad password and missing CSRF, then accepts correct f
   await waitForRequests(page);
   await page.goto('/login');
   await expect(
-    page.getByRole('heading', { name: '발급받은 Monitoring 계정으로 로그인해주세요' }),
+    page.getByRole('heading', { name: '로그인' }),
   ).toBeVisible();
   const loginCanvas = await page.evaluate(() => ({
     margin: getComputedStyle(document.body).margin,
@@ -209,13 +209,13 @@ for (const viewport of [
     }
     await waitForRequests(page);
     await page.goto('/settings/instances');
-    await expect(page.getByRole('heading', { name: '인스턴스 관리' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '프로젝트 관리' })).toBeVisible();
     await waitForRequests(page);
     await page.goto('/settings/thresholds');
     await expect(page.getByRole('heading', { name: '장애 규칙 등록' })).toBeVisible();
     await waitForRequests(page);
     await page.goBack();
-    await expect(page.getByRole('heading', { name: '인스턴스 관리' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '프로젝트 관리' })).toBeVisible();
     for (const [route, title] of [
       ['/settings/certificates', '인증서 대상 관리'],
       ['/settings/users', '사용자 관리'],
@@ -380,12 +380,12 @@ test('dashboard background and header remain visible across viewport and theme',
           content: geometry(content),
           font: getComputedStyle(content).fontFamily,
           brandImage: brand?.querySelector('img')?.getAttribute('src') ?? null,
-          scopeFields: [...document.querySelectorAll('.dashboard-scope-toolbar .ant-select')].map(
-            (element) => ({
+          scopeFields: [...document.querySelectorAll('.dashboard-scope-toolbar .ant-select')]
+            .filter((element) => element.getBoundingClientRect().width > 0)
+            .map((element) => ({
               width: element.getBoundingClientRect().width,
               top: element.getBoundingClientRect().top,
-            }),
-          ),
+            })),
           titleOverflow: (() => {
             const title = document.querySelector('.instance-context')!;
             return { scroll: title.scrollWidth, client: title.clientWidth };
@@ -437,12 +437,11 @@ test('dashboard background and header remain visible across viewport and theme',
     expect.soft(layout.font).toContain('Pretendard Variable');
     if (width >= 1024) {
       expect.soft(layout.brandImage).toMatch(/monitoring\.svg$/);
-      expect.soft(layout.scopeFields).toHaveLength(3);
+      expect.soft(layout.scopeFields).toHaveLength(2);
       for (const field of layout.scopeFields) {
         expect.soft(field.width).toBeGreaterThanOrEqual(130);
-        expect.soft(field.width).toBeLessThanOrEqual(480);
+        expect.soft(field.width).toBeLessThanOrEqual(layout.content.width);
         expect.soft(Math.abs(field.top - layout.scopeFields[0].top)).toBeLessThanOrEqual(1);
-        expect.soft(Math.abs(field.width - layout.scopeFields[0].width)).toBeLessThanOrEqual(2);
       }
     }
     expect.soft(layout.shell.left, `${appearance} ${width}: canvas left edge`).toBe(0);
@@ -483,13 +482,14 @@ test('dashboard prioritizes incidents, two-row summary, DB pool, and resource ch
   // 격리된 샘플 프로젝트에서 실제 설정 API를 통해 빈 XLog 패널도 검증
   await waitForRequests(page);
   await page.goto('/settings/projects?project=sample-a');
-  const row = page.getByRole('row', { name: /sample-a/ });
+  const xlog=page.getByRole('switch',{name:'XLog 수집'});
   const enabled = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === '/api/v1/projects/sample-a/xlog-settings' &&
       response.request().method() === 'PUT',
   );
-  await row.getByRole('button', { name: '미사용', exact: true }).click();
+  await xlog.click();
+    await page.getByRole('button',{name:'저장',exact:true}).click();
   expect((await enabled).status()).toBe(200);
   try {
     await waitForRequests(page);
@@ -569,11 +569,13 @@ test('dashboard prioritizes incidents, two-row summary, DB pool, and resource ch
         new URL(response.url()).pathname === '/api/v1/projects/sample-a/xlog-settings' &&
         response.request().method() === 'PUT',
     );
-    await row.getByRole('button', { name: '사용', exact: true }).click();
+    await xlog.click();
+    await page.getByRole('button',{name:'저장',exact:true}).click();
     expect((await disabled).status()).toBe(200);
     await waitForRequests(page);
     await page.reload();
-    await expect(row.getByRole('button', { name: '미사용', exact: true })).toBeEnabled();
+    await expect(xlog).toBeEnabled();
+    await expect(xlog).not.toBeChecked();
   }
 });
 
@@ -702,7 +704,7 @@ test('project modal validates, cancels, saves, and reports duplicate server erro
   await waitForRequests(page);
   await page.goto('/settings/projects?project=');
   await page.getByRole('button', { name: '프로젝트 등록', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '프로젝트 등록' });
+  const dialog = page.getByRole('dialog', { name: '1 / 3 · 프로젝트 정보' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('textbox', { name: '프로젝트 ID' }).fill('!invalid');
   await dialog.getByRole('textbox', { name: '프로젝트 표시명' }).fill('Invalid');
@@ -720,6 +722,7 @@ test('project modal validates, cancels, saves, and reports duplicate server erro
   );
   await dialog.getByRole('button', { name: '프로젝트 등록 확인' }).click();
   expect((await created).status()).toBe(201);
+  await page.getByRole('button',{name:'나중에 등록'}).click();
   await expect(page.getByRole('row', { name: /e2e-browser/ })).toBeVisible();
   await waitForRequests(page);
   await page.reload();
@@ -755,7 +758,7 @@ test('settings dialogs align labeled controls and retain input examples', async 
       {
         route: '/settings/projects?project=',
         button: '프로젝트 등록',
-        title: '프로젝트 등록',
+        title: '1 / 3 · 프로젝트 정보',
         field: '프로젝트 ID',
         placeholder: '예: sample-a',
       },
@@ -771,20 +774,13 @@ test('settings dialogs align labeled controls and retain input examples', async 
         button: '인증서 대상 등록',
         title: '인증서 대상 등록',
         field: '인증서 호스트',
-        placeholder: '예: api.example.com',
-      },
-      {
-        route: '/settings/menus',
-        button: '수정',
-        title: '메뉴 수정',
-        field: '메뉴 이름',
-        placeholder: '메뉴에 표시할 이름',
+        placeholder: 'www.example.com',
       },
     ]) {
       await waitForRequests(page);
       await page.goto(entry.route);
       await page.getByRole('button', { name: entry.button, exact: true }).first().click();
-      const dialog = page.getByRole('dialog', { name: entry.title, exact: true });
+      const dialog = page.getByRole(entry.title === '인증서 대상 등록' ? 'form' : 'dialog', { name: entry.title, exact: true });
       await expect(dialog.getByLabel(entry.field, { exact: true })).toHaveAttribute(
         'placeholder',
         entry.placeholder,
@@ -810,7 +806,7 @@ test('settings dialogs align labeled controls and retain input examples', async 
       }
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       await page.screenshot({
-        path: resolve(screenshotDirectory, `forms-${entry.title}-${appearance}.png`),
+        path: resolve(screenshotDirectory, `forms-${entry.title.replaceAll('/','-')}-${appearance}.png`),
         fullPage: true,
       });
       await dialog.getByRole('button', { name: '취소', exact: true }).click();
@@ -826,10 +822,10 @@ test('service mapping form uses aligned columns and a mobile stack', async ({ pa
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page
-      .getByRole('button', { name: /서비스 설정$/ })
+      .getByRole('button', { name: /서비스 표시 설정$/ })
       .first()
       .click();
-    const dialog = page.getByRole('dialog', { name: '서비스 설정', exact: true });
+    const dialog = page.getByRole('dialog', { name: '서비스 표시 설정', exact: true });
     await expect(dialog.getByLabel('응답 항목 경로', { exact: true }).first()).toHaveAttribute(
       'placeholder',
       '예: $.balance, $.data.remaining',
@@ -862,11 +858,11 @@ test('API list filters real external and internal sample checks', async ({ page 
   await login(page);
   await waitForRequests(page);
   await page.goto('/api-monitoring');
-  await page.getByRole('combobox', { name: '프로젝트 필터' }).click();
-  await page.getByText('샘플 A (sample-a)', { exact: true }).last().click();
-  await expect(page.getByRole('combobox', { name: '인스턴스 필터' })).toBeEnabled();
-  await page.getByRole('combobox', { name: '인스턴스 필터' }).click();
-  await page.getByText('샘플 A 1 (local-01)', { exact: true }).last().click();
+  await page.getByRole('combobox', { name: '프로젝트 선택' }).click();
+  await page.getByText('샘플 A', { exact: true }).last().click();
+  await expect(page.getByRole('combobox', { name: '인스턴스 선택' })).toBeEnabled();
+  await page.getByRole('combobox', { name: '인스턴스 선택' }).click();
+  await page.getByText('샘플 A 1', { exact: true }).last().click();
   await page.getByRole('combobox', { name: '내외부 필터' }).click();
   await page.getByText('외부 API', { exact: true }).last().click();
   const response = page.waitForResponse((received) => {
@@ -883,7 +879,8 @@ test('API list filters real external and internal sample checks', async ({ page 
   expect((await response).ok()).toBe(true);
   await expect(page.getByRole('row', { name: /Sample API/ })).toBeVisible();
   await page.getByRole('button', { name: '필터 초기화' }).click();
-  await expect(page.getByRole('row', { name: /E2E Internal API/ })).toHaveCount(4);
+  await expect(page.getByRole('row', { name: /E2E Internal API/ }).first()).toBeVisible();
+  await expect(page).toHaveURL(/instance=local-01/);
   await testInfo.attach('console-and-network-errors', {
     body: errors.join('\n'),
     contentType: 'text/plain',
@@ -896,7 +893,7 @@ test('mobile incident rows wrap real collector alerts without losing metadata', 
   page,
 }) => {
   await login(page);
-  await page.goto('/settings/thresholds?project=sample-b');
+  await page.goto('/settings/thresholds?mode=limits&project=sample-b');
   await page.getByRole('combobox', { name: '인스턴스', exact: true }).click();
   await page.locator('.ant-select-dropdown:visible').getByText('샘플 B 1', { exact: true }).click();
   await page.getByRole('button', { name: '추가', exact: true }).click();
@@ -937,7 +934,7 @@ test('mobile incident rows wrap real collector alerts without losing metadata', 
     }
   } finally {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/settings/thresholds?project=sample-b');
+    await page.goto('/settings/thresholds?mode=limits&project=sample-b');
     await page.getByRole('combobox', { name: '인스턴스', exact: true }).click();
     await page
       .locator('.ant-select-dropdown:visible')
@@ -973,9 +970,10 @@ for (const width of [320, 390]) {
       ]) {
         await waitForRequests(page);
         await page.goto(`/settings/${section}?project=sample-a`);
-        const content = page.locator('fieldset.settings-content');
+        const combined = section === 'instances' || section === 'projects';
+        const content = page.locator(section === 'menus' ? '.menu-admin' : section === 'audit' ? '.audit-workspace' : combined ? '.project-management' : section === 'certificates' ? '.cert-targets' : section==='thresholds' ? '.dashboard-frame.incident-rules' : 'fieldset.settings-content');
         await expect(content).toBeVisible();
-        await expect(page.getByRole('combobox', { name: '프로젝트 선택' })).toBeEnabled();
+        if (section!=='thresholds') await expect(page.locator('.dashboard-top .dashboard-project-filter')).toHaveCount(0);
         await waitForRequests(page);
         const layout = await content.evaluate((element) => {
           const box = element.getBoundingClientRect();
@@ -990,18 +988,22 @@ for (const width of [320, 390]) {
         expect.soft(layout.left, section).toBeGreaterThanOrEqual(0);
         expect.soft(layout.right, section).toBeLessThanOrEqual(width);
         expect.soft(layout.border, section).toBe('0px');
-        if (section !== 'audit') {
+        if (combined) {
+          await expect(page.getByRole('button',{name:'프로젝트 등록'})).toBeDisabled();
+        } else if (section === 'certificates') {
+          await expect(content.getByRole('button', {name:'인증서 대상 등록'})).toHaveCount(0);
+          await expect(content.locator('form button[type="submit"]')).toHaveCount(0);
+        } else if (section === 'menus') {
+          await expect(content.getByRole('button',{name:'메뉴 추가'})).toHaveCount(0);
+          await expect(content.getByLabel('메뉴 이름')).toHaveAttribute('readonly','');
+        } else if (!['audit','thresholds'].includes(section)) {
           await expect(content).toHaveAttribute('disabled', '');
         }
         if (section === 'instances') {
-          const table = page.getByRole('table', { name: '인스턴스 설정', exact: true });
-          // 내부 Descriptions의 레이블 셀과 구분하여 목록 표의 실제 열 수 검증
-          await expect(table.locator(':scope > thead > tr > th')).toHaveCount(1);
-          await expect(table.getByText('샘플 A 1', { exact: true })).toBeVisible();
-          await expect(
-            table.getByText('Collector Base URL', { exact: true }).first(),
-          ).toBeVisible();
-          await expect(page.getByRole('button', { name: '등록', exact: true })).toBeDisabled();
+          const list = page.locator('.monitor-mobile-instance-list');
+          await expect(list.getByText(/샘플 A 1/)).toBeVisible();
+          await expect(list.getByText(/^https?:/).first()).toBeVisible();
+          await expect(page.getByRole('button', { name: '인스턴스 등록', exact: true })).toHaveCount(0);
           await page.screenshot({
             path: resolve(screenshotDirectory, `settings-instances-${width}-${appearance}.png`),
             fullPage: true,

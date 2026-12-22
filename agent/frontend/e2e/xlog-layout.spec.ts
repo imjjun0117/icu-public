@@ -1,111 +1,257 @@
 import { expect, test } from '@playwright/test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 
 for (const appearance of ['light', 'dark'] as const) {
-  test(`XLog ${appearance}: 시안 배치·전체 페이징·필터·상세`, async ({ page }) => {
-    test.setTimeout(120_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript((theme) => localStorage.setItem('monitoring.theme', theme), appearance);
-    const records = Array.from({ length: 1045 }, (_, i) => ({
-      id: 1045 - i, project_id: 'example', instance_id: 'prod', project_name: '예시 프로젝트', instance_name: 'API 서버', received_at: new Date().toISOString(),
-      payload: { started_at: Date.now() - i * 2000, duration_ms: i % 7 === 0 ? 1284 : 84 + i % 300, method: 'GET', path: `/v1/requests/${i}`, status: i % 7 === 0 ? 500 : 200 },
-    }));
-    const reads: URL[] = [];
-    await page.route('**/api/v1/**', async (route) => {
-      const url = new URL(route.request().url());
-      let json: object = { items: [], total: 0, page: 0, size: 50 };
-      if (url.pathname.endsWith('/session/me')) {
-        json = { username: '운영자', role: 'ADMIN' };
-      } else if (url.pathname.endsWith('/projects')) {
-        json = { items: [{ project_id: 'example', display_name: '예시 프로젝트', enabled: true, instances: [] }], total: 1 };
-      } else if (url.pathname.endsWith('/instances')) {
-        json = { items: [{ project_id: 'example', instance_id: 'prod', display_name: 'API 서버', enabled: true }], total: 1 };
-      } else if (url.pathname.endsWith('/xlog')) {
-        reads.push(url);
-        const filtered = records.filter((item) => (!url.searchParams.get('path') || item.payload.path.includes(url.searchParams.get('path')!)) && (url.searchParams.get('errorsOnly') !== 'true' || item.payload.status >= 400));
-        const paged = url.searchParams.has('page');
-        const size = Number(url.searchParams.get('size') || 20);
-        const offset = Number(url.searchParams.get('page') || 0) * size;
-        json = { enabled_projects: 1, eligible_instances: 1, connected_instances: 1, summary: { count: filtered.length, errors: filtered.filter((item) => item.payload.status >= 400).length, average_ms: 248, p95_ms: 912 }, items: paged ? filtered.slice(offset, offset + size) : filtered.slice(0, 1000) };
-      }
-      await route.fulfill({ json });
-    });
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto('/xlog?project=example');
-    const list = page.getByRole('region', { name: 'XLog 요청 목록', exact: true });
-    await expect(list.locator('tbody tr')).toHaveCount(20);
-    const filters = page.getByRole('form', { name: 'XLog 필터' });
-    await expect(filters.getByText('프로젝트', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('combobox', { name: '프로젝트 선택' })).toBeVisible();
-    const metrics = await page.evaluate(() => {
-      const box = (selector: string) => {
-        const r = document.querySelector(selector)!.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
+  test(
+    'XLog ' + appearance + ' 범위, 검색, 정렬, 페이지 이동, 구간 확대와 IP 관리',
+    async ({ page }) => {
+      test.setTimeout(90000);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.addInitScript(
+        (theme) => localStorage.setItem('monitoring.theme', theme),
+        appearance,
+      );
+      const now = Date.now();
+      const capture = process.env.XLOG_CAPTURE_DIR;
+      if (capture) mkdirSync(capture, { recursive: true });
+      const paths = [
+        '/api/catalog/search',
+        '/account/orders/',
+        '/assets/images/catalog/placeholder-thumbnail-optimized-1024x1024.png',
+        '/help/terms/',
+        '/products/categories/',
+        '/images/cover.jpg',
+        '/files/download',
+        '/api/posts',
+        '/api/announcements',
+      ];
+      const records = Array.from({ length: 1045 }, (_, i) => ({
+        id: 1045 - i,
+        project_id: 'example',
+        instance_id: 'prod',
+        project_name: 'SAMPLE',
+        instance_name: 'SAMPLE 운영',
+        received_at: new Date(now).toISOString(),
+        payload: {
+          started_at: now - i * 3400,
+          duration_ms:
+            i % 97 === 0
+              ? 3227 + i * 6
+              : i % 23 === 0
+                ? 800 + (i % 180)
+                : i % 3 === 0
+                  ? 0
+                  : ((i * 13) % 23) ** 2 % 147,
+          client_ip: '192.0.2.' + ((i % 59) + 1),
+          method: 'GET',
+          path: paths[i % paths.length],
+          status: i % 29 === 0 ? 500 : i % 5 === 1 ? 404 : 200,
+        },
+      }));
+      let reads = 0,
+        blockReads = 0;
+      await page.route('**/api/v1/**', async (route) => {
+        const url = new URL(route.request().url());
+        let json: object = { items: [] };
+        if (url.pathname.endsWith('/session/me')) json = { username: 'operator', role: 'ADMIN' };
+        else if (url.pathname.endsWith('/projects'))
+          json = {
+            items: [
+              { project_id: 'example', display_name: 'SAMPLE', enabled: true, instances: [] },
+            ],
+          };
+        else if (url.pathname.endsWith('/instances'))
+          json = {
+            items: [
+              {
+                project_id: 'example',
+                instance_id: 'prod',
+                display_name: 'SAMPLE 운영',
+                enabled: true,
+              },
+            ],
+          };
+        else if (url.pathname.endsWith('/xlog')) {
+          expect(url.searchParams.get('project')).toBe('example');
+          expect(url.searchParams.get('instance')).toBe('prod');
+          reads++;
+          const items = records.filter(
+            (r) => r.payload.started_at >= now - Number(url.searchParams.get('minutes')) * 60000,
+          );
+          json = {
+            items,
+            enabled_projects: 1,
+            eligible_instances: 1,
+            connected_instances: 1,
+            window_start: now - Number(url.searchParams.get('minutes')) * 60000,
+            summary: {
+              count: items.length,
+              errors: items.filter((i) => i.payload.status >= 400).length,
+              average_ms: Math.round(
+                items.reduce((s, r) => s + r.payload.duration_ms, 0) / items.length,
+              ),
+              p95_ms: items.map((i) => i.payload.duration_ms).sort((a, b) => a - b)[
+                Math.floor(items.length * 0.95)
+              ],
+            },
+          };
+        } else if (url.pathname.endsWith('/ip-blocks')) {
+          expect(route.request().method()).toBe('GET');
+          expect(url.pathname).toContain('/projects/example/instances/prod/');
+          blockReads++;
+          json = {
+            available: true,
+            applied: true,
+            ips: ['203.0.113.24', '198.51.100.19'],
+            details: {
+              '203.0.113.24': { requester: '운영팀', reason: '반복된 비정상 요청' },
+              '198.51.100.19': { requester: '운영팀', reason: '허용되지 않은 경로 반복 접근' },
+            },
+          };
+        }
+        await route.fulfill({ json });
+      });
+      await page.setViewportSize({ width: 2000, height: 980 });
+      await page.goto('/xlog?project=');
+      const heading = page.locator('.dashboard-top');
+      await expect(heading.getByRole('combobox')).toHaveCount(2);
+      await expect(page).toHaveURL(/project=example&instance=prod/);
+      const instanceSelect = heading.getByRole('combobox', { name: '인스턴스 선택' });
+      await instanceSelect.click();
+      const popup = page.locator('.ui-select-menu:visible');
+      await expect(popup).toBeVisible();
+      await expect(popup.getByText('전체 인스턴스', { exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(popup).toBeHidden();
+      await expect(heading.getByRole('button', { name: /새로고침/ })).toHaveCount(0);
+      const rows = page.locator('.xl-table tbody tr');
+      await expect(rows).toHaveCount(20);
+      const chart = page.locator('.xlog-scatter');
+      await expect(chart.locator('canvas').first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const shot = async (label: string) => {
+        if (capture)
+          await page.screenshot({
+            path: capture + '/' + label + '-' + appearance + '.png',
+            animations: 'disabled',
+          });
       };
-      return { filter: box('.xlog-filter-card'), summary: box('.xlog-summary-surface'), chart: box('.xlog-plot-panel'), list: box('.xlog-list-panel'), row: box('.xlog-request-table tbody tr'), pager: box('.ui-pagination__track') };
-    });
-    mkdirSync('../../.run/xlog-rebuild', { recursive: true });
-    writeFileSync(`../../.run/xlog-rebuild/metrics-${appearance}.json`, JSON.stringify(metrics, null, 2));
-    expect(metrics.filter.x).toBe(256);
-    expect(metrics.filter.y).toBe(195);
-    expect(metrics.filter.height).toBe(134);
-    expect(metrics.summary.height).toBe(88);
-    expect(metrics.chart.height).toBe(410);
-    expect(metrics.row.height).toBe(44);
-    expect(Math.abs(metrics.pager.x + metrics.pager.width / 2 - (metrics.list.x + metrics.list.width / 2))).toBeLessThanOrEqual(1);
-    const pager = page.getByRole('navigation', { name: 'XLog 요청 페이지 이동' });
-    await expect(pager.getByRole('button', { name: /\d+ 페이지$/ })).toHaveCount(10);
-    await pager.getByRole('button', { name: '다음 10페이지', exact: true }).click();
-    await expect(page).toHaveURL(/page=11/);
-    await expect(list.getByRole('button', { name: 'GET /v1/requests/200', exact: true })).toBeVisible();
-    await pager.getByRole('button', { name: '이전 10페이지', exact: true }).click();
-    await expect(list.getByRole('button', { name: 'GET /v1/requests/0', exact: true })).toBeVisible();
-    for (let group = 1; group <= 5; group++) {
-      await pager.getByRole('button', { name: '다음 10페이지', exact: true }).click();
-      await expect(pager.getByRole('button', { name: `${group * 10 + 1} 페이지`, exact: true })).toHaveAttribute('aria-current', 'page');
-      await expect(list.locator('.xlog-table-scroll')).toHaveAttribute('aria-busy', 'false');
-    }
-    await expect(list.getByRole('button', { name: 'GET /v1/requests/1000', exact: true })).toBeVisible();
-    await pager.getByRole('button', { name: '53 페이지', exact: true }).click();
-    await expect(list.locator('tbody tr')).toHaveCount(5);
-    await expect(pager.getByRole('button', { name: '다음 페이지', exact: true })).toBeDisabled();
-    await expect(pager.getByRole('button', { name: '다음 10페이지', exact: true })).toBeDisabled();
-    for (let group = 4; group >= 0; group--) {
-      await pager.getByRole('button', { name: '이전 10페이지', exact: true }).click();
-      await expect(pager.getByRole('button', { name: `${group * 10 + 1} 페이지`, exact: true })).toHaveAttribute('aria-current', 'page');
-      await expect(list.locator('.xlog-table-scroll')).toHaveAttribute('aria-busy', 'false');
-    }
-    await page.getByRole('combobox', { name: 'XLog 표시 개수' }).click();
-    await page.locator('.ant-select-item-option[title="50개"]').click();
-    await expect(list.locator('tbody tr')).toHaveCount(50);
-    await page.goBack();
-    await expect(list.locator('tbody tr')).toHaveCount(20);
-    await list.getByRole('button', { name: 'GET /v1/requests/0', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: '요청 정보' })).toContainText('GET /v1/requests/0');
-    await page.getByRole('dialog', { name: '요청 정보' }).locator('.ant-modal-footer').getByRole('button', { name: '닫기', exact: true }).click();
-    await page.getByText('HTTP 오류만', { exact: true }).click();
-    await expect(page.getByRole('checkbox', { name: 'HTTP 오류만' })).toBeChecked();
-    await expect.poll(() => reads.filter((url) => url.searchParams.has('page')).at(-1)?.searchParams.get('errorsOnly')).toBe('true');
-    await expect(list.locator('tbody tr')).toHaveCount(20);
-    await page.getByRole('textbox', { name: '요청 경로 검색' }).fill('/v1/requests/1044');
-    await expect(list.locator('tbody tr')).toHaveCount(0);
-    await page.getByText('HTTP 오류만', { exact: true }).click();
-    await expect(page.getByRole('checkbox', { name: 'HTTP 오류만' })).not.toBeChecked();
-    await expect(list.locator('tbody tr')).toHaveCount(1);
-    await page.getByRole('textbox', { name: '요청 경로 검색' }).fill('');
-    await expect(list.locator('tbody tr')).toHaveCount(20);
-    mkdirSync('../../.run/xlog-rebuild', { recursive: true });
-    writeFileSync(`../../.run/xlog-rebuild/metrics-${appearance}.json`, JSON.stringify(metrics, null, 2));
-    for (const width of [1440, 1920, 1024, 390]) {
-      await page.setViewportSize({ width, height: 1000 });
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      if (width < 768) {
-        await page.keyboard.press('Escape');
-        await expect(page.getByRole('menu', { name: '주 메뉴', exact: true })).toBeHidden();
-      }
-      await page.screenshot({ path: `../../.run/xlog-rebuild/source-${width}-${appearance}.png`, fullPage: true });
-    }
-    expect(errors).toEqual([]);
-  });
+      const btn = (name: string) => page.getByRole('button', { name, exact: true });
+      const checkSize = async (width: number, height: number) => {
+        await page.setViewportSize({ width, height });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+          .toBe(width);
+        const top = await heading
+          .locator('.ant-select')
+          .evaluateAll((a) => a.map((x) => x.getBoundingClientRect().top));
+        expect(Math.abs(top[0] - top[1])).toBeLessThan(2);
+        if (width >= 1024) {
+          const r = (await page.locator('.xl-pager').boundingBox())!;
+          expect(r.y + r.height).toBeLessThanOrEqual(height + 1);
+        }
+        await page.waitForTimeout(220);
+        await shot('menu-' + width);
+      };
+      await checkSize(2000, 980);
+      await btn('IP 차단 관리').click();
+      const dialog = page.getByRole('dialog', { name: 'IP 차단 관리' });
+      await expect(dialog).toContainText('SAMPLE 운영');
+      await expect(dialog).toContainText('반복된 비정상 요청');
+      await expect(dialog.getByRole('combobox')).toHaveCount(0);
+      await expect(dialog).toHaveCSS('opacity', '1');
+      await shot('ip');
+      await btn('차단 IP 등록').click();
+      const register = page.getByRole('dialog', { name: '차단 IP 등록' });
+      await expect(register.getByRole('combobox')).toHaveCount(0);
+      const save = btn('저장');
+      await expect(save).toBeDisabled();
+      const canvas = appearance === 'dark' ? 'rgb(21, 25, 31)' : 'rgb(244, 246, 249)';
+      const accent = appearance === 'dark' ? 'rgb(166, 199, 238)' : 'rgb(36, 95, 166)';
+      await expect(save).toHaveCSS('background-color', canvas);
+      await register.getByLabel('차단 IP', { exact: true }).focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(register.locator('.ant-modal-close')).toBeFocused();
+      await expect(register.locator('.ant-modal-close')).toHaveCSS('outline-color', accent);
+      await shot('register');
+      await register.getByLabel('차단 IP', { exact: true }).fill('192.0.2.88');
+      await register.getByLabel('요청자').fill('운영팀');
+      await register.getByLabel('차단 사유').fill('동작 확인');
+      await expect(save).toBeEnabled();
+      await expect(save).toHaveCSS('background-color', accent);
+      await btn('취소').click();
+      await dialog.getByRole('button', { name: '닫기', exact: true }).last().click();
+      await expect(dialog).toHaveCount(0);
+      await checkSize(1440, 900);
+      await btn('다음 페이지').click();
+      await expect(page).toHaveURL(/page=2/);
+      await expect(rows.first()).toContainText('192.0.2.21');
+      await btn('응답시간').click();
+      await expect(rows.first()).toContainText('9,047 ms');
+      await page.getByRole('button', { name: /^1초 초과/ }).click();
+      await expect(rows).toHaveCount(11);
+      await page.getByRole('button', { name: /^HTTP 오류/ }).click();
+      await expect(rows.first().locator('td').nth(3)).toHaveText(/^(404|500)$/);
+      await page.getByRole('button', { name: /^전체/ }).click();
+      const search = page.getByRole('textbox', { name: '요청 경로 또는 IP 검색' });
+      await search.fill('192.0.2.59');
+      await expect(rows).toHaveCount(17);
+      await rows.first().click();
+      await btn('같은 IP 보기').click();
+      await expect(search).toHaveValue('192.0.2.59');
+      await search.fill('/files/download');
+      await expect(rows.first()).toContainText('/files/download');
+      await search.clear();
+      await expect(page).not.toHaveURL(/path=/);
+      const box = (await chart.boundingBox())!;
+      await page.mouse.move(box.x + box.width * 0.25, box.y + 65);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.65, box.y + 75, { steps: 12 });
+      await page.mouse.up();
+      await expect(btn('확대 초기화')).toBeEnabled();
+      await expect(page.locator('.xl-summary strong').first()).not.toHaveText('1,045');
+      const before = reads;
+      await btn('차트 새로고침').click();
+      await expect.poll(() => reads).toBeGreaterThan(before);
+      await expect(btn('확대 초기화')).toBeEnabled();
+      await btn('확대 초기화').click();
+      await expect(page.locator('.xl-summary strong').first()).toHaveText('1,045');
+      await btn('차트 확대').click();
+      await expect(btn('차트 축소')).toBeVisible();
+      await btn('차트 축소').click();
+      await page.getByRole('combobox', { name: 'XLog 표시 개수' }).click();
+      await page.locator('.ant-select-item-option').filter({ hasText: '50개' }).click();
+      await expect(rows).toHaveCount(50);
+      await page.getByRole('combobox', { name: 'XLog 조회 기간' }).click();
+      await page.locator('.ant-select-item-option').filter({ hasText: '최근 5분' }).click();
+      await expect(page.locator('.xl-summary strong').first()).toHaveText('89');
+      // 5초 자동 갱신 때 새 요청이 들어와도 차트와 목록의 진입 효과는 반복하지 않는다.
+      records.unshift({ ...records[0], id: 1046 });
+      await expect(page.locator('.xl-summary strong').first()).toHaveText('90', { timeout: 10000 });
+      const motions = await page
+        .locator('.xlog-scatter, .xl-scroll tbody')
+        .evaluateAll((nodes) => nodes.flatMap((node) => node.getAnimations().map((a) => a.id)));
+      expect(motions).toEqual([]);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await btn('차트 확대').click();
+      await expect(chart).toHaveCSS('animation-name', 'none');
+      await btn('차트 축소').click();
+      await checkSize(1366, 768);
+      await checkSize(1024, 768);
+      await checkSize(768, 930);
+      await checkSize(390, 844);
+      await checkSize(320, 700);
+      await page.goto('/xlog?project=example');
+      const prev = blockReads;
+      await btn('IP 차단 관리').click();
+      await expect(dialog.getByRole('combobox')).toHaveCount(0);
+      await expect(dialog).toContainText('허용되지 않은 경로');
+      expect(blockReads).toBeGreaterThan(prev);
+      await shot('ip-mobile');
+      await dialog.getByRole('button', { name: '닫기', exact: true }).last().click();
+      await expect(dialog).toHaveCount(0);
+      expect(errors).toEqual([]);
+    },
+  );
 }

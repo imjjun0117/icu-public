@@ -55,7 +55,7 @@ try {
     Invoke-Checked { npm run validate:openapi } "OpenAPI validation failed"
     Invoke-Checked { npm run generate:api:check } "generated API diff gate failed"
     Invoke-Checked { npm run lint } "frontend TypeScript check failed"
-    Invoke-Checked { npm run test:run } "frontend unit tests failed"
+    # 프론트엔드 단위 테스트는 위 Maven verify의 unit-test 실행에서 이미 검증
     Invoke-Checked { npm run build } "frontend production build failed"
     Invoke-Checked { npm run license:check } "npm license gate failed"
     Invoke-Checked { npm audit --audit-level=high } "npm high/critical audit failed"

@@ -6,16 +6,16 @@
   <meta name="color-scheme" content="dark light">
   <meta name="_csrf" content="{{CSRF_TOKEN}}">
   <script src="/assets/theme-init.js"></script>
-  <link rel="icon" type="image/svg+xml" href="/monitoring.svg">
+  <link rel="icon" type="image/svg+xml" href="/assets/icu-favicon.svg">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/glass.css">
   <link rel="stylesheet" href="/assets/login.css">
   <link rel="stylesheet" href="/assets/mobile-input.css">
-  <title>로그인 · Monitoring</title>
+  <title>로그인 · ICU</title>
 </head>
 <body data-login-error="{{LOGIN_ERROR}}" data-auth-page="{{AUTH_PAGE}}">
   <main class="login-shell ui-glass">
-    <div class="login-brand-panel" aria-hidden="true">
+    <div class="login-ambient" aria-hidden="true">
       <div class="ui-aurora" aria-hidden="true">
         <span class="ui-aurora__glow"></span>
         <span class="ui-aurora__orb ui-aurora__orb--two"></span>
@@ -23,23 +23,26 @@
     </div>
     <div class="login-content">
       <section class="login-panel {{PANEL_CLASS}}" aria-labelledby="login-title">
-        <div id="login-root">
-        <form method="post" action="/api/v1/session/login">
-          <input type="hidden" name="_csrf" value="{{CSRF_TOKEN}}">
-          <div>
-            <div class="login-brand"><img src="/monitoring.svg" alt="Monitoring" width="28" height="28"><span>Monitoring</span></div>
-            <h1 id="login-title">발급받은 Monitoring 계정으로 로그인해주세요</h1>
-            {{ERROR}}
-            <div class="native-login-fields">
-              <label for="username">아이디</label>
-              <input id="username" name="username" type="text" autocomplete="username" required autofocus placeholder="아이디를 입력해주세요">
-              <label for="password">비밀번호</label>
-              <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="비밀번호를 입력해주세요">
-              <button type="submit">로그인</button>
-              <p class="auth-footer">아직 계정이 없으신가요? <a href="/signup">회원가입</a></p>
-            </div>
+        <div class="login-brand-panel">
+          <img src="/assets/icu-wordmark.svg" alt="ICU" width="128" height="54">
+        </div>
+        <div class="login-entry">
+          <div id="login-root">
+            <form method="post" action="/api/v1/session/login">
+              <input type="hidden" name="_csrf" value="{{CSRF_TOKEN}}">
+              <h1 id="login-title">로그인</h1>
+              {{ERROR}}
+              <div class="native-login-fields">
+                <label for="username">아이디</label>
+                <input id="username" name="username" type="text" autocomplete="username" required
+                       placeholder="아이디를 입력하세요" autofocus>
+                <label for="password">비밀번호</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required
+                       placeholder="비밀번호를 입력하세요">
+                <button type="submit">로그인</button>
+              </div>
+            </form>
           </div>
-        </form>
         </div>
       </section>
     </div>

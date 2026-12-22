@@ -12,12 +12,21 @@ import type {
   ProjectWrite,
   ResourceResponse,
   SessionUser,
-  Threshold,
   CheckSettingsWrite,
   ServiceProfile,
 } from './generated';
 import { ApiError, DefaultService, OpenAPI, Status } from './generated';
 import type { Incident, IncidentAction } from './generated';
+
+export function getIncidentInbox(
+  project: string,
+  instance: string,
+  days: 1 | 7 | 30,
+  resolution: 'ALL' | 'PENDING' | 'RESOLVED' | 'FALSE_POSITIVE',
+  page: number,
+) {
+  return DefaultService.listIncidents({ project, instance, days, resolution, page, size: 10 });
+}
 
 export function getIncidents(project: string, state: Incident['state'] | 'ACTIVE' | '', page = 0) {
   return DefaultService.listIncidents({ project: project || undefined, state, page, size: 50 });
@@ -105,9 +114,7 @@ export function getDashboard(
   project = '',
   instance = '',
 ): Promise<Dashboard> {
-  return DefaultService.getDashboard(
-    project || instance ? { period, project, instance } : { period },
-  );
+  return DefaultService.getDashboard({ period, project, instance, includeHistory: false });
 }
 
 export function getProjects(): Promise<ProjectPage> {
@@ -158,19 +165,27 @@ export function getInternalChecks(
   });
 }
 
-export function getApiChecks(filters: Record<string, string>): Promise<CheckPage> {
-  return DefaultService.listApiChecks({
-    page: 0,
-    size: 200,
-    sort: 'checked_at,desc',
-    status: statusFilter(filters.status),
-    project: filters.project || undefined,
-    instance: filters.instance || undefined,
-    direction: directionFilter(filters.direction),
-    name: filters.name || undefined,
-    monitoringEnabled:
-      filters.usage === 'used' ? true : filters.usage === 'unused' ? false : undefined,
-  });
+export async function getApiChecks(filters: Record<string, string>): Promise<CheckPage> {
+  const load = (page: number) =>
+    DefaultService.listApiChecks({
+      page,
+      size: 200,
+      sort: 'checked_at,desc',
+      status: statusFilter(filters.status),
+      project: filters.project || undefined,
+      instance: filters.instance || undefined,
+      direction: directionFilter(filters.direction),
+      name: filters.name || undefined,
+      monitoringEnabled:
+        filters.usage === 'used' ? true : filters.usage === 'unused' ? false : undefined,
+    });
+  const result = await load(0);
+  // 상태 탭의 건수와 목록은 같은 범위의 점검 결과에서 계산한다.
+  for (let page = 1; page * result.size < result.total && result.size > 0; page++) {
+    const next = await load(page);
+    result.items.push(...next.items);
+  }
+  return result;
 }
 
 export function runApiCheck(projectId: string, instanceId: string, checkId: string) {
@@ -210,6 +225,7 @@ export function getCertificates(
   size = 200,
 ): Promise<CertificatePage> {
   return DefaultService.listCertificates({
+    instance: filters.instance || undefined,
     page,
     size,
     sort: 'hostname,asc',
@@ -220,14 +236,6 @@ export function getCertificates(
 
 export function checkCertificate(id: number) {
   return DefaultService.checkCertificate({ id });
-}
-
-export function getThresholds(): Promise<Threshold[]> {
-  return DefaultService.listThresholds();
-}
-
-export function saveThresholds(values: Threshold[]): Promise<Threshold[]> {
-  return DefaultService.updateThresholds({ requestBody: values });
 }
 
 export function createProject(value: ProjectWrite) {
@@ -284,8 +292,14 @@ function directionFilter(value: string | undefined): 'INTERNAL' | 'EXTERNAL' | u
   return value === 'INTERNAL' || value === 'EXTERNAL' ? value : undefined;
 }
 
-export function getUsers(page = 0) {
-  return DefaultService.listUsers({ page, size: 50 });
+export async function getUsers() {
+  const first = await DefaultService.listUsers({ page: 0, size: 200 });
+  const items = [...first.items];
+  for (let page = 1; page * first.size < first.total; page++) {
+    const next = await DefaultService.listUsers({ page, size: first.size });
+    items.push(...next.items);
+  }
+  return items;
 }
 export function createUser(value: import('./generated').UserWrite) {
   return DefaultService.createUser({ requestBody: value });
@@ -293,13 +307,52 @@ export function createUser(value: import('./generated').UserWrite) {
 export function updateUser(value: import('./generated').UserWrite) {
   return DefaultService.updateUser({ username: value.username, requestBody: value });
 }
-export function getAudit(page = 0, project = '', actor = '') {
+export function getAudit(
+  page = 0,
+  project = '',
+  actor = '',
+  size = 50,
+  filters: Pick<
+    Parameters<typeof DefaultService.listAudit>[0],
+    'kind' | 'days' | 'outcome' | 'q' | 'ascending'
+  > = {},
+) {
   return DefaultService.listAudit({
+    ...filters,
     page,
-    size: 50,
+    size,
     project: project || undefined,
     actor: actor || undefined,
   });
+}
+
+export function getRuleWorkspace(
+  projectId: string,
+  kind: 'RESOURCE' | 'API' | 'SSL',
+  instanceId?: string,
+) {
+  return DefaultService.getRuleWorkspace({ projectId, kind, instanceId });
+}
+
+export function saveRuleWorkspace(
+  projectId: string,
+  kind: 'API' | 'SSL',
+  instanceId: string | undefined,
+  requestBody: import('./generated').TargetRule,
+) {
+  return DefaultService.saveRuleWorkspace({ projectId, kind, instanceId, requestBody });
+}
+
+export function getIncidentRules(projectId: string, instanceId: string) {
+  return DefaultService.getIncidentRules({ projectId, instanceId });
+}
+
+export function saveIncidentRules(
+  projectId: string,
+  instanceId: string,
+  requestBody: import('./generated').IncidentRules,
+) {
+  return DefaultService.saveIncidentRules({ projectId, instanceId, requestBody });
 }
 
 export function getInstanceThresholds(projectId: string, instanceId: string) {

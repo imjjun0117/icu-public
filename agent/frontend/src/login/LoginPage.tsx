@@ -1,9 +1,9 @@
 import { Button, Form, Input } from '../components/ui';
-import { useEffect, useState } from 'react';
-import AuthBrand from './AuthBrand';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AuthThemeToggle } from './AuthThemeToggle';
 import '../api';
-import { DefaultService, type RegistrationApplication } from '../generated';
-import { Alert, Typography } from 'antd';
+import { Alert } from 'antd';
 import UiProvider from '../components/ui/UiProvider';
 
 export default function LoginPage() {
@@ -16,82 +16,88 @@ export default function LoginPage() {
       document.querySelector<HTMLInputElement>('.native-login-fields input[name="password"]')
         ?.value ?? '',
   }));
-  const [registration, setRegistration] = useState<RegistrationApplication>();
-  useEffect(() => {
-    if (new URLSearchParams(location.search).has('registration')) {
-      const request = DefaultService.getRegistration();
-      request.then(setRegistration).catch(() => undefined);
-      return () => request.cancel();
-    }
-  }, []);
-
+  const change = location.pathname === '/password-change';
+  const changed = new URLSearchParams(location.search).has('changed');
+  const title = change ? '비밀번호 변경' : '로그인';
   return (
-    <UiProvider surface="glass">
-      <form className="login-form-content" method="post" action="/api/v1/session/login">
+    <UiProvider>
+      {/* 진입 애니메이션 중에도 모드 전환 버튼은 화면 모서리에 고정한다. */}
+      {createPortal(<AuthThemeToggle />, document.querySelector('.login-panel') ?? document.body)}
+      <form
+        className="login-form-content"
+        method="post"
+        action={change ? '/password-change' : '/api/v1/session/login'}
+      >
         <input
           type="hidden"
           name="_csrf"
           value={document.querySelector<HTMLMetaElement>('meta[name="_csrf"]')?.content ?? ''}
         />
-        <AuthBrand />
-        <Typography.Title
-          level={1}
-          id="login-title"
-          style={{ fontSize: 16, lineHeight: '26px', fontWeight: 400, margin: 0 }}
-        >
-          발급받은 Monitoring 계정으로 로그인해주세요
-        </Typography.Title>
-        {registration && (
-          <Alert
-            className="registration-login-notice"
-            type={registration.status === 'REJECTED' ? 'warning' : 'info'}
-            showIcon
-            title={
-              registration.status === 'REJECTED'
-                ? '가입 신청이 반려되었습니다.'
-                : '관리자 승인을 기다리고 있습니다.'
-            }
-            description={<a href="/signup/status">신청 상태 확인</a>}
-          />
-        )}
+        <h1 id="login-title">{title}</h1>
+        {changed && !change && <p role="status">새 비밀번호로 로그인하세요.</p>}
         {document.body.dataset.loginError === 'true' && (
           <Alert
             role="alert"
             type="error"
             showIcon
-            title="아이디 또는 비밀번호를 확인해 주세요."
+            title={
+              change
+                ? '임시 비밀번호와 다른 새 비밀번호를 두 칸에 동일하게 입력하세요.'
+                : '아이디 또는 비밀번호를 확인해 주세요.'
+            }
             style={{ marginBottom: 24 }}
           />
         )}
         <div className="login-fields">
-          <Form.Item layout="vertical" label="아이디" htmlFor="username">
-            <Input
-              id="username"
-              name="username"
-              defaultValue={nativeDraft.username}
-              placeholder="아이디를 입력해주세요"
-              autoComplete="username"
-              required
-              autoFocus
-            />
-          </Form.Item>
-          <Form.Item layout="vertical" label="비밀번호" htmlFor="password">
+          {!change && (
+            <Form.Item layout="vertical" label="아이디" htmlFor="username">
+              <Input
+                id="username"
+                name="username"
+                placeholder="아이디를 입력하세요"
+                defaultValue={nativeDraft.username}
+                autoComplete="username"
+                required
+                autoFocus
+              />
+            </Form.Item>
+          )}
+          <Form.Item
+            layout="vertical"
+            label={change ? '새 비밀번호' : '비밀번호'}
+            htmlFor="password"
+          >
             <Input.Password
               id="password"
               name="password"
+              placeholder={change ? '12자 이상, 최대 72바이트' : '비밀번호를 입력하세요'}
+              minLength={change ? 12 : undefined}
+              autoFocus={change}
               defaultValue={nativeDraft.password}
-              placeholder="비밀번호를 입력해주세요"
-              autoComplete="current-password"
+              autoComplete={change ? 'new-password' : 'current-password'}
               required
             />
           </Form.Item>
+          {change && (
+            <Form.Item layout="vertical" label="새 비밀번호 확인" htmlFor="confirm">
+              <Input.Password
+                id="confirm"
+                name="confirm"
+                placeholder="새 비밀번호를 다시 입력하세요"
+                defaultValue={
+                  document.querySelector<HTMLInputElement>(
+                    '.native-login-fields input[name="confirm"]',
+                  )?.value
+                }
+                autoComplete="new-password"
+                minLength={12}
+                required
+              />
+            </Form.Item>
+          )}
           <Button type="primary" htmlType="submit" block>
-            로그인
+            {title}
           </Button>
-        </div>
-        <div className="auth-footer">
-          <span>아직 계정이 없으신가요?</span>
-          <Button href="/signup">회원가입</Button>
         </div>
       </form>
     </UiProvider>

@@ -39,13 +39,13 @@ jobs:
           name: dependency-vulnerability-reports
           path: .run/security
       - name: Upload Maven dependency SARIF
-        if: always() && hashFiles('.run/security/maven-trivy.sarif') != ''
+        if: always() && !github.event.repository.private && hashFiles('.run/security/maven-trivy.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: .run/security/maven-trivy.sarif
           category: dependency-maven
       - name: Upload npm dependency SARIF
-        if: always() && hashFiles('.run/security/npm-trivy.sarif') != ''
+        if: always() && !github.event.repository.private && hashFiles('.run/security/npm-trivy.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: .run/security/npm-trivy.sarif
@@ -79,7 +79,10 @@ jobs:
         with:
           name: collector
           path: collector/target
+      - uses: ./.github/actions/setup-java7
+        if: matrix.java == '7'
       - uses: actions/setup-java@v5
+        if: matrix.java != '7'
         with:
           distribution: zulu
           java-version: ${{ matrix.java }}
@@ -93,10 +96,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
-        with:
-          distribution: zulu
-          java-version: '7'
+      - uses: ./.github/actions/setup-java7
       - run: echo "HERMES_JAVA7_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
@@ -117,7 +117,7 @@ jobs:
       - working-directory: agent/frontend
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - run: pwsh ./scripts/verify.ps1
 
   periodic-owasp:

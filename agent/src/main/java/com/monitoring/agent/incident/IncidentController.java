@@ -2,7 +2,6 @@ package com.monitoring.agent.incident;
 
 import com.monitoring.agent.security.MenuAccess;
 import com.monitoring.agent.security.ProjectAccess;
-import com.monitoring.agent.web.ApiPage;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -28,11 +27,17 @@ public class IncidentController {
     }
 
     @GetMapping
-    public ApiPage<Map<String, Object>> list(
+    public Object list(
             @RequestParam(name = "project", required = false) String project,
+            @RequestParam(name = "instance", required = false) String instance,
+            @RequestParam(name = "resolution", required = false) String resolution,
+            @RequestParam(name = "days", defaultValue = "7") int days,
             @RequestParam(name = "state", required = false) String state,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "50") int size) {
+        if (resolution != null || instance != null) {
+            return query.inbox(project, instance, resolution == null ? "ALL" : resolution, days, page, size);
+        }
         return query.list(project, state == null ? "ACTIVE" : state, page, size);
     }
 
@@ -76,7 +81,7 @@ public class IncidentController {
                 || action.version() == null
                 || action.version() < 0
                 || action.action() == null
-                || !List.of("ACKNOWLEDGE", "START", "ASSIGN", "COMMENT").contains(action.action())
+                || !List.of("ACKNOWLEDGE", "START", "ASSIGN", "COMMENT", "RESOLVE", "FALSE_POSITIVE").contains(action.action())
                 || (action.note() != null && action.note().length() > 2000)) {
             throw new IllegalArgumentException("INCIDENT_ACTION_INVALID");
         }
@@ -89,7 +94,20 @@ public class IncidentController {
         String assignee = (String) incident.get("assignee");
         String type = action.action();
         String note = action.note() == null ? null : action.note().strip();
+        if (incident.get("resolution") != null && !"COMMENT".equals(type)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "INCIDENT_ALREADY_HANDLED");
+        }
         switch (action.action()) {
+            case "RESOLVE", "FALSE_POSITIVE" -> {
+                if (note == null || note.isEmpty()) {
+                    throw new IllegalArgumentException("INCIDENT_NOTE_REQUIRED");
+                }
+                type = "RESOLVE".equals(type) ? "RESOLVED" : "FALSE_POSITIVE";
+                db.update("""
+                        update incidents set resolution=?, resolved_by=?, resolved_at=now(),
+                            resolution_note=? where incident_id=?
+                        """, type, actor.getName(), note, id);
+            }
             case "ACKNOWLEDGE" -> {
                 if (!"OPEN".equals(state)) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "INCIDENT_CHANGED");

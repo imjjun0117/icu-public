@@ -18,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 // 조회 주기에 따라 로그를 읽고 여러 사용자가 임시 결과 공유
 @Service
 public final class LogService {
-    @Autowired(required = false)
+    @Autowired
     private com.monitoring.agent.transport.CollectorTransportHub transport;
     private final CollectorClient client;
     private final ObjectMapper json;
@@ -65,6 +65,10 @@ public final class LogService {
                 streams.remove(id);
             }
             return new LogBuffer.View("", "", false, false, "LOG_DISABLED", 0);
+        }
+        if (!"WSS".equals(config.get("transport_mode"))) {
+            invalidate(id);
+            return new LogBuffer.View("", "", false, false, "COLLECTOR_CONNECTION_REQUIRED", 0);
         }
         int interval = ((Number) config.get("poll_interval_seconds")).intValue();
         long now = System.currentTimeMillis();

@@ -36,84 +36,24 @@ public class IncidentMonitor {
                         Boolean.class))) {
             return;
         }
-        Map<String, Map<String, Object>> active = new HashMap<>();
-        for (var row :
-                db.queryForList(
-                        """
-                select
-                    incident_id
-                    ,project_id
-                    ,source_key
-                    ,severity
-                    ,latest_observation::text
-                from incidents
-                where
-                    closed_at is null
-                for update
-                """)) {
-            active.put(row.get("project_id") + "/" + row.get("source_key"), row);
-        }
-
+        var active = loadOpenIncidents();
+        var rules = new ResourceIncidentRules(db);
+        var targets = new TargetIncidentRules(db);
         Set<String> present = new HashSet<>();
         for (var observation : observations.observations()) {
             String kind = text(observation, "kind");
             if (!List.of("COLLECTION", "METRIC", "CHECK", "CERTIFICATE").contains(kind)) {
                 continue;
             }
-            String source =
-                    json.writeValueAsString(
-                            List.of(
-                                    kind,
-                                    "CERTIFICATE".equals(kind)
-                                            ? ""
-                                            : text(observation, "instance_id"),
-                                    "METRIC".equals(kind) ? text(observation, "metric_key") : "",
-                                    text(observation, "subject_id")));
+            String source = sourceKey(kind, observation);
             String key = observation.get("project_id") + "/" + source;
-            present.add(key);
-            Map<String, Object> existing = active.get(key);
-            String status = text(observation, "status");
-            String payload = json.writeValueAsString(observation);
-
-            if (List.of("WARN", "DOWN").contains(status)) {
-                if (existing == null) {
-                    open(source, observation, payload);
-                } else {
-                    long id = ((Number) existing.get("incident_id")).longValue();
-                    String previous =
-                            json.readTree(existing.get("latest_observation").toString())
-                                    .path("status")
-                                    .asString();
-                    db.update(
-                            """
-                            update incidents
-                            set last_detected_at = now()
-                                ,severity = case when severity = 'DOWN' then severity else ? end
-                                ,latest_observation = ?::jsonb
-                            where
-                                incident_id = ?
-                            """,
-                            status,
-                            payload,
-                            id);
-                    if (!previous.equals(status)) {
-                        event(id, "STATUS_CHANGED", "상태: " + status);
-                    }
-                }
-            } else if (existing != null && "UP".equals(status)) {
-                long id = ((Number) existing.get("incident_id")).longValue();
-                db.update(
-                        "update incidents set latest_observation = ?::jsonb where incident_id = ?",
-                        payload,
-                        id);
-                close(id, "RECOVERED");
-            } else if (existing != null) {
-                // 미확인은 정상화가 아니므로 장애를 유지하고 최신 판정만 표시
-                db.update(
-                        "update incidents set latest_observation = ?::jsonb where incident_id = ?",
-                        payload,
-                        existing.get("incident_id"));
+            var existing = active.get(key);
+            boolean open = existing != null;
+            if (!rules.apply(observation, open) || !targets.apply(observation, open)) {
+                continue;
             }
+            present.add(key);
+            recordObservation(source, observation, existing);
         }
 
         for (var entry : active.entrySet()) {
@@ -122,6 +62,82 @@ public class IncidentMonitor {
                         ((Number) entry.getValue().get("incident_id")).longValue(),
                         "MONITORING_STOPPED");
             }
+        }
+    }
+
+    private Map<String, Map<String, Object>> loadOpenIncidents() {
+        Map<String, Map<String, Object>> active = new HashMap<>();
+        for (var row :
+                db.queryForList(
+                        """
+                select
+                    incident_id
+                    ,project_id
+                    ,source_key
+                    ,latest_observation::text
+                from incidents
+                where
+                    closed_at is null
+                for update
+                """)) {
+            active.put(row.get("project_id") + "/" + row.get("source_key"), row);
+        }
+        return active;
+    }
+
+    // 인증서는 인스턴스가 달라도 프로젝트 안에서 같은 대상으로 추적한다.
+    private String sourceKey(String kind, Map<String, Object> observation) {
+        return json.writeValueAsString(
+                List.of(
+                        kind,
+                        "CERTIFICATE".equals(kind)
+                                ? ""
+                                : text(observation, "instance_id"),
+                        "METRIC".equals(kind) ? text(observation, "metric_key") : "",
+                        text(observation, "subject_id")));
+    }
+
+    private void recordObservation(
+            String source, Map<String, Object> observation, Map<String, Object> existing) {
+        String status = text(observation, "status");
+        boolean detected = "WARN".equals(status) || "DOWN".equals(status);
+        if (existing == null) {
+            if (detected) {
+                open(source, observation, json.writeValueAsString(observation));
+            }
+            return;
+        }
+
+        long id = ((Number) existing.get("incident_id")).longValue();
+        String payload = json.writeValueAsString(observation);
+        if (!detected) {
+            // 미확인은 정상화가 아니므로 최신 판정만 갱신한다.
+            db.update(
+                    "update incidents set latest_observation = ?::jsonb where incident_id = ?",
+                    payload,
+                    id);
+            if ("UP".equals(status)) {
+                close(id, "RECOVERED");
+            }
+            return;
+        }
+
+        String previous = json.readTree(existing.get("latest_observation").toString())
+                .path("status").asString();
+        db.update(
+                """
+                update incidents
+                set last_detected_at = now()
+                    ,severity = case when severity = 'DOWN' then severity else ? end
+                    ,latest_observation = ?::jsonb
+                where
+                    incident_id = ?
+                """,
+                status,
+                payload,
+                id);
+        if (!previous.equals(status)) {
+            event(id, "STATUS_CHANGED", "상태: " + status);
         }
     }
 

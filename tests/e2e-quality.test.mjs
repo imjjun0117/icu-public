@@ -28,7 +28,7 @@ test("Playwright launches the isolated real backend stack rather than Vite fixtu
   assert.doesNotMatch(config, /npm run dev|127\.0\.0\.1:5173/);
   assert.match(
     script,
-    /db_port=.*\ncenter_port=.*\nbootstrap_port=.*\nagent_base_port=.*\ntls_port=.*\ntls_failure_port=/,
+    /db_port=.*\r?\ncenter_port=.*\r?\nbootstrap_port=.*\r?\nagent_base_port=.*\r?\ntls_port=.*\r?\ntls_failure_port=/,
   );
   assert.match(
     script,

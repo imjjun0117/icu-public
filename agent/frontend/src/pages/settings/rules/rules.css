@@ -1,0 +1,565 @@
+/* 장애 규칙 배치. 색상·표면·버튼은 공통 UI 토큰 사용 */
+.rules-page {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.rules-page > * {
+  min-width: 0;
+}
+.rules-page-heading {
+  padding-bottom: 8px;
+}
+.rules-page-heading h1 {
+  height: 40px;
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 34px;
+}
+.rules-page-heading p {
+  min-height: 20px;
+  margin: 2px 0 0;
+  color: var(--ui-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.rules-feature-note {
+  min-height: 58px;
+  padding: 9px 18px 6px;
+  border-radius: 7px;
+  background: var(--ui-brand-soft);
+  box-sizing: border-box;
+}
+.rules-feature-note strong {
+  display: block;
+  height: 22px;
+  color: var(--ui-brand);
+  font-size: 12px;
+  line-height: 18px;
+}
+.rules-feature-note p {
+  margin: 0;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+.rules-filters {
+  display: grid;
+  grid-template-columns: 260px 260px 170px minmax(0, 1fr) 136px;
+  grid-template-rows: 63px 17px;
+  gap: 6px 12px;
+  min-height: 86px;
+}
+.rules-filters .ant-form-item {
+  min-width: 0;
+  margin: 0;
+}
+.rules-page .rules-filters .ant-form-item .ant-form-item-row > .ant-form-item-label {
+  display: flex;
+  align-items: flex-start;
+  padding: 0 0 4px;
+  line-height: 21px;
+}
+.rules-page .rules-filters .ant-form-item .ant-form-item-label > label {
+  height: 21px;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 21px;
+}
+.rules-filters .ant-select {
+  width: 100%;
+  height: 38px;
+  border-radius: 6px;
+}
+.rules-register {
+  grid-column: 5;
+  align-self: end;
+  width: 136px;
+}
+.rules-count {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+.rules-list {
+  padding: 0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.rules-table-scroll {
+  overflow-x: auto;
+}
+.rules-table-scroll:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: -2px;
+}
+.rules-table {
+  width: 100%;
+  min-width: 1150px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--ui-text);
+}
+.rule-col-name {
+  width: 280px;
+}
+.rule-col-scope {
+  width: 248px;
+}
+.rule-col-notification {
+  width: 171px;
+}
+.rule-col-state {
+  width: 77px;
+}
+.rule-col-actions {
+  width: 160px;
+}
+.rules-table th {
+  height: 51px;
+  padding: 13px 19px 0;
+  background: var(--ui-canvas);
+  color: var(--ui-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  vertical-align: top;
+  text-align: left;
+  box-sizing: border-box;
+}
+.rules-table th:last-child {
+  padding-inline: 20px;
+}
+.rules-table td {
+  height: 86px;
+  padding: 13px 19px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 12px;
+  line-height: 20px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+.rule-name strong {
+  display: block;
+  min-height: 26px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.rule-name > span {
+  display: block;
+  margin-top: 6px;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 19px;
+}
+.rules-table .rule-scope {
+  padding-top: 16px;
+  color: var(--ui-secondary);
+  line-height: 20px;
+}
+.rule-scope > span {
+  display: block;
+}
+.rules-table .rule-criteria,
+.rules-table .rule-state {
+  padding-top: 28px;
+}
+.rules-table .rule-state {
+  white-space: nowrap;
+}
+.rules-table .rule-notification {
+  padding-top: 17px;
+}
+.rule-notification > span,
+.rule-notification > small {
+  display: block;
+}
+.rule-notification > small {
+  margin-top: 8px;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 19px;
+}
+.rules-table .rule-actions-cell {
+  padding: 23px 20px 0;
+}
+.rule-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rule-row-actions .ui-button {
+  width: 56px;
+  height: 32px;
+  color: var(--ui-brand);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.rule-row-actions .rule-delete-action {
+  width: 56px;
+  color: var(--ui-danger);
+}
+.rules-list-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 51px;
+  padding: 14px 17px;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 20px;
+  box-sizing: border-box;
+}
+.rules-list-footer > span:last-child {
+  flex: none;
+  width: 85px;
+  font-size: 12px;
+}
+.rules-list .monitor-query-empty {
+  padding: 24px;
+}
+/* Ant Modal의 포커스·키보드 동작을 유지하고 규칙 시안의 내부 배치만 적용 */
+.rule-dialog-wrap {
+  padding-inline-start: 224px;
+  box-sizing: border-box;
+}
+.rule-dialog {
+  max-width: calc(100vw - 32px);
+  padding: 0;
+  color: var(--ui-text);
+}
+.rule-dialog .ant-modal-container {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 80px);
+  padding: 0;
+  border: 1px solid var(--ui-input-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--ui-surface);
+  box-sizing: border-box;
+}
+.rule-editor-dialog .ant-modal-container {
+  background: var(--ui-surface);
+  backdrop-filter: none;
+}
+.rule-dialog .ant-modal-header {
+  flex: none;
+  height: 80px;
+  margin: 0;
+  padding: 16px 31px 9px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  box-sizing: border-box;
+}
+.rule-dialog-heading h2 {
+  height: 34px;
+  margin: 0;
+  color: var(--ui-text);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+}
+.rule-dialog-heading p {
+  margin: 0;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.rule-dialog .ant-modal-close {
+  top: 22px;
+  inset-inline-end: 23px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  color: var(--ui-secondary);
+}
+.rule-dialog .ant-modal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 31px 6px;
+  overflow-y: auto;
+}
+.rule-editor-inputs {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rule-dialog .ant-modal-footer {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--ui-border);
+}
+.rule-dialog-footer {
+  display: grid;
+  gap: 10px;
+  height: 95px;
+  padding: 10px 31px 15px;
+  box-sizing: border-box;
+}
+.rule-dialog-footer > p {
+  height: 22px;
+  margin: 0;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: left;
+}
+.rule-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+}
+.rule-dialog-actions .ant-btn {
+  width: 98px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.rule-dialog-actions .ant-btn:last-child {
+  width: 136px;
+}
+.rule-editor-section {
+  min-width: 0;
+  margin-bottom: 15px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--ui-border);
+  box-sizing: border-box;
+}
+.rule-editor-section:nth-child(2) {
+  margin-bottom: 14px;
+}
+.rule-editor-section:last-of-type {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border: 0;
+}
+.rule-editor-section-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.rule-editor-section-title h3 {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.rule-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 36px;
+  margin-top: 6px;
+}
+.rule-editor-fields .ant-form-item,
+.rule-editor-notifications > .ant-form-item {
+  min-width: 0;
+  min-height: 66px;
+  margin-bottom: 0;
+}
+.rule-dialog .ant-form-item .ant-form-item-row > .ant-form-item-label {
+  display: flex;
+  align-items: flex-start;
+  padding: 0 0 5px;
+  line-height: 18px;
+}
+.rule-dialog .ant-form-item .ant-form-item-label > label {
+  height: 18px;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.rule-dialog .ant-input,
+.rule-dialog .ant-select {
+  width: 100%;
+  height: 42px;
+  padding-inline: 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.rule-dialog .ant-input[readonly] {
+  background: var(--ui-canvas);
+}
+.rule-dialog .ant-form-item-control-input {
+  min-height: 42px;
+}
+.rule-editor-help {
+  margin: 8px 0 0;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  line-height: 20px;
+}
+.rule-editor-notifications > .ant-form-item {
+  margin-top: 10px;
+}
+.rule-editor-notifications > .rule-editor-help {
+  margin-top: 5px;
+}
+.rule-delete-dialog .ant-modal-container {
+  height: 288px;
+  max-height: calc(100dvh - 32px);
+  border-radius: 9px;
+}
+.rule-delete-dialog .ant-modal-header {
+  height: 64px;
+  padding: 20px 23px 12px;
+  border: 0;
+}
+.rule-delete-dialog .ant-modal-close {
+  top: 18px;
+  inset-inline-end: 23px;
+  width: 32px;
+  height: 32px;
+}
+.rule-delete-dialog .rule-dialog-heading h2 {
+  height: 32px;
+  font-size: 18px;
+  line-height: 28px;
+}
+.rule-delete-dialog .ant-modal-body {
+  padding: 0 23px;
+}
+.rule-delete-content > p {
+  margin: 0;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 26px;
+}
+.rule-delete-content > p:first-child {
+  margin-bottom: 12px;
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 24px;
+}
+.rule-delete-content > p:last-child {
+  margin-top: 20px;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 20px;
+}
+.rule-delete-dialog .rule-dialog-footer {
+  height: 77px;
+  padding: 21px 23px 18px;
+}
+.rule-delete-dialog .rule-dialog-actions .ant-btn {
+  width: 96px;
+}
+.rule-mobile-cards {
+  display: grid;
+  gap: 12px;
+}
+.rule-mobile-card {
+  padding: 16px;
+}
+.rule-mobile-card p {
+  margin: 6px 0;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+@media (max-width: 1399px) {
+  .rules-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px minmax(0, 1fr) 136px;
+  }
+}
+@media (max-width: 1199px) {
+  .rule-dialog-wrap {
+    padding-inline-start: 0;
+  }
+}
+@media (max-width: 767px) {
+  .rules-page {
+    padding: 24px 16px 32px;
+    gap: 16px;
+  }
+  .rules-page-heading h1 {
+    height: auto;
+    font-size: 24px;
+    line-height: 34px;
+  }
+  .rules-page-heading p {
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .rules-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+    gap: 12px;
+  }
+  .rules-register {
+    grid-column: 2;
+    align-self: end;
+    justify-self: end;
+  }
+  .rules-count {
+    grid-column: 1 / -1;
+  }
+  .rules-list {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .rules-list-footer {
+    flex-wrap: wrap;
+    padding: 12px 0;
+  }
+  .rule-dialog .ant-modal-container {
+    height: calc(100dvh - 32px);
+  }
+  .rule-dialog .ant-modal-header {
+    height: 96px;
+    padding-inline: 19px 52px;
+  }
+  .rule-dialog .ant-modal-body {
+    padding-inline: 19px;
+  }
+  .rule-dialog .ant-modal-close {
+    inset-inline-end: 12px;
+  }
+  .rule-editor-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .rule-editor-section {
+    min-height: 0;
+    padding-bottom: 16px;
+  }
+  .rule-editor-section-title {
+    flex-wrap: wrap;
+  }
+  .rule-dialog-footer {
+    height: 115px;
+    padding-inline: 19px;
+  }
+  .rule-dialog-footer > p {
+    height: auto;
+  }
+  .rule-delete-dialog .ant-modal-container {
+    height: 288px;
+  }
+  .rule-delete-dialog .ant-modal-header {
+    height: 64px;
+    padding-inline: 23px;
+  }
+}

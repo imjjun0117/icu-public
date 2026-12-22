@@ -45,6 +45,7 @@ class LogServiceTest {
                                 token.iv()));
         config.put("project_id", "test");
         config.put("instance_id", "dev");
+        config.put("transport_mode", "WSS");
         LogService service = new LogService(cipher, new ObjectMapper(), client);
         var first = service.read(config, null);
         var other = service.read(config, null);
@@ -52,6 +53,8 @@ class LogServiceTest {
         assertEquals(first.text(), other.text());
         assertEquals("", service.read(config, first.cursor()).text());
         verify(client, times(1)).readLog(anyString(), anyString(), anyString());
+        config.put("transport_mode", "NONE");
+        assertEquals("COLLECTOR_CONNECTION_REQUIRED", service.read(config, first.cursor()).code());
         config.put("enabled", false);
         assertEquals("LOG_DISABLED", service.read(config, first.cursor()).code());
         verifyNoMoreInteractions(client);

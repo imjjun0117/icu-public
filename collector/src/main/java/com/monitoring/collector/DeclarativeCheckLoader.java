@@ -67,7 +67,7 @@ public final class DeclarativeCheckLoader {
     // 선언형 점검 설정 파일 조회 및 필드 검증
     public List<MonitorCheck> load(Reader input) throws IOException {
         JsonObject root = object(parse(readLimited(input)));
-        only(root, new String[] {"checks"});
+        only(root, "checks");
         JsonArray declarations = array(root, "checks", true);
         if (declarations.size() > MAX_CHECKS) {
             throw invalid();
@@ -139,35 +139,12 @@ public final class DeclarativeCheckLoader {
     }
 
     private DeclarativeCheckSpec http(JsonObject value, Common common) {
-        only(
-                value,
-                new String[] {
-                    "check_id",
-                    "name",
-                    "category",
-                    "direction",
-                    "type",
-                    "enabled",
-                    "read_only",
-                    "request",
-                    "assertion",
-                    "configuration_required"
-                });
+        onlyCheckFields(value, "read_only", "request", "assertion");
         if (!bool(value, "read_only", true)) {
             throw invalid();
         }
         JsonObject request = object(value.get("request"));
-        only(
-                request,
-                new String[] {
-                    "method",
-                    "url",
-                    "query",
-                    "headers",
-                    "body",
-                    "connect_timeout_ms",
-                    "read_timeout_ms"
-                });
+        only(request, "method", "url", "query", "headers", "body", "connect_timeout_ms", "read_timeout_ms");
         String method = string(request, "method", true).toUpperCase(java.util.Locale.ENGLISH);
         if (!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method)) {
             throw invalid();
@@ -224,20 +201,7 @@ public final class DeclarativeCheckLoader {
     }
 
     private DeclarativeCheckSpec tcp(JsonObject value, Common common) {
-        only(
-                value,
-                new String[] {
-                    "check_id",
-                    "name",
-                    "category",
-                    "direction",
-                    "type",
-                    "enabled",
-                    "host",
-                    "port",
-                    "connect_timeout_ms",
-                    "configuration_required"
-                });
+        onlyCheckFields(value, "host", "port", "connect_timeout_ms");
         String host = string(value, "host", true);
         if (host.length() == 0 || host.length() > 253 || host.indexOf("${secret:") >= 0) {
             throw invalid();
@@ -254,19 +218,7 @@ public final class DeclarativeCheckLoader {
     }
 
     private DeclarativeCheckSpec path(JsonObject value, Common common) {
-        only(
-                value,
-                new String[] {
-                    "check_id",
-                    "name",
-                    "category",
-                    "direction",
-                    "type",
-                    "enabled",
-                    "path",
-                    "max_age_ms",
-                    "configuration_required"
-                });
+        onlyCheckFields(value, "path", "max_age_ms");
         String path = string(value, "path", true);
         if (path.length() == 0 || path.length() > 4096 || path.indexOf("${secret:") >= 0) {
             throw invalid();
@@ -291,18 +243,7 @@ public final class DeclarativeCheckLoader {
     }
 
     private void validateDisabledCustom(JsonObject value) {
-        only(
-                value,
-                new String[] {
-                    "check_id",
-                    "name",
-                    "category",
-                    "direction",
-                    "type",
-                    "enabled",
-                    "implementation",
-                    "configuration_required"
-                });
+        onlyCheckFields(value, "implementation");
         String implementation = string(value, "implementation", true);
         if (implementation.length() == 0 || implementation.length() > 240) {
             throw invalid();
@@ -314,7 +255,7 @@ public final class DeclarativeCheckLoader {
     }
 
     private DeclarativeCheckSpec.Assertion assertion(JsonObject value) {
-        only(value, new String[] {"status", "contains", "regex", "json", "xml"});
+        only(value, "status", "contains", "regex", "json", "xml");
         JsonArray statuses = array(value, "status", true);
         if (statuses.size() == 0 || statuses.size() > 20) {
             throw invalid();
@@ -412,7 +353,7 @@ public final class DeclarativeCheckLoader {
     }
 
     private DeclarativeCheckSpec.JsonAssertion jsonAssertion(JsonObject value) {
-        only(value, new String[] {"path", "exists", "equals"});
+        only(value, "path", "exists", "equals");
         String path = string(value, "path", true);
         if (!JSON_PATH.matcher(path).matches()) {
             throw invalid();
@@ -426,7 +367,7 @@ public final class DeclarativeCheckLoader {
     }
 
     private DeclarativeCheckSpec.XmlAssertion xmlAssertion(JsonObject value) {
-        only(value, new String[] {"element", "exists", "equals"});
+        only(value, "element", "exists", "equals");
         String element = string(value, "element", true);
         if (!XML_ELEMENT.matcher(element).matches()) {
             throw invalid();
@@ -648,9 +589,21 @@ public final class DeclarativeCheckLoader {
         }
     }
 
-    private void only(JsonObject value, String[] allowed) {
+    private void onlyCheckFields(JsonObject value, String... fields) {
+        Set<String> names = new HashSet<String>();
+        Collections.addAll(names, "check_id", "name", "category", "direction", "type", "enabled",
+                "configuration_required");
+        Collections.addAll(names, fields);
+        requireKnownFields(value, names);
+    }
+
+    private void only(JsonObject value, String... allowed) {
         Set<String> names = new HashSet<String>();
         Collections.addAll(names, allowed);
+        requireKnownFields(value, names);
+    }
+
+    private void requireKnownFields(JsonObject value, Set<String> names) {
         for (Map.Entry<String, JsonElement> entry : value.entrySet()) {
             if (!names.contains(entry.getKey())) {
                 throw invalid();

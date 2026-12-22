@@ -9,7 +9,8 @@ import { ApiError, DashboardStatusCause, Incident, Status } from '../../generate
 import { CancelablePromise } from '../../generated/core/CancelablePromise';
 import type { IncidentDetail, IncidentEvidence } from '../../generated';
 import IncidentDetailPage from './IncidentDetailPage';
-import IncidentsPage from './IncidentsPage';
+import IncidentLedgerPage from './IncidentLedgerPage';
+import { incidentTitle, observationSummary } from './presentation';
 import { selectOption } from '../../test-select';
 
 vi.mock('../../api', () => ({
@@ -18,7 +19,7 @@ vi.mock('../../api', () => ({
   actOnIncident: vi.fn(),
   getIncidents: vi.fn(),
 }));
-vi.mock('../../components/MetricChart', () => ({
+vi.mock('../../components/charts/MetricChart', () => ({
   default: ({ title }: { title: string }) => <div role="img" aria-label={`${title} 추이`} />,
 }));
 
@@ -57,6 +58,26 @@ const incident: Incident = {
   latest_observation: observation,
 };
 const detail: IncidentDetail = { incident, events: [], assignees: ['operator'] };
+test('API 응답 코드 불일치와 응답시간 초과를 구분한다', () => {
+  const failed = {
+    ...observation,
+    metric_key: 'API_LATENCY_MS',
+    value: 286,
+    critical_value: 5000,
+    result_code: 'HTTP_STATUS_MISMATCH',
+  };
+  const api = {
+    ...incident,
+    metric_key: failed.metric_key,
+    subject_name: '푸시',
+    first_observation: failed,
+  };
+  expect(incidentTitle(api)).toBe('API 점검 · 푸시');
+  expect(observationSummary(failed)).toContain('HTTP 응답 코드');
+  const slow = { ...failed, value: 6100, result_code: 'HTTP_ASSERTIONS_PASSED' };
+  expect(incidentTitle({ ...api, first_observation: slow })).toBe('API 응답시간 · 푸시');
+  expect(observationSummary(slow)).toContain('위험 기준 5000ms');
+});
 const evidence: IncidentEvidence = {
   from: '2026-10-01T11:45:00Z',
   to: '2026-10-01T12:15:00Z',
@@ -95,7 +116,7 @@ function show(write = true, path = '/incidents/1') {
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/incidents/:incidentId" element={<IncidentDetailPage />} />
-            <Route path="/incidents" element={<IncidentsPage />} />
+            <Route path="/incidents" element={<IncidentLedgerPage />} />
           </Routes>
         </MemoryRouter>
       </PermissionContext.Provider>

@@ -4,6 +4,7 @@
 /* eslint-disable */
 import type { Incident } from './Incident';
 export type IncidentPage = {
+    counts?: Record<string, number>;
     items: Array<Incident>;
     page: number;
     size: number;

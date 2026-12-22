@@ -42,7 +42,7 @@ export default function ResourceUsage({
           >
             {unit === 'ratio'
               ? '전체 CPU 기준 사용률'
-              : `${formatBytes(usage, byteUnit)} / ${formatBytes(capacity, byteUnit)} · ${capacityLabel}`}
+              : `${formatBytes(usage, byteUnit)} / ${formatBytes(capacity, byteUnit)}`}
           </span>
         </div>
         <UsageMeter

@@ -60,6 +60,11 @@
 
   <dependencies>
     <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+      <version>1.23.2</version>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-mail</artifactId>
     </dependency>
@@ -246,7 +251,7 @@
                 <resource>
                   <directory>frontend/public</directory>
                   <includes>
-                    <include>dc-monitoring.svg</include>
+                    <include>monitoring.svg</include>
                   </includes>
                 </resource>
               </resources>

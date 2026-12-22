@@ -1,6 +1,6 @@
 import { Button } from './ui';
 // 모든 화면에서 동일한 브랜드·메뉴·권한·접기 동작을 제공하는 공통 LNB
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useEffect, useState, type ReactNode } from 'react';
 import { Grid, theme as antTheme } from 'antd';
 import { ProLayout } from '@ant-design/pro-components';
 import {
@@ -10,25 +10,41 @@ import {
   CloseOutlined,
   AppstoreOutlined,
   AlertOutlined,
+  NotificationOutlined,
   DatabaseOutlined,
   ApiOutlined,
   DotChartOutlined,
   FileTextOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  FolderOutlined,
+  LinkOutlined,
 } from '@ant-design/icons';
 import { Link, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { DefaultService, type ManagedMenu } from '../generated';
+import IcuLogo from './IcuLogo';
 import WorkspaceConnection from './WorkspaceConnection';
 import UserMenu from './UserMenu';
 import { usePermissions } from './PermissionContext';
 import { menuForPath } from './PermissionProvider';
-import { ProjectSelector, useProjectScope } from './ProjectScope';
+import { useProjectScope } from './ProjectScope';
 import './workspace-lnb.css';
 
 const MOBILE_NAVIGATION_QUERY = '(max-width: 991px)';
-const BRAND_LOGO = (
-  <img src="/monitoring.svg" alt="" width={34} height={34} style={{ width: 34, height: 34 }} />
-);
+export const NavigationPreview = createContext<((rows?: ManagedMenu[]) => void) | null>(null);
+
+function useNewNotices(enabled: boolean) {
+  const { data } = useQuery({
+    enabled,
+    queryKey: ['notices', { page: 0, size: 1, newOnly: true }],
+    queryFn: () => DefaultService.listNotices({ page: 0, size: 1, newOnly: true }),
+    staleTime: 60_000,
+    refetchInterval: 300_000,
+    retry: false,
+  });
+  return enabled && data?.items?.[0]?.isNew;
+}
 
 type NavigationItem = { label: string; to: string; icon: ReactNode };
 type VisibleNavigationItem = NavigationItem & { sort: number; canRead?: boolean };
@@ -40,6 +56,7 @@ export const navigation: NavigationItem[] = [
   { label: 'XLog', to: '/xlog', icon: <DotChartOutlined /> },
   { label: '실시간 로그', to: '/logs', icon: <FileTextOutlined /> },
   { label: '인증서 관리', to: '/certificates', icon: <SafetyCertificateOutlined /> },
+  { label: '보안공지', to: '/notices', icon: <NotificationOutlined /> },
   { label: '설정', to: '/settings/projects', icon: <SettingOutlined /> },
 ].map(({ icon, ...item }) => ({
   ...item,
@@ -85,38 +102,95 @@ function visibleNavigationFor(
     .sort((left, right) => left.sort - right.sort);
 }
 
-function layoutRoutesFor(
+type NavRoute = { path: string; name: string; icon?: ReactNode; routes?: NavRoute[] };
+
+export function layoutRoutesFor(
   items: VisibleNavigationItem[],
   isAdmin: boolean,
   menus: ReturnType<typeof usePermissions>['menus'],
-) {
-  return items.map((item) => ({
-    path: item.to.startsWith('/settings') ? '/settings' : item.to,
-    name: item.label,
-    icon: item.icon,
-    ...(item.to.startsWith('/settings')
-      ? {
-          routes: settingsItems
-            .filter(
-              (setting) =>
-                isAdmin ||
-                Boolean(menus?.find((menu) => menu.menuId === `settings_${setting.to}`)?.canRead),
-            )
-            .map((setting) => ({
-              path: `/settings/${setting.to}`,
-              name:
-                menus
-                  ?.find((menu) => menu.menuId === `settings_${setting.to}`)
-                  ?.label.replace(/^설정 · /, '') ?? setting.label,
-            })),
+): NavRoute[] {
+  const custom = (menus ?? []).filter((m) => m.menuId.startsWith('nav_') && m.enabled && m.canRead);
+  function childrenOf(id?: string): NavRoute[] {
+    return custom
+      .filter((m) => (m.parentId ?? undefined) === id)
+      .flatMap<NavRoute>((m) => {
+        const path = '/navigation/' + m.menuId;
+        if (m.targetId) {
+          return [{ path, name: m.label, icon: id ? undefined : <LinkOutlined /> }];
         }
-      : {}),
-  }));
+        const routes = childrenOf(m.menuId);
+        return routes.length
+          ? [{ path, name: m.label, routes, icon: id ? undefined : <FolderOutlined /> }]
+          : [];
+      });
+  }
+  const roots = items.map((item) => {
+    const id = item.to.startsWith('/settings') ? 'settings' : menuForPath(item.to);
+    const children = childrenOf(id);
+    if (children.length && id !== 'settings') {
+      return {
+        path: '/navigation/' + id,
+        name: item.label,
+        icon: item.icon,
+        routes: [{ path: item.to, name: item.label }, ...children],
+        sort: item.sort,
+      };
+    }
+    return {
+      sort: item.sort,
+      path: item.to.startsWith('/settings') ? '/settings' : item.to,
+      name: item.label,
+      icon: item.icon,
+      ...(item.to.startsWith('/settings')
+        ? {
+            routes: [
+              ...settingsItems
+                .filter(
+                  (setting) =>
+                    setting.to !== 'instances' ||
+                    !(
+                      isAdmin ||
+                      menus?.some((menu) => menu.menuId === 'settings_projects' && menu.canRead)
+                    ),
+                )
+                .filter(
+                  (setting) =>
+                    isAdmin ||
+                    Boolean(
+                      menus?.find((menu) => menu.menuId === `settings_${setting.to}`)?.canRead,
+                    ),
+                )
+                .map((setting) => ({
+                  path: `/settings/${setting.to}`,
+                  name:
+                    setting.to === 'instances'
+                      ? '프로젝트 관리'
+                      : (menus
+                          ?.find((menu) => menu.menuId === `settings_${setting.to}`)
+                          ?.label.replace(/^설정 · /, '') ?? setting.label),
+                })),
+              ...children,
+            ],
+          }
+        : {}),
+    };
+  });
+  return [
+    ...roots,
+    ...childrenOf().map((route) => ({
+      ...route,
+      sort: custom.find((m) => route.path === '/navigation/' + m.menuId)!.sortOrder,
+    })),
+  ].sort((a, b) => a.sort - b.sort);
 }
 
 export default function WorkspaceLnb({ children }: { children: ReactNode }) {
   const { token } = antTheme.useToken();
-  const screens = Grid.useBreakpoint();
+  const {
+    lg = window.innerWidth >= token.screenLG,
+    xl = window.innerWidth >= token.screenXL,
+    xxl = window.innerWidth >= token.screenXXL,
+  } = Grid.useBreakpoint();
   const [collapsed, setCollapsed] = useState(
     () => window.matchMedia(MOBILE_NAVIGATION_QUERY).matches,
   );
@@ -128,7 +202,7 @@ export default function WorkspaceLnb({ children }: { children: ReactNode }) {
     }
   }, []);
   useEffect(() => {
-    if (screens.lg !== false || collapsed) {
+    if (lg || collapsed) {
       return;
     }
     const closeMenu = (event: KeyboardEvent) => {
@@ -144,46 +218,52 @@ export default function WorkspaceLnb({ children }: { children: ReactNode }) {
     };
     document.addEventListener('keydown', closeMenu);
     return () => document.removeEventListener('keydown', closeMenu);
-  }, [screens.lg, collapsed]);
-  const { pathname } = useLocation();
+  }, [lg, collapsed]);
+  const { pathname, search, state } = useLocation();
   const { project } = useProjectScope();
-  const { isAdmin, menus } = usePermissions();
+  const { isAdmin, menus: actual } = usePermissions();
+  const [preview, setPreview] = useState<ManagedMenu[]>();
+  const menus = pathname === '/settings/menus' && preview ? preview : actual;
   const routes = layoutRoutesFor(visibleNavigationFor(menus, isAdmin), isAdmin, menus);
+  const hasNewNotices = useNewNotices(
+    isAdmin || !!menus?.some((m) => m.menuId === 'notices' && m.canRead),
+  );
   const currentMenu = navigation.find((item) => menuForPath(item.to) === menuForPath(pathname));
-  const selectedPath = pathname.startsWith('/settings/') ? pathname : (currentMenu?.to ?? pathname);
+  const selectedPath = menus?.find(
+    (m) =>
+      m.targetId &&
+      m.canRead &&
+      m.enabled &&
+      m.route === pathname &&
+      state?.navigation === m.menuId,
+  )
+    ? '/navigation/' + state.navigation
+    : pathname === '/settings/instances' &&
+        (isAdmin || menus?.some((menu) => menu.menuId === 'settings_projects' && menu.canRead))
+      ? '/settings/projects'
+      : pathname.startsWith('/settings/')
+        ? pathname
+        : (currentMenu?.to ?? pathname);
   return (
     <ProLayout
       className="monitor-pro-layout workspace-lnb"
       layout="side"
-      siderWidth={224}
+      contentStyle={{ padding: 0 }}
+      siderWidth={xxl ? 184 : xl ? 176 : lg ? 156 : 224}
       splitMenus={false}
-      title="Monitoring"
-      logo={BRAND_LOGO}
+      title="ICU"
+      logo={<IcuLogo alt="" />}
       menuFooterRender={(layout) =>
         layout?.isMobile ? (
           <div className="monitor-mobile-menu-controls">
-            <ProjectSelector id="mobile-menu-project-select" />
             <UserMenu variant="sidebar" />
+            <WorkspaceConnection collapsed={false} />
           </div>
         ) : (
           <WorkspaceConnection collapsed={Boolean(layout?.collapsed)} />
         )
       }
-      menuExtraRender={(layout) =>
-        layout.collapsed ? (
-          <Button
-            className="monitor-sidebar-expand"
-            type="text"
-            aria-label="사이드 메뉴 펼치기"
-            onClick={() => setCollapsed(false)}
-            icon={<MenuUnfoldOutlined />}
-          />
-        ) : (
-          <span className="monitor-sidebar-eyebrow" style={{ color: token.colorTextTertiary }}>
-            WORKSPACE
-          </span>
-        )
-      }
+      menuExtraRender={false}
       token={{
         bgLayout: token.colorBgLayout,
         header: {
@@ -195,25 +275,49 @@ export default function WorkspaceLnb({ children }: { children: ReactNode }) {
         },
         sider: {
           colorMenuBackground: token.colorBgContainer,
-          colorBgMenuItemSelected: token.colorPrimaryBg,
+          colorBgMenuItemSelected: 'var(--highlight)',
           colorTextMenu: token.colorTextSecondary,
-          colorTextMenuSelected: token.colorLink,
-          colorTextMenuItemHover: token.colorLinkHover,
+          colorTextMenuSelected: 'var(--ink)',
+          colorTextMenuItemHover: 'var(--accent)',
         },
       }}
-      route={{ path: '/', routes }}
+      route={{ path: '/', children: routes }}
       menuProps={{ 'aria-label': '주 메뉴' }}
       collapsed={collapsed}
       onCollapse={setCollapsed}
       location={{ pathname: selectedPath }}
       menuItemRender={(item, dom) => {
-        if (!item.path || item.path === '/settings') {
+        const shortcut = menus?.find((m) => m.targetId && '/navigation/' + m.menuId === item.path);
+        const path = shortcut?.route ?? item.path;
+        if (!path || path === '/settings' || path.startsWith('/navigation/')) {
           return dom;
         }
-        const to = project ? `${item.path}?${new URLSearchParams({ project })}` : item.path;
+        const params = new URLSearchParams({ project });
+        const instance = new URLSearchParams(search).get('instance');
+        if (
+          [
+            '/settings/thresholds',
+            '/incidents',
+            '/',
+            '/resources',
+            '/api-monitoring',
+            '/xlog',
+            '/logs',
+            '/certificates',
+          ].includes(path) &&
+          instance
+        )
+          params.set('instance', instance);
+        const to =
+          project && (!path.startsWith('/settings/') || path === '/settings/thresholds')
+            ? `${path}?${params}`
+            : path;
+        const showNew = path === '/notices' && hasNewNotices;
         return (
           <Link
             to={to}
+            state={shortcut ? { navigation: shortcut.menuId } : undefined}
+            aria-description={showNew ? '새 공지 있음' : undefined}
             aria-current={item.path === selectedPath ? 'page' : undefined}
             onClick={() => {
               if (window.matchMedia(MOBILE_NAVIGATION_QUERY).matches) {
@@ -222,6 +326,11 @@ export default function WorkspaceLnb({ children }: { children: ReactNode }) {
             }}
           >
             {dom}
+            {showNew && (
+              <b className="notice-badge" aria-hidden="true" title="새 공지 있음">
+                N
+              </b>
+            )}
           </Link>
         );
       }}
@@ -257,31 +366,39 @@ export default function WorkspaceLnb({ children }: { children: ReactNode }) {
           <Link
             to="/"
             aria-label="종합현황으로 이동"
+            aria-describedby="icu-brand-description"
             className="monitor-side-brand"
-            style={{ color: token.colorText }}
           >
-            {BRAND_LOGO}
-            <span>
-              <strong className="monitor-side-brand-desktop">Monitoring</strong>
-              <strong className="monitor-side-brand-mobile">Monitoring</strong>
-              <small style={{ color: token.colorTextTertiary }}>운영 모니터링</small>
+            <IcuLogo alt="" />
+            <span id="icu-brand-description" className="visually-hidden">
+              운영 모니터링
             </span>
           </Link>
-          {!collapsed && (
+          {lg && (
+            <Button
+              className="monitor-sidebar-toggle"
+              type="text"
+              aria-label={collapsed ? '사이드 메뉴 펼치기' : '사이드 메뉴 접기'}
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed(!collapsed)}
+              icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+            />
+          )}
+          {!lg && !collapsed && (
             <Button
               className="monitor-sidebar-collapse"
               type="text"
-              aria-label={screens.lg === false ? '메뉴 닫기' : '사이드 메뉴 접기'}
+              aria-label="메뉴 닫기"
               aria-expanded={!collapsed}
               onClick={() => setCollapsed(!collapsed)}
-              icon={screens.lg === false ? <CloseOutlined /> : <MenuFoldOutlined />}
+              icon={<CloseOutlined />}
             />
           )}
         </div>
       )}
       contentWidth="Fluid"
     >
-      {children}
+      <NavigationPreview.Provider value={setPreview}>{children}</NavigationPreview.Provider>
     </ProLayout>
   );
 }

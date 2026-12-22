@@ -30,7 +30,6 @@ export const instances = ['live-01', 'live-02', 'stage-01'].map((instance_id, in
 export const roles = [
   ['ADMIN', '관리자', 1],
   ['OPERATOR', '운영자', 3],
-  ['VIEWER', '조회용', 5],
   ['MONITOR_VIEWER', '관제 조회 담당', 2],
 ].map(([roleId, name, userCount]) => ({
   roleId,
@@ -43,7 +42,7 @@ export const roles = [
 }));
 export const users = ['admin.demo', 'operator.demo', 'viewer.demo'].map((username, index) => ({
   username,
-  role: ['ADMIN', 'OPERATOR', 'VIEWER'][index],
+  role: ['ADMIN', 'OPERATOR', 'MONITOR_VIEWER'][index],
   role_name: ['관리자', '운영자', '조회용'][index],
   enabled: index !== 2,
   project_ids: index === 0 ? [] : index === 1 ? ['sample-a', 'sample-b'] : ['sample-a'],
@@ -162,7 +161,11 @@ export async function mockSettings(page: Page) {
         size: 50,
       };
     else if (path.endsWith('/connection'))
-      json = { mode: 'WSS', state: 'CONNECTED', last_received_at: '2026-10-28T01:34:00Z' };
+      json = {
+        connection_enabled: true,
+        state: 'CONNECTED',
+        last_received_at: '2026-10-28T01:34:00Z',
+      };
     else if (path.endsWith('/xlog-settings')) json = { enabled: path.includes('sample-a') };
     else if (path.endsWith('/thresholds/certificates')) json = [{ id: 1, label: 'TLS 인증서 A' }];
     else if (path.endsWith('/thresholds') && path.includes('/instances/'))

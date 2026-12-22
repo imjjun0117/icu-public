@@ -8,6 +8,7 @@ export type FormDialogProps = {
   id: string;
   title: string;
   submitLabel: string;
+  cancelLabel?: string;
   submitAriaLabel?: string;
   isOpen: boolean;
   isPending: boolean;
@@ -16,6 +17,8 @@ export type FormDialogProps = {
   danger?: boolean;
   wide?: boolean;
   width?: number;
+  className?: string;
+  headerActions?: boolean;
   onClose: () => void;
   onSubmit: () => void;
   feedback?: ReactNode;
@@ -28,6 +31,7 @@ export default function FormDialog({
   id,
   title,
   submitLabel,
+  cancelLabel = '취소',
   submitAriaLabel = submitLabel,
   isOpen,
   isPending,
@@ -36,6 +40,8 @@ export default function FormDialog({
   danger = false,
   wide = false,
   width,
+  className,
+  headerActions = false,
   onClose,
   onSubmit,
   feedback,
@@ -56,9 +62,16 @@ export default function FormDialog({
     return null;
   }
 
+  const cancel = (
+    <Button intent="secondary" disabled={isPending} onClick={onClose}>
+      {cancelLabel}
+    </Button>
+  );
   return (
     <Dialog
       title={title}
+      className={className}
+      closable={!headerActions}
       width={width ?? (wide ? 760 : 560)}
       open
       busy={isPending}
@@ -67,9 +80,7 @@ export default function FormDialog({
         <>
           {footerNote && <p className="monitor-dialog-note">{footerNote}</p>}
           <Space>
-            <Button intent="secondary" disabled={isPending} onClick={onClose}>
-              취소
-            </Button>
+            {!headerActions && cancel}
             {canSubmit && (
               <Button
                 intent={danger ? 'secondary' : 'primary'}
@@ -83,6 +94,7 @@ export default function FormDialog({
                 {submitLabel}
               </Button>
             )}
+            {headerActions && cancel}
           </Space>
         </>
       }

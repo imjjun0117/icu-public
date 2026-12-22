@@ -5,19 +5,8 @@ import type {
   InstanceWrite,
   ProjectWrite,
 } from '../../generated';
-import { Threshold } from '../../generated/models/Threshold';
 
 export const MAX_POLL_INTERVAL_SECONDS = 715_827_882;
-
-export const THRESHOLD_METRICS = [
-  Threshold.metricKey.SYSTEM_CPU,
-  Threshold.metricKey.PHYSICAL_MEMORY,
-  Threshold.metricKey.JVM_HEAP,
-  Threshold.metricKey.DISK,
-  Threshold.metricKey.DB_POOL,
-  Threshold.metricKey.API_LATENCY_MS,
-  Threshold.metricKey.CERTIFICATE_DAYS,
-];
 
 export function emptyProject(): ProjectWrite {
   return { projectId: '', displayName: '', enabled: true };
@@ -31,7 +20,7 @@ export function emptyInstance(): InstanceWrite {
     agentBaseUrl: '',
     token: '',
     apiChecksEnabled: false,
-    pollIntervalSeconds: 15,
+    pollIntervalSeconds: 5,
     enabled: true,
   };
 }
@@ -107,96 +96,34 @@ export function validateInstance(
   }
   if (
     !Number.isInteger(value.pollIntervalSeconds) ||
-    value.pollIntervalSeconds < 15 ||
+    value.pollIntervalSeconds < 5 ||
     value.pollIntervalSeconds > MAX_POLL_INTERVAL_SECONDS
   ) {
-    return `폴링 간격은 15초부터 ${MAX_POLL_INTERVAL_SECONDS}초 사이여야 합니다.`;
+    return `폴링 간격은 5초부터 ${MAX_POLL_INTERVAL_SECONDS}초 사이여야 합니다.`;
   }
   return undefined;
 }
 
-export function validateCertificate(value: CertificateWrite): string | undefined {
-  if (!identifier(value.projectId) || !hostname(value.hostname) || !hostname(value.sniHostname)) {
-    return '프로젝트, 호스트, SNI 호스트가 필요합니다.';
+export function validateCertificate(value: CertificateWrite, sameHost: boolean) {
+  const errors: Record<string, string> = {};
+  if (!identifier(value.projectId)) errors.project = '프로젝트를 선택하세요.';
+  if (!hostname(value.hostname)) {
+    errors.hostname = value.hostname
+      ? '주소에서 프로토콜, 포트, 경로를 빼고 호스트만 입력하세요.'
+      : '호스트를 입력하세요.';
   }
   if (!Number.isInteger(value.port) || value.port < 1 || value.port > 65_535) {
-    return '인증서 포트는 1부터 65535 사이여야 합니다.';
+    errors.port = '1~65535 사이의 정수를 입력하세요.';
+  }
+  if (!sameHost && !hostname(value.sniHostname)) {
+    errors.sni = value.sniHostname ? 'SNI 호스트 형식을 확인하세요.' : 'SNI 호스트를 입력하세요.';
   }
   if (!Number.isInteger(value.checkIntervalMinutes) || value.checkIntervalMinutes < 1) {
-    return '인증서 점검 간격은 1분 이상이어야 합니다.';
+    errors['check-interval'] = '점검 간격은 1분 이상, 분 단위로 입력하세요.';
+  } else if (value.checkIntervalMinutes > 2_147_483_647) {
+    errors['check-interval'] = '점검 간격이 너무 깁니다.';
   }
-  return undefined;
-}
-
-export function validateThresholds(values: Threshold[]): string | undefined {
-  const badScope = values.some((value) =>
-    value.scope === 'GLOBAL'
-      ? value.projectId !== null || value.instanceId !== null
-      : value.scope === 'PROJECT'
-        ? !identifier(value.projectId ?? '') || value.instanceId !== null
-        : !identifier(value.projectId ?? '') || !identifier(value.instanceId ?? ''),
-  );
-  if (badScope) {
-    return '범위에 맞는 프로젝트와 인스턴스 ID가 필요합니다.';
-  }
-  const invalid = values.some(
-    (value) =>
-      !Number.isFinite(value.warningValue) ||
-      !Number.isFinite(value.criticalValue) ||
-      value.warningValue < 0 ||
-      value.criticalValue < 0 ||
-      (value.metricKey === 'CERTIFICATE_DAYS'
-        ? value.warningValue < value.criticalValue
-        : value.warningValue > value.criticalValue),
-  );
-  return invalid
-    ? '임계치는 0 이상의 유한한 숫자이며 경고/위험 순서가 metric 의미와 맞아야 합니다.'
-    : undefined;
-}
-
-export function changeThresholdScope(values: Threshold[], index: number, scope: Threshold.scope) {
-  return values.map((item, itemIndex) =>
-    itemIndex === index
-      ? {
-          ...item,
-          scope,
-          projectId: scope === 'GLOBAL' ? null : (item.projectId ?? ''),
-          instanceId: scope === 'INSTANCE' ? (item.instanceId ?? '') : null,
-        }
-      : item,
-  );
-}
-
-export function changeThresholdText(
-  values: Threshold[],
-  index: number,
-  field: 'projectId' | 'instanceId',
-  value: string,
-) {
-  return values.map((item, itemIndex) =>
-    itemIndex === index ? { ...item, [field]: value } : item,
-  );
-}
-
-export function changeThresholdMetric(
-  values: Threshold[],
-  index: number,
-  value: Threshold.metricKey,
-) {
-  return values.map((item, itemIndex) =>
-    itemIndex === index ? { ...item, metricKey: value } : item,
-  );
-}
-
-export function changeThreshold(
-  values: Threshold[],
-  index: number,
-  field: 'warningValue' | 'criticalValue',
-  value: string,
-) {
-  return values.map((item, itemIndex) =>
-    itemIndex === index ? { ...item, [field]: Number(value) } : item,
-  );
+  return errors;
 }
 
 export function identifier(value: string): boolean {
@@ -208,7 +135,7 @@ function codePointLength(value: string): number {
 }
 
 function hostname(value: string): boolean {
-  if (!value || value !== value.trim() || /[\s/]/.test(value)) {
+  if (!value || /[\s/:@?#%\\]/.test(value)) {
     return false;
   }
   try {

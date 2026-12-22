@@ -1,4 +1,4 @@
-import { Select } from './ui';
+import ScopeSelect from './ScopeSelect';
 // 상단 프로젝트 범위와 URL을 동기화하여 메뉴 이동 시 선택 유지
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -6,7 +6,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Grid } from 'antd';
 import { getProjects } from '../api';
 
-const Scope = createContext<{ project: string; select: (project: string) => void } | null>(null);
+const Scope = createContext<{
+  project: string;
+  select: (project: string, replace?: boolean) => void;
+} | null>(null);
 export function useProjectScope() {
   const value = useContext(Scope);
   const [project, select] = useState('');
@@ -16,7 +19,11 @@ export function useProjectScope() {
 export function ProjectScopeProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const explicit = new URLSearchParams(location.search).get('project');
+  // 설정에서 편집할 프로젝트를 바꿔도 모니터링 화면의 조회 대상은 유지한다. 장애 규칙은 헤더 선택을 따른다.
+  const explicit =
+    location.pathname.startsWith('/settings/') && location.pathname !== '/settings/thresholds'
+      ? null
+      : new URLSearchParams(location.search).get('project');
   const pathProject = location.pathname.match(/^\/projects\/([^/]+)/)?.[1];
   const [remembered, remember] = useState(() => {
     try {
@@ -34,10 +41,14 @@ export function ProjectScopeProvider({ children }: { children: ReactNode }) {
       // 저장소 제한 시 현재 화면의 선택만 유지
     }
   }, [project]);
-  const select = (value: string) => {
+  const select = (value: string, replace = false) => {
     remember(value);
     const params = new URLSearchParams(location.search);
     params.set('project', value);
+    if (replace && !project) {
+      navigate({ search: params.toString() }, { replace: true });
+      return;
+    }
     params.delete('instance');
     params.delete('page');
     params.delete('check');
@@ -52,9 +63,19 @@ export function ProjectScopeProvider({ children }: { children: ReactNode }) {
       : location.pathname.startsWith('/incidents/')
         ? '/incidents'
         : location.pathname;
-    navigate(`${path}?${params}`);
+    navigate(`${path}?${params}`, { replace });
   };
   return <Scope.Provider value={{ project, select }}>{children}</Scope.Provider>;
+}
+
+export function isRuleEditor(pathname: string, search: string) {
+  return (
+    pathname === '/settings/thresholds' && new URLSearchParams(search).get('mode') !== 'limits'
+  );
+}
+
+export function isIncidentInbox(pathname: string, search: string) {
+  return pathname === '/incidents' && !new URLSearchParams(search).has('state');
 }
 
 export function ProjectSelector({
@@ -66,54 +87,33 @@ export function ProjectSelector({
 }) {
   const screens = Grid.useBreakpoint();
   const { project, select } = useProjectScope();
-  const pathname = useLocation().pathname;
-  const dashboard = pathname === '/' || pathname === '/resources';
   const query = useQuery({ queryKey: ['projects'], queryFn: getProjects });
   const items = query.data?.items ?? [];
   useEffect(() => {
-    if (
-      query.data &&
-      items.length &&
-      !items.some((item) => item.project_id === project) &&
-      (project || dashboard)
-    ) {
-      select(dashboard ? items[0].project_id : '');
+    if (items.length && !items.some((item) => item.project_id === project)) {
+      select(items[0].project_id, true);
     }
-  }, [query.data, project, dashboard]);
+  }, [query.data, project]);
   return (
     <div className="global-project-selector">
       <label className="visually-hidden" htmlFor={id}>
         프로젝트
       </label>
-      <Select
+      <ScopeSelect
         id={id}
         aria-label={ariaLabel}
-        placement={screens.lg ? 'bottomLeft' : 'topLeft'}
+        placement="bottomLeft"
         listHeight={screens.lg ? 256 : 160}
-        showSearch
-        filterOption={(input, option) =>
-          `${option?.label ?? ''} ${option?.value ?? ''}`
-            .toLowerCase()
-            .includes(input.toLowerCase())
-        }
-        value={project}
-        onChange={select}
-        disabled={query.isPending}
-        options={[
-          {
-            value: '',
-            label: query.isError
-              ? '프로젝트 조회 실패'
-              : dashboard
-                ? '프로젝트 선택'
-                : '전체 프로젝트',
-            disabled: dashboard,
-          },
-          ...items.map((item) => ({
-            value: item.project_id,
-            label: item.display_name,
-          })),
-        ]}
+        searchLabel="프로젝트명·ID 검색"
+        value={project || undefined}
+        placeholder={query.isError ? '프로젝트 조회 실패' : '프로젝트 선택'}
+        onChange={(value) => select(value)}
+        disabled={!items.length}
+        options={items.map((item) => ({
+          value: item.project_id,
+          label: item.display_name,
+          detail: item.project_id,
+        }))}
       />
     </div>
   );

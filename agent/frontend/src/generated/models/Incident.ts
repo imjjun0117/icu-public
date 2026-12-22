@@ -20,6 +20,10 @@ export type Incident = {
     closed_at: string | null;
     assignee: string | null;
     version: number;
+    resolution?: string | null;
+    resolved_by?: string | null;
+    resolved_at?: string | null;
+    resolution_note?: string | null;
     first_observation: DashboardStatusCause;
     latest_observation: DashboardStatusCause;
 };

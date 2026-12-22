@@ -1,5 +1,6 @@
 package com.monitoring.agent.certificate;
 
+import com.monitoring.agent.metric.ThresholdResolver;
 import com.monitoring.agent.security.ProjectAccess;
 import com.monitoring.agent.web.ApiPage;
 import com.monitoring.agent.web.PageQuery;
@@ -38,10 +39,12 @@ public class CertificateController {
                     "l.checked_at");
     private final JdbcTemplate db;
     private final CertificateCheckService checks;
+    private final ThresholdResolver thresholds;
 
-    CertificateController(JdbcTemplate db, CertificateCheckService checks) {
+    CertificateController(JdbcTemplate db, CertificateCheckService checks, ThresholdResolver thresholds) {
         this.db = db;
         this.checks = checks;
+        this.thresholds = thresholds;
     }
 
     @GetMapping
@@ -50,6 +53,7 @@ public class CertificateController {
             @RequestParam(name = "size", defaultValue = "50") int size,
             @RequestParam(name = "sort", defaultValue = "hostname,asc") String sort,
             @RequestParam(name = "project", required = false) String project,
+            @RequestParam(name = "instance", required = false) String instance,
             @RequestParam(name = "status", required = false) String status) {
         PageQuery query = PageQuery.of(page, size, sort, SORTS);
         if (status != null && !List.of("UP", "WARN", "DOWN", "UNKNOWN").contains(status)) {
@@ -61,6 +65,14 @@ public class CertificateController {
             where.append(" and t.project_id=?");
             arguments.add(project);
         }
+        if (instance != null && !instance.isBlank()) {
+            if (project == null || project.isBlank()) {
+                throw new IllegalArgumentException("PROJECT_REQUIRED");
+            }
+            // 인스턴스별 임계치에 연결하지 않은 인증서는 프로젝트 공통 대상이다.
+            where.append(" and (b.instance_id is null or b.instance_id=?)");
+            arguments.add(instance);
+        }
         if (status != null) {
             where.append(" and coalesce(l.status,'UNKNOWN')=?");
             arguments.add(status);
@@ -68,6 +80,7 @@ public class CertificateController {
         String from =
                 """
             from certificate_targets t left join certificate_latest l using(certificate_target_id)
+            left join instance_certificate_thresholds b using(project_id,certificate_target_id)
             """
                         + where;
         Long total = db.queryForObject("select count(*) " + from, Long.class, arguments.toArray());
@@ -76,7 +89,7 @@ public class CertificateController {
         List<Map<String, Object>> items =
                 db.queryForList(
                         """
-            select t.*,l.subject,l.issuer,l.serial_number,l.not_before,l.not_after,
+            select t.*,b.instance_id,l.subject,l.issuer,l.serial_number,l.not_before,l.not_after,
               l.days_remaining,l.chain_valid,l.hostname_valid,l.signature_algorithm,
               l.status,l.message,l.checked_at
             """
@@ -85,6 +98,15 @@ public class CertificateController {
                                 + query.orderBy()
                                 + " limit ? offset ?",
                         arguments.toArray());
+        // 단일 인증서의 유효기간에만 적용 기준을 표시한다.
+        if (Long.valueOf(1).equals(total) && items.size() == 1) {
+            Map<String, Object> item = items.getFirst();
+            var limits = thresholds.resolveCertificate(
+                    (String) item.get("project_id"),
+                    ((Number) item.get("certificate_target_id")).longValue());
+            item.put("warning_days", limits.warning());
+            item.put("critical_days", limits.critical());
+        }
         return new ApiPage<>(items, page, size, total == null ? 0 : total);
     }
 

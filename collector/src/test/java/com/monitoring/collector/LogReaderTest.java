@@ -31,6 +31,7 @@ public class LogReaderTest {
         assertEquals(200, first.get("text").toString().split("\n").length);
         String raw = "한글 token=actual-value <script>plain text</script>\n";
         Files.write(file, raw.getBytes(UTF8), StandardOpenOption.APPEND);
+        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(1000000000000L));
         Map<String, Object> appended =
                 reader.read(file.toString(), "UTF-8", first.get("cursor").toString());
         assertEquals(raw, appended.get("text"));

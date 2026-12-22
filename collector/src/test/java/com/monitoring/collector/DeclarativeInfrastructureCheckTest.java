@@ -97,6 +97,10 @@ public class DeclarativeInfrastructureCheckTest {
         assertEquals(
                 0, loader(new HashMap<String, String>()).load(new StringReader(disabled)).size());
 
+        assertInvalid(internal("file-with-port", "FILE", "\"path\":\"file.txt\",\"port\":443"));
+        assertInvalid(
+                apiHttp("nested-field", "GET", "http://127.0.0.1/value", "\"status\":[200]",
+                        "\"check_id\":\"not-allowed\","));
         assertInvalid(
                 apiHttp("unsafe-method", "DELETE", "http://127.0.0.1/value", "\"status\":[200]"));
         assertInvalid(

@@ -17,6 +17,7 @@ export type Instance = {
     poll_interval_seconds: number;
     enabled: boolean;
     status: Status;
+    collection_status?: Status;
     system_cpu_ratio: number | null;
     heap_ratio: number | null;
     db_pool: string | null;

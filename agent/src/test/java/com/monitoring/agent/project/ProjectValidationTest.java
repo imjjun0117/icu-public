@@ -17,13 +17,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ProjectValidationTest {
+    @Test
+    void resourceCollectionAcceptsFiveSecondsAndRejectsShorterIntervals() {
+        assertDoesNotThrow(() -> ProjectValidator.poll(5));
+        assertThrows(IllegalArgumentException.class, () -> ProjectValidator.poll(4));
+    }
+
     private final TokenCipher cipher =
             new TokenCipher(Base64.getEncoder().encodeToString(new byte[32]));
 
     @Test
-    void sharedLimitsAndIdentifierBoundariesAreStrict() {
-        assertEquals(2, ProjectValidator.MIN_ID_LENGTH);
-        assertEquals(64, ProjectValidator.MAX_ID_LENGTH);
+    void identifierLengthMustBeBetweenTwoAndSixtyFour() {
         assertDoesNotThrow(() -> ProjectValidator.id("aa"));
         assertDoesNotThrow(() -> ProjectValidator.id("a".repeat(64)));
         assertThrows(IllegalArgumentException.class, () -> ProjectValidator.id("a"));

@@ -1,104 +1,157 @@
-// 원문을 실행하지 않고 줄 번호·로그 레벨·현재 검색 결과만 표시
-import { useEffect, useRef, type RefObject, type UIEventHandler } from 'react';
+import { memo, type RefObject, type UIEventHandler } from 'react';
+import type { LogEntry } from './logEntries';
 
-export function appendLogText(previous: string, next: string, reset: boolean) {
-  const text = (reset ? next : previous + next).slice(-131072);
-  const lines = text.split('\n');
-  return lines.length > 2000 ? lines.slice(-2000).join('\n') : text;
-}
+type Match = { id: number; start: number; end: number };
 
-export type LogMatch = { start: number; end: number };
-
-export function findLogMatches(text: string, search: string): LogMatch[] {
-  if (!search) {
-    return [];
-  }
-  const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return Array.from(text.matchAll(new RegExp(escaped, 'giu')), (match) => ({
-    start: match.index,
-    end: match.index + match[0].length,
-  }));
-}
-
-export default function LogOutput({
-  text,
-  match,
-  outputRef,
-  onScroll,
-  wrap,
-}: {
-  text: string;
-  match?: LogMatch;
-  outputRef: RefObject<HTMLPreElement | null>;
-  onScroll: UIEventHandler<HTMLPreElement>;
-  wrap: boolean;
-}) {
-  const active = useRef<HTMLElement>(null);
-  useEffect(() => {
-    active.current?.scrollIntoView({ block: 'center', inline: 'nearest' });
-  }, [match?.start, match?.end]);
-  let offset = 0;
+function marked(raw: string, match: Match) {
   return (
-    <pre
-      ref={outputRef}
-      className={`live-log-output${wrap ? ' live-log-output--wrap' : ''}`}
-      tabIndex={0}
-      aria-label="로그 원문"
-      onScroll={onScroll}
-    >
-      <code>
-        {text.split('\n').map((line, index, lines) => {
-          const start = offset;
-          offset += line.length + 1;
-          const level = /\b(ERROR|FATAL|WARN|INFO|DEBUG|TRACE)\b/.exec(line);
-          const hitStart = match ? Math.max(0, match.start - start) : -1;
-          const hitEnd = match ? Math.min(line.length, match.end - start) : -1;
-          const hasMatch = hitStart < hitEnd;
-          const boundaries = [
-            ...new Set([
-              0,
-              line.length,
-              ...(level ? [level.index, level.index + level[0].length] : []),
-              ...(hasMatch ? [hitStart, hitEnd] : []),
-            ]),
-          ].sort((a, b) => a - b);
-          return (
-            <span className="live-log-line" key={index}>
-              <span className="live-log-line-number" aria-hidden="true">
-                {index + 1}
-              </span>
-              <span className="live-log-line-text">
-                {boundaries.slice(0, -1).map((position, part) => {
-                  const end = boundaries[part + 1];
-                  const value = line.slice(position, end);
-                  if (hasMatch && position >= hitStart && end <= hitEnd) {
-                    return (
-                      <mark ref={active} key={position}>
-                        {value}
-                      </mark>
-                    );
-                  }
-                  const isLevel =
-                    level && position >= level.index && end <= level.index + level[0].length;
-                  return (
-                    <span
-                      key={position}
-                      className={
-                        isLevel
-                          ? `live-log-level live-log-level--${level[0].toLowerCase()}`
-                          : undefined
-                      }
-                    >
-                      {value}
-                    </span>
-                  );
-                })}
-                {index < lines.length - 1 ? '\n' : null}
-              </span>
-            </span>
-          );
-        })}
-      </code>
-    </pre>
+    <>
+      {raw.slice(0, match.start)}
+      <mark>{raw.slice(match.start, match.end)}</mark>
+      {raw.slice(match.end)}
+    </>
   );
 }
+
+// 표에 표시되는 필드는 제자리에서 강조하고 숨겨진 스레드·예외가 일치하면 원문을 보여 준다.
+function tableFields(entry: LogEntry, hit?: Match) {
+  const stamp = entry.stamp.match(/\d\d:\d\d:\d\d(?:[.,]\d+)?/)?.[0] ?? '';
+  const fields = [stamp, entry.level, entry.logger, entry.message];
+  if (!hit) return fields;
+  const line = entry.raw.split('\n', 1)[0].trimEnd();
+  const offsets = [
+    line.indexOf(stamp),
+    line.indexOf(entry.level),
+    line.lastIndexOf(entry.logger, line.length - entry.message.length),
+    line.length - entry.message.length,
+  ];
+  const index = fields.findIndex(
+    (value, i) =>
+      value && offsets[i] >= 0 && offsets[i] <= hit.start && hit.end <= offsets[i] + value.length,
+  );
+  if (index < 0) return [stamp, entry.level, entry.logger, marked(entry.raw.trimEnd(), hit)];
+  return fields.map((value, i) =>
+    i === index
+      ? marked(value, { ...hit, start: hit.start - offsets[i], end: hit.end - offsets[i] })
+      : value,
+  );
+}
+
+function terminalLine(entry: LogEntry) {
+  const { raw, stamp, level, thread, logger } = entry;
+  // 원문을 다시 조립하지 않고 인식한 부분에만 색상을 적용한다.
+  let offset = 0;
+  const parts = [stamp, level, thread && '[' + thread + ']', logger].map((token, i) => {
+    if (!token) return null;
+    const pos = raw.indexOf(token, offset);
+    if (pos < 0) return null;
+    const before = raw.slice(offset, pos);
+    offset = pos + token.length;
+    return (
+      <span key={i}>
+        {before}
+        <span className={['log-stamp', 'log-severity', 'log-thread', 'log-logger'][i]}>
+          {token}
+        </span>
+      </span>
+    );
+  });
+  return (
+    <>
+      {parts}
+      {raw.slice(offset)}
+    </>
+  );
+}
+
+export default memo(function LogOutput({
+  entries,
+  terminal,
+  color,
+  match,
+  selected,
+  wrap,
+  outputRef,
+  onScroll,
+  onSelect,
+  onReset,
+}: {
+  entries: LogEntry[];
+  terminal: boolean;
+  color: boolean;
+  match?: Match;
+  selected?: number;
+  wrap: boolean;
+  outputRef: RefObject<HTMLDivElement | null>;
+  onScroll: UIEventHandler<HTMLDivElement>;
+  onSelect: (id: number) => void;
+  onReset: () => void;
+}) {
+  return (
+    <div
+      ref={outputRef}
+      tabIndex={0}
+      aria-label={terminal ? '로그 원문' : '로그 목록'}
+      className={
+        'live-log-output' +
+        (wrap ? ' live-log-output--wrap' : '') +
+        (terminal && !color ? ' log-plain' : '')
+      }
+      onScroll={onScroll}
+      onClick={(event) => {
+        const row = (event.target as HTMLElement).closest<HTMLElement>('[data-entry]');
+        if (row && !window.getSelection()?.toString()) onSelect(Number(row.dataset.entry));
+      }}
+    >
+      {!terminal && (
+        <div className="log-columns">
+          <span className="log-number" title="현재 버퍼 내 순번">
+            #
+          </span>
+          <span>시각</span>
+          <span>레벨</span>
+          <span>로거</span>
+          <span>메시지</span>
+        </div>
+      )}
+      {entries.map((entry) => {
+        const hit = match?.id === entry.id ? match : undefined;
+        const props = {
+          'data-entry': entry.id,
+          'data-level': entry.level,
+          className: 'live-log-line' + (selected === entry.id ? ' log-selected' : ''),
+        };
+        if (terminal)
+          return (
+            <div {...props} key={entry.id}>
+              {hit ? marked(entry.raw, hit) : color ? terminalLine(entry) : entry.raw}
+            </div>
+          );
+        const [stamp, level, logger, message] = tableFields(entry, hit);
+        return (
+          <button type="button" {...props} aria-pressed={selected === entry.id} key={entry.id}>
+            <span className="log-number">{entry.number}</span>
+            <span className="log-stamp" title={entry.stamp}>
+              {stamp || '—'}
+            </span>
+            <span>
+              <b className="log-severity">{level || '기타'}</b>
+            </span>
+            <span className="log-logger" title={entry.logger}>
+              {logger || '—'}
+            </span>
+            <span className="log-message">{message}</span>
+          </button>
+        );
+      })}
+      {!entries.length && (
+        <p className="log-no-match">
+          선택한 조건에 맞는 로그가 없습니다.{' '}
+          <button type="button" onClick={onReset}>
+            필터 초기화
+          </button>
+        </p>
+      )}
+    </div>
+  );
+});

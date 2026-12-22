@@ -94,7 +94,8 @@ public final class LogController {
         var config =
                 db.queryForMap(
                         """
-            select l.*,i.agent_base_url,i.token_ciphertext,i.token_iv,i.enabled as instance_enabled,p.enabled as project_enabled
+            select l.*,i.agent_base_url,i.token_ciphertext,i.token_iv,i.transport_mode,
+                i.enabled as instance_enabled,p.enabled as project_enabled
             from log_sources l join instances i using(project_id,instance_id) join projects p using(project_id)
             where l.project_id=? and l.instance_id=? and l.log_id=?
             """,

@@ -6,17 +6,17 @@ export type Theme = 'light' | 'dark';
 const storageKey = 'monitoring.theme';
 const themeEvent = 'monitoring-theme-change';
 
-// 전환 전 브랜드 색상과 글꼴을 공식 디자인 토큰으로 공유
+// 포털에서 열리는 모달과 드롭다운도 화면과 같은 색상을 사용한다.
 export function getMonitoringTheme(appearance: Theme): ThemeConfig {
   const dark = appearance === 'dark';
   return {
-    // 다크 알고리즘이 시안의 브랜드·상태 색을 다시 어둡게 만들지 않도록 고정
+    // 다크 알고리즘이 브랜드·상태 색을 다시 어둡게 만들지 않도록 고정
     algorithm: dark
       ? (seed, map) => ({
           ...antTheme.darkAlgorithm(seed, map),
-          colorPrimary: '#c4b5fd',
-          colorPrimaryText: '#c4b5fd',
-          colorPrimaryBg: '#2a1e49',
+          colorPrimary: '#2666ad',
+          colorPrimaryText: '#a6c7ee',
+          colorPrimaryBg: '#293e54',
           colorSuccess: '#76dbad',
           colorSuccessText: '#76dbad',
           colorError: '#ff9da6',
@@ -36,11 +36,11 @@ export function getMonitoringTheme(appearance: Theme): ThemeConfig {
         colorErrorActive: dark ? '#f58490' : '#7a1c14',
       },
       Select: {
-        colorBgElevated: dark ? '#101f33' : '#ffffff',
+        colorBgElevated: dark ? '#20262e' : '#ffffff',
         optionHeight: 32,
         optionPadding: '5px 12px',
         optionSelectedFontWeight: 600,
-        optionSelectedBg: dark ? '#2a1e49' : '#ede9fe',
+        optionSelectedBg: dark ? '#293e54' : '#eaf1fb',
         borderRadius: 6,
       },
       Input: { borderRadius: 6 },
@@ -54,21 +54,21 @@ export function getMonitoringTheme(appearance: Theme): ThemeConfig {
       colorSuccess: dark ? '#76dbad' : '#237804',
       colorError: dark ? '#ff9da6' : '#b42318',
       colorWarning: dark ? '#f5c864' : '#8a5700',
-      colorPrimary: dark ? '#c4b5fd' : '#5b21b6',
-      colorPrimaryBg: dark ? '#2a1e49' : '#ede9fe',
-      colorTextLightSolid: dark ? '#201039' : '#ffffff',
-      colorBgLayout: dark ? '#081321' : '#f5f7fb',
-      colorBgContainer: dark ? '#101f33' : '#ffffff',
-      colorBgElevated: dark ? '#11243b' : '#ffffff',
+      colorPrimary: '#2666ad',
+      colorPrimaryBg: dark ? '#293e54' : '#eaf1fb',
+      colorTextLightSolid: '#ffffff',
+      colorBgLayout: dark ? '#15191f' : '#f4f6f9',
+      colorBgContainer: dark ? '#20262e' : '#ffffff',
+      colorBgElevated: dark ? '#20262e' : '#ffffff',
       colorText: dark ? '#e8f0fb' : '#101828',
       colorTextSecondary: dark ? '#b4c5dc' : '#475467',
       colorTextTertiary: dark ? '#91a8c4' : '#667085',
       colorTextDescription: dark ? '#b4c5dc' : '#475467',
-      colorBorder: dark ? '#3a5573' : '#b9c7d8',
+      colorBorder: dark ? '#404d60' : '#d6e0ec',
       colorBorderSecondary: dark ? '#2b415b' : '#dce3ed',
-      colorLink: dark ? '#c4b5fd' : '#5b21b6',
-      colorLinkHover: dark ? '#ddd6fe' : '#4c1d95',
-      colorLinkActive: dark ? '#ddd6fe' : '#4c1d95',
+      colorLink: dark ? '#a6c7ee' : '#245fa6',
+      colorLinkHover: dark ? '#c4ddfa' : '#17487f',
+      colorLinkActive: dark ? '#c4ddfa' : '#17487f',
       borderRadius: 8,
     },
   };

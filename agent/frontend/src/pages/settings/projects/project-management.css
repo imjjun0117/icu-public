@@ -1,0 +1,552 @@
+.project-management.dashboard-frame {
+  height: 100dvh;
+  min-height: 720px;
+  --row: 42px;
+}
+.project-management .project-work {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.project-work .project-split {
+  display: grid;
+  grid-template-columns: minmax(310px, 33.5%) minmax(0, 1fr);
+  height: 100%;
+  padding: 0;
+}
+.project-list,
+.project-detail {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--pad) 16px;
+}
+.project-list {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+.project-list .project-scroll {
+  overflow: auto;
+  margin-top: 12px;
+}
+.project-detail {
+  overflow: auto;
+  padding-inline: clamp(16px, 1.7vw, 26px);
+}
+.project-bar,
+.project-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project-bar {
+  min-height: 58px;
+  justify-content: space-between;
+}
+.project-bar h2,
+.project-bar h3 {
+  overflow-wrap: anywhere;
+}
+.project-actions {
+  justify-content: flex-end;
+}
+.project-bar em {
+  font-style: normal;
+  color: var(--accent);
+  font-weight: 500;
+  margin-left: 3px;
+}
+.project-management small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.project-management table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+  line-height: 17px;
+  font-size: 12px;
+}
+.project-management :is(td, th) {
+  height: var(--row);
+  border-bottom: 1px solid var(--line);
+  padding: 5px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-management th {
+  height: 34px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.project-management tr {
+  position: relative;
+}
+.project-management tr:has(.project-row):hover {
+  background: var(--canvas);
+}
+.project-management .project-list tr[aria-selected='true'] {
+  background: var(--highlight);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.project-management .project-list tr[aria-selected='true'] strong {
+  color: var(--accent);
+}
+.project-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.project-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-management .project-list :is(td, th):nth-child(2) {
+  width: 22%;
+}
+.project-management .project-list :is(td, th):last-child {
+  width: 25%;
+  text-align: center;
+}
+.project-work td {
+  height: 52px;
+}
+.project-status,
+.project-connection .transport-state {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.project-status[data-enabled='true'],
+.project-connection [data-state='CONNECTED'] {
+  color: var(--ok);
+}
+.project-status::before,
+.project-connection .transport-state::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+.project-editor {
+  border-block: 1px solid var(--line);
+  padding: 18px 0;
+}
+.project-options {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: clamp(15px, 3vw, 48px);
+}
+.project-options > div {
+  display: grid;
+  gap: 12px;
+  grid-template-rows: 1fr 1fr;
+}
+.project-options .project-bar + .project-bar {
+  border-top: 1px solid var(--line);
+}
+.project-editor .project-actions {
+  margin-top: 16px;
+}
+.project-editor .project-actions button {
+  min-width: 58px;
+}
+.project-management .project-options .ant-form-item,
+.project-fields .ant-form-item {
+  margin: 0;
+}
+.project-options input[readonly] {
+  color: var(--muted);
+  background: var(--canvas);
+}
+.project-management .project-options .ant-switch-checked {
+  background: #2868ad;
+}
+.project-detail :is(th, td):nth-child(1) {
+  width: 24%;
+}
+.project-detail :is(th, td):nth-child(2) {
+  width: 24%;
+}
+.project-detail :is(th, td):nth-child(3) {
+  width: 13%;
+}
+.project-detail :is(th, td):last-child {
+  width: 23%;
+  text-align: right;
+}
+.project-detail td:last-child {
+  color: var(--muted);
+  font-size: 11px;
+}
+.project-detail .anticon-right {
+  font-size: 10px;
+  margin-left: 6px;
+}
+.project-management .project-history {
+  flex: none;
+  padding: 0 var(--pad) 14px;
+}
+.project-management .project-history .ui-surface__body {
+  padding: 0;
+}
+.project-history .project-bar {
+  min-height: 46px;
+}
+.project-history .project-bar small {
+  display: inline;
+  border-left: 1px solid var(--line);
+  margin-left: 8px;
+  padding-left: 10px;
+}
+.project-history .project-actions {
+  color: var(--muted);
+  font-size: 11px;
+  gap: 5px;
+}
+.project-history .project-actions a {
+  padding-left: 10px;
+}
+.project-history :is(th, td):first-child {
+  width: 16%;
+}
+.project-history :is(th, td):nth-child(2) {
+  width: 21%;
+}
+.project-history :is(th, td):nth-child(3) {
+  width: 17%;
+}
+.project-history :is(th, td):last-child {
+  width: 13%;
+  text-align: right;
+}
+.project-history td:is(:first-child, :last-child, :nth-child(4)),
+.project-management p {
+  color: var(--muted);
+}
+.project-management .project-history:has([aria-expanded='false']) {
+  padding-bottom: 0;
+}
+.project-drawer-body .project-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 16px;
+}
+.project-fields > div {
+  min-width: 0;
+}
+.project-fields :is(.instance-edit-url, .instance-edit-token) {
+  grid-column: 1/-1;
+}
+.project-connection {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.project-drawer .ant-drawer-footer .ant-btn-dangerous {
+  margin-right: auto;
+}
+.project-drawer .ant-drawer-body {
+  padding-top: 20px;
+}
+.project-drawer .ant-drawer-footer {
+  padding: 12px 24px;
+}
+.project-drawer-body .ant-form-item-extra {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  word-break: keep-all;
+  min-height: 0;
+}
+.project-drawer-body .ant-form-item-label {
+  padding-bottom: 4px;
+}
+.project-drawer-body .ant-form-item .ant-input-number {
+  width: 100%;
+}
+.project-drawer-body .ant-form-item-label > label {
+  font-size: 12px;
+}
+.project-drawer-body .ant-typography {
+  margin-bottom: 4px;
+}
+.project-drawer-body .ant-select {
+  width: 100%;
+}
+@media (max-width: 1150px) {
+  .project-management :is(td, th) {
+    padding-inline: 7px;
+  }
+  .project-detail :is(th, td):last-child {
+    width: 26%;
+  }
+  .project-detail .anticon-right {
+    display: none;
+  }
+  .project-options {
+    gap: 14px;
+  }
+}
+@media (max-width: 991px) {
+  .project-management.dashboard-frame {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .project-management .project-work {
+    flex: none;
+  }
+  .project-work .project-split {
+    display: block;
+  }
+  .project-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .project-scroll {
+    max-height: 250px;
+  }
+  .project-detail .monitor-mobile-instance-list > div {
+    border-bottom: 1px solid var(--line);
+    padding-block: 12px;
+    overflow-wrap: anywhere;
+  }
+  .project-detail .monitor-mobile-instance-list p {
+    margin: 3px 0;
+  }
+}
+@media (max-width: 650px) {
+  .project-options {
+    grid-template-columns: 1fr;
+  }
+  .project-options .project-bar {
+    min-height: 42px;
+  }
+  .project-history .project-bar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-block: 8px;
+    gap: 0;
+  }
+  .project-history .project-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .project-history :is(th, td):is(:nth-child(2), :nth-child(5)),
+  .project-detail :is(th, td):is(:nth-child(2), :nth-child(3)) {
+    display: none;
+  }
+  .project-history :is(th, td):first-child,
+  .project-history :is(th, td):nth-child(3),
+  .project-detail :is(th, td):last-child {
+    width: 30%;
+  }
+  .project-history td,
+  .project-detail td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .project-management .project-list :is(td, th):last-child {
+    width: 72px;
+  }
+}
+
+.project-management .ant-input::placeholder {
+  color: var(--muted);
+}
+.project-management .ant-btn-primary:not(:disabled),
+.project-drawer .ant-btn-primary:not(:disabled),
+:root[data-theme]
+  .project-modal
+  .monitor-form-modal
+  .ant-btn-primary:not(.ant-btn-dangerous, :disabled) {
+  background: #245fa6;
+  color: white;
+  border-color: #245fa6;
+  box-shadow: none;
+}
+.project-management .ant-btn-primary:hover:not(:disabled),
+.project-drawer .ant-btn-primary:hover:not(:disabled),
+.project-modal .ant-btn-primary:hover:not(.ant-btn-dangerous, :disabled) {
+  filter: brightness(1.1);
+}
+:root[data-theme] .project-modal .monitor-form-modal .ant-modal-container {
+  background: var(--ant-color-bg-elevated, var(--ui-surface));
+  border-radius: 9px;
+  box-shadow: 0 12px 36px #10264126;
+  border: 0;
+}
+.project-modal .monitor-form-modal .ant-modal-header {
+  min-height: 54px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.project-modal .monitor-form-modal .ant-modal-title {
+  font-size: 15px;
+}
+.project-modal .monitor-form-modal .ant-modal-close {
+  top: 11px;
+  border: 0;
+}
+.project-modal .monitor-form-modal .ant-modal-body {
+  padding: 18px 24px;
+  max-height: calc(100dvh - 154px);
+  overflow: auto;
+}
+.project-modal .monitor-form-modal .ant-modal-footer {
+  min-height: 58px;
+  border-top: 1px solid var(--ui-border);
+}
+.project-modal .monitor-form-modal form {
+  min-height: 0;
+}
+.project-modal .monitor-form-modal .ant-btn {
+  box-shadow: none;
+}
+.project-modal .monitor-form-modal .ant-modal-footer .ant-btn {
+  min-width: 64px;
+}
+.project-modal .monitor-form-modal :is(.ant-select, .ant-input-number) {
+  width: 100%;
+}
+.project-modal .monitor-form-modal .ant-form-item-extra {
+  font-size: 11px;
+  min-height: 0;
+}
+
+:root[data-theme]
+  .project-modal
+  .monitor-form-modal
+  .ant-modal-footer
+  .ui-action.ant-btn-default:not(.ant-btn-dangerous) {
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: none;
+}
+:root[data-theme]
+  .project-modal
+  .monitor-form-modal
+  :is(.ant-input, .ant-input-number, .ant-select):focus-within {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.project-management .project-split [aria-label='프로젝트 검색'] {
+  min-width: 0;
+}
+.project-connection > strong {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.project-connection .transport-panel-heading {
+  gap: 8px;
+  justify-content: space-between;
+}
+.project-connection [role='status'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.project-connection .transport-state {
+  font-weight: 600;
+}
+.project-connection [data-state='FAILED'] {
+  color: var(--alert);
+}
+.project-connection [data-state='CONNECTING'] {
+  color: var(--accent);
+}
+.project-connection .ant-alert {
+  margin-block: 4px;
+}
+
+.project-hit {
+  display: block;
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  padding: 4px 0;
+  border: 0;
+  color: var(--accent);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-hit:hover {
+  text-decoration: underline;
+}
+.project-list .project-row:focus-visible {
+  outline-offset: -2px;
+}
+.project-work .project-scroll th {
+  z-index: 2;
+}
+
+@media (min-width: 992px) and (max-height: 840px) {
+  .project-management.dashboard-frame {
+    --row: 37px;
+  }
+  .project-work .project-bar {
+    min-height: 48px;
+  }
+  .project-work td {
+    height: 46px;
+    padding-block: 3px;
+  }
+  .project-editor {
+    padding-block: 12px;
+  }
+  .project-options > div {
+    gap: 6px;
+  }
+  .project-editor .project-actions {
+    margin-top: 10px;
+  }
+  .project-list .project-scroll {
+    margin-top: 8px;
+  }
+  .project-list,
+  .project-detail {
+    padding-bottom: 10px;
+  }
+  .project-management .project-history {
+    padding-bottom: 10px;
+  }
+}

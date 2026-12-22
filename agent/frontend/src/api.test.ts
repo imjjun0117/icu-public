@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { isUnauthorized } from './api';
+import { getDashboard, isUnauthorized } from './api';
 import { ApiError, OpenAPI } from './generated';
 
 afterEach(() => {
@@ -39,6 +39,23 @@ test('only a rejected session counts as unauthorized', () => {
   expect(isUnauthorized(apiError(500))).toBe(false);
   expect(isUnauthorized(new TypeError('network down'))).toBe(false);
   expect(isUnauthorized(undefined)).toBe(false);
+});
+
+test.each([
+  ['', ''],
+  ['example', 'prod'],
+])('dashboard summary skips unused history for scope %s/%s', async (project, instance) => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({}));
+  vi.stubGlobal('fetch', fetch);
+
+  await getDashboard('15m', project, instance);
+
+  const url = new URL(String(fetch.mock.calls.at(-1)?.[0]), 'http://localhost');
+  expect(url.pathname).toBe('/api/v1/dashboard');
+  expect(url.searchParams.get('include_history')).toBe('false');
+  expect(url.searchParams.get('period')).toBe('15m');
+  expect(url.searchParams.get('project')).toBe(project);
+  expect(url.searchParams.get('instance')).toBe(instance);
 });
 
 function apiError(status: number) {

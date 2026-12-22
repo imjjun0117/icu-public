@@ -1,0 +1,182 @@
+.monitor-ui[data-density='compact']
+  .workspace-lnb
+  :is(.ant-layout, .ant-pro-layout-container, #main-content),
+.monitor-ui[data-density='compact'] .workspace-lnb {
+  background: var(--canvas);
+}
+.monitor-ui[data-density='compact'] .ant-pro-layout-bg-list {
+  display: none;
+}
+.dashboard-frame.ui-page {
+  --inset: clamp(16px, 1.35vw, 28px);
+  min-height: min(100dvh, 1400px);
+  padding: 0 var(--inset) 14px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.dashboard-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-height: 52px;
+  margin-inline: calc(-1 * var(--inset));
+  padding: 6px var(--inset);
+  background: var(--rail);
+  border-bottom: 1px solid var(--line);
+}
+.dashboard-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  order: 1;
+}
+.dashboard-account .monitor-account-identity {
+  display: none;
+}
+.dashboard-account .monitor-account-trigger.ant-btn {
+  padding: 0;
+  width: 32px;
+  height: 32px;
+}
+.dashboard-account .ant-avatar {
+  background: var(--highlight) !important;
+  color: var(--ink) !important;
+}
+.dashboard-top:not(:has(.dashboard-summary)) .dashboard-account {
+  margin-left: auto;
+}
+.dashboard-icon {
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  height: 30px;
+  width: 30px;
+  flex: none;
+  font-size: 15px;
+}
+.dashboard-frame button:hover:not(:disabled):not(.ant-btn, .ui-tab) {
+  color: var(--ink);
+  background: var(--highlight);
+}
+.dashboard-frame .dashboard-scope-toolbar.ant-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: clamp(260px, 21vw, 350px);
+  margin: 0;
+  min-width: 0;
+}
+.dashboard-scope-toolbar .ant-form-item {
+  margin: 0;
+  min-width: 0;
+}
+.dashboard-scope-toolbar .ant-form-item-label,
+.dashboard-scope-toolbar.ant-form::before,
+.dashboard-scope-toolbar.ant-form::after {
+  display: none;
+}
+.dashboard-scope-toolbar :is(.global-project-selector, .ant-select) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.dashboard-summary {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-auto-flow: column;
+  align-items: center;
+  column-gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.dashboard-summary > span::before {
+  display: inline-block;
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 7px;
+}
+.dashboard-summary [data-status='UP'] {
+  color: var(--ok);
+}
+.dashboard-summary :is([data-status='WARN'], [data-status='DOWN'], .dashboard-expiring) {
+  color: var(--alert);
+}
+.dashboard-summary a {
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+}
+
+@media (max-width: 991px) {
+  .dashboard-frame.ui-page {
+    min-height: calc(100dvh - 64px);
+    --inset: 12px;
+  }
+  .dashboard-top {
+    gap: 6px;
+  }
+  .dashboard-summary {
+    gap: 6px;
+  }
+}
+@media (max-width: 767px) {
+  .dashboard-top {
+    padding: 0 var(--inset) 6px;
+    background: none;
+    border: none;
+  }
+  .dashboard-frame .dashboard-scope-toolbar.ant-form {
+    order: 2;
+    width: 100%;
+  }
+  .monitor-ui[data-density='compact'] .dashboard-scope-toolbar .ant-select {
+    height: 36px;
+  }
+  .dashboard-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 65%;
+  }
+  .dashboard-summary time {
+    display: none;
+  }
+  .dashboard-frame .ui-surface__header {
+    flex-wrap: wrap;
+  }
+  .dashboard-frame.ui-page {
+    --pad: 12px;
+  }
+}
+@media (min-width: 1800px) {
+  .dashboard-frame.ui-page {
+    --heading: 46px;
+    --gap: 14px;
+    --pad: 22px;
+    font-size: 13px;
+  }
+  [data-density='compact'] .dashboard-frame h1 {
+    font-size: 18px;
+  }
+  [data-density='compact'] .dashboard-frame h2 {
+    font-size: 15px;
+  }
+  .dashboard-summary {
+    font-size: 12px;
+  }
+}
+
+.dashboard-scope-toolbar.ant-form:not(:has(.instance-scope)) {
+  grid-template-columns: minmax(0, 1fr);
+  width: clamp(126px, calc(10.5vw - 4px), 171px);
+}

@@ -2,17 +2,23 @@ package com.monitoring.collector;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.neovisionaries.ws.client.WebSocket;
 import com.neovisionaries.ws.client.WebSocketAdapter;
 import com.neovisionaries.ws.client.WebSocketFactory;
 import com.neovisionaries.ws.client.WebSocketFrame;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -24,9 +30,13 @@ import java.util.concurrent.atomic.AtomicLong;
 // 시작 API 요청당 연결 1회만 시도하고 단절 시 수집·전송 중단
 public final class CollectorConnection {
     public static final String CONTEXT_KEY = CollectorConnection.class.getName();
+    private static final Pattern IP_LITERAL =
+            Pattern.compile("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}|[a-fA-F0-9.]*:[a-fA-F0-9:.]*");
     private final MonitorRuntime runtime;
     private final LogReader logs;
     private final String url;
+    private final boolean ipBlocking;
+    private volatile Set<String> blockedIps = Collections.emptySet();
     private final Gson json = new GsonBuilder().serializeNulls().create();
     private final ArrayBlockingQueue<Map<String, Object>> xlogs =
             new ArrayBlockingQueue<Map<String, Object>>(500);
@@ -53,9 +63,14 @@ public final class CollectorConnection {
     private long nextPing;
 
     public CollectorConnection(MonitorRuntime runtime, LogReader logs, String url) {
+        this(runtime, logs, url, false);
+    }
+
+    public CollectorConnection(MonitorRuntime runtime, LogReader logs, String url, boolean ipBlocking) {
         this.runtime = runtime;
         this.logs = logs;
         this.url = url;
+        this.ipBlocking = ipBlocking;
     }
 
     public synchronized Map<String, Object> start(final String ticket) {
@@ -263,6 +278,28 @@ public final class CollectorConnection {
                     }
                 }
                 result = status();
+            } else if ("ip-blocks".equals(endpoint) && ipBlocking) {
+                synchronized (this) {
+                    if (socket != expected) {
+                        return;
+                    }
+                    if (body.getAsJsonArray("ips").size() > 100) {
+                        throw new IllegalArgumentException("TOO_MANY_IPS");
+                    }
+                    Set<String> next = new HashSet<String>();
+                    for (JsonElement item : body.getAsJsonArray("ips")) {
+                        if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
+                            throw new IllegalArgumentException("INVALID_IP");
+                        }
+                        String address = normalizeIp(item.getAsString());
+                        if (address == null) {
+                            throw new IllegalArgumentException("INVALID_IP");
+                        }
+                        next.add(address);
+                    }
+                    blockedIps = next;
+                }
+                result = Collections.singletonMap("applied", Boolean.TRUE);
             } else if ("info".equals(endpoint)) {
                 result = runtime.info();
             } else if ("snapshot".equals(endpoint)) {
@@ -361,6 +398,41 @@ public final class CollectorConnection {
         }
     }
 
+    public boolean isIpBlocked(String address) {
+        Set<String> current = blockedIps;
+        return !current.isEmpty() && current.contains(normalizeIp(address));
+    }
+
+    private static String normalizeIp(String address) {
+        if (address == null || address.length() > 64) {
+            return null;
+        }
+        int scope = address.indexOf('%');
+        if (scope >= 0 && address.indexOf(':') >= 0) {
+            address = address.substring(0, scope);
+        }
+        if (!IP_LITERAL.matcher(address).matches()) {
+            return null;
+        }
+        try {
+            if (address.indexOf(':') < 0) {
+                String[] octets = address.split("\\.");
+                byte[] bytes = new byte[4];
+                for (int i = 0; i < bytes.length; i++) {
+                    int value = Integer.parseInt(octets[i]);
+                    if (value > 255) {
+                        throw new UnknownHostException();
+                    }
+                    bytes[i] = (byte) value;
+                }
+                return InetAddress.getByAddress(bytes).getHostAddress();
+            }
+            return InetAddress.getByName(address).getHostAddress();
+        } catch (UnknownHostException invalid) {
+            return null;
+        }
+    }
+
     public boolean isXlogEnabled() {
         return xlogEnabled && "CONNECTED".equals(state);
     }
@@ -379,6 +451,9 @@ public final class CollectorConnection {
     public synchronized Map<String, Object> status() {
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("state", state);
+        if (ipBlocking) {
+            result.put("ip_blocking", Boolean.TRUE);
+        }
         result.put("xlog_enabled", Boolean.valueOf(isXlogEnabled()));
         result.put("queue_size", Integer.valueOf(xlogs.size()));
         result.put("connected_at", Long.valueOf(connectedAt));

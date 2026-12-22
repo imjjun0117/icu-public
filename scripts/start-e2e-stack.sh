@@ -134,6 +134,7 @@ export HERMES_DB_PASSWORD="$db_password"
 export HERMES_DB_PORT="$db_port"
 export HERMES_SAMPLE_AGENT_TOKEN="$agent_token"
 HERMES_E2E_AGENT_TOKEN="$agent_token" HERMES_E2E_AGENT_BASE_PORT="$agent_base_port" \
+  HERMES_E2E_CENTER_PORTS="$bootstrap_port,$center_port" \
   node "$root/scripts/e2e-lightweight-agents.mjs" \
   >"$run_dir/lightweight-agents.log" 2>&1 &
 agent_pid=$!
@@ -174,6 +175,7 @@ start_center() {
   HERMES_ADMIN_PASSWORD_HASH="$admin_hash" \
   HERMES_AGENT_ALLOWED_CIDRS="127.0.0.1/32" \
   HERMES_SAMPLE_FIXTURES_ENABLED=true \
+  HERMES_SAMPLE_FIXTURES_TRANSPORT_MODE=WSS \
   HERMES_SAMPLE_AGENT_TOKEN="$agent_token" \
   HERMES_E2E_AGENT_BASE_PORT="$agent_base_port" \
   SPRING_PROFILES_ACTIVE=e2e \

@@ -1,10 +1,13 @@
 package com.monitoring.agent.transport;
 
 import com.monitoring.agent.security.ProjectAccess;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,7 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 
 // 대상 WAS를 호출하지 않고 권한 내 중앙 요청 기록 조회
 @RestController
-public final class XlogController {
+public class XlogController {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final CollectorTransportHub transport;
@@ -25,6 +28,7 @@ public final class XlogController {
     }
 
     @GetMapping("/api/v1/xlog")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> read(
             @RequestParam(defaultValue = "", name = "project") String project,
             @RequestParam(defaultValue = "", name = "instance") String instance,
@@ -32,17 +36,22 @@ public final class XlogController {
             @RequestParam(defaultValue = "", name = "path") String path,
             @RequestParam(defaultValue = "false", name = "errorsOnly") boolean errorsOnly,
             @RequestParam(defaultValue = "0", name = "beforeId") long beforeId,
+            @RequestParam(defaultValue = "0", name = "afterId") long afterId,
             @RequestParam(name = "page", required = false) Integer page,
-            @RequestParam(defaultValue = "20", name = "size") int size) {
+            @RequestParam(defaultValue = "20", name = "size") int size,
+            @RequestParam(defaultValue = "true", name = "include_timings") boolean includeTimings) {
         if (minutes < 5
                 || minutes > 1440
                 || path.length() > 200
                 || beforeId < 0
+                || afterId < 0
+                || (afterId > 0 && (beforeId > 0 || page != null))
                 || (page != null && page < 0)
                 || (size != 20 && size != 50 && size != 100)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_FILTER");
         }
 
+        long windowStart = Instant.now().toEpochMilli() - minutes * 60_000L;
         String filter =
                 """
                 from collector_events e
@@ -52,31 +61,41 @@ public final class XlogController {
                     and __ACCESS__
                     and (? = '' or e.project_id = ?)
                     and (? = '' or e.instance_id = ?)
-                    and (e.payload->>'started_at')::bigint >=
-                        (extract(epoch from now()) * 1000)::bigint - (?::bigint * 60000)
+                    and (e.payload->>'started_at')::bigint >= ?::bigint
                     and strpos(e.payload->>'path', ?) > 0
                     and (not ? or (e.payload->>'status')::int >= 400)
                 """
                         .replace("__ACCESS__", ProjectAccess.sql("e.project_id"));
-        Object[] arguments = {project, project, instance, instance, minutes, path, errorsOnly};
+        Object[] arguments = {project, project, instance, instance, windowStart, path, errorsOnly};
 
+        String timings =
+                includeTimings
+                        ? """
+                    ,coalesce(avg((e.payload->>'duration_ms')::bigint), 0) as average_ms
+                    ,coalesce(percentile_cont(0.95) within group (
+                        order by (e.payload->>'duration_ms')::bigint), 0) as p95_ms
+                """
+                        : ",null::numeric as average_ms,null::double precision as p95_ms ";
         Map<String, Object> summary =
                 db.queryForMap(
                         """
                 select count(*) as count
                     ,count(*) filter (where (e.payload->>'status')::int >= 400) as errors
-                    ,coalesce(avg((e.payload->>'duration_ms')::bigint), 0) as average_ms
-                    ,coalesce(percentile_cont(0.95) within group (
-                        order by (e.payload->>'duration_ms')::bigint), 0) as p95_ms
                 """
+                                + timings
                                 + filter,
                         arguments);
         java.util.ArrayList<Object> pageArguments = new java.util.ArrayList<>(List.of(arguments));
         pageArguments.add(beforeId);
         pageArguments.add(beforeId);
-        // 차트의 기존 1,000건 조회 유지, 목록은 전체 권한 범위에서 지정 페이지 조회
-        pageArguments.add(page == null ? 1000 : size);
-        pageArguments.add(page == null ? 0L : (long) page * size);
+        pageArguments.add(afterId);
+        pageArguments.add(afterId);
+        String pagination = "";
+        if (page != null) {
+            pagination = " limit ? offset ?";
+            pageArguments.add(size);
+            pageArguments.add((long) page * size);
+        }
 
         List<Map<String, Object>> items =
                 db.query(
@@ -87,9 +106,10 @@ public final class XlogController {
                                 + filter
                                 + """
                                     and (? = 0 or e.id < ?)
+                                    and (? = 0 or e.id > ?)
                                 order by e.id desc
-                                limit ? offset ?
-                                """,
+                                """
+                                + pagination,
                         (rs, index) ->
                                 Map.of(
                                         "id",
@@ -142,6 +162,8 @@ public final class XlogController {
                                                 row.get("instance_id").toString()))
                         .count();
         return Map.of(
+                "window_start",
+                windowStart,
                 "items",
                 items,
                 "summary",

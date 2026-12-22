@@ -15,7 +15,9 @@ test('the application loads only component-neutral layout and chart/log styles',
   expect(entry).not.toContain('tailadmin.css');
   expect(app).not.toContain('monitoring-theme.css');
   expect(html).toContain('/assets/fonts/fonts.css');
-  expect(app).toContain("<UiProvider surface={dashboard ? 'glass' : 'default'}>");
+  expect(app).toContain('<UiProvider>');
+  expect(app).toContain('data-density="compact"');
+  expect(html).not.toContain('/assets/glass.css');
   expect(source('./components/ui/UiProvider.tsx')).toContain(
     'theme={getMonitoringTheme(appearance)}',
   );
@@ -42,7 +44,7 @@ test('custom styles retain official Ant Design components and shared tokens', ()
 
 test('reference layout groups overview evidence and XLog panels', () => {
   const app = source('./app.css');
-  const overview = source('./pages/dashboard.css');
+  const overview = source('./pages/dashboard/dashboard.css');
   const incidents = source('./pages/incidents/incident-list.css');
   expect(overview).toMatch(/\.dashboard-priority-grid\s*\{[^}]*grid-template-columns:/);
   expect(overview).toMatch(/\.dashboard-pool-metrics\s*\{[^}]*grid-template-columns:/);
@@ -52,9 +54,9 @@ test('reference layout groups overview evidence and XLog panels', () => {
 
 test('chart internals, readable log/code content, focus and responsive layouts survive', () => {
   const app = source('./app.css');
-  const overview = source('./pages/dashboard.css');
+  const layout = source('./components/dashboard-layout.css');
   const incidents = source('./pages/incidents/incidents.css');
-  const chart = source('./components/MetricChart.tsx');
+  const chart = source('./components/charts/MetricChart.tsx');
 
   expect(chart).not.toMatch(/Outfit Variable|Noto Sans KR Variable/);
   expect(app).toMatch(/\.chart\s*\{[^}]*min-height:/);
@@ -65,7 +67,7 @@ test('chart internals, readable log/code content, focus and responsive layouts s
     /\.api-code-block pre,\s*\.collector-events pre\s*\{[^}]*white-space:\s*pre-wrap/,
   );
   expect(app).toMatch(/\.skip-link:focus\s*\{/);
-  expect(overview).toMatch(/\.dashboard-summary\s*\{[^}]*grid-template-columns:/);
+  expect(layout).toMatch(/\.dashboard-summary\s*\{[^}]*grid-template-columns:/);
   expect(incidents).toMatch(/\.incident-workspace\s*\{[^}]*grid-template-columns:/);
   expect(incidents).toMatch(/\.incident-log\s*\{[^}]*overflow:\s*auto/);
 });

@@ -97,13 +97,9 @@ public final class LogReader {
             if (!attributes.isRegularFile()) {
                 throw new IOException("LOG_NOT_REGULAR_FILE");
             }
-            String identity =
-                    digest(
-                            path.toString()
-                                    + ":"
-                                    + String.valueOf(attributes.fileKey())
-                                    + ":"
-                                    + attributes.creationTime());
+            // 일부 Linux JDK 8은 생성 시각 대신 수정 시각을 반환해 매번 새 파일로 오인한다.
+            Object key = attributes.fileKey();
+            String identity = digest(path + ":" + (key != null ? key : attributes.creationTime()));
             HashSet<java.nio.file.OpenOption> options = new HashSet<java.nio.file.OpenOption>();
             options.add(StandardOpenOption.READ);
             options.add(LinkOption.NOFOLLOW_LINKS);

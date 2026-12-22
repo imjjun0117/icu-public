@@ -39,7 +39,7 @@ public class SmtpSettingsController {
     Settings get() {
         List<Stored> rows = stored();
         return rows.isEmpty()
-                ? new Settings("", 587, "STARTTLS", true, "", false, "", "Monitoring 모니터링", false)
+                ? new Settings("", 587, "STARTTLS", true, "", false, "", "ICU 모니터링", false)
                 : rows.getFirst().settings();
     }
 
@@ -127,8 +127,8 @@ public class SmtpSettingsController {
             var helper = new MimeMessageHelper(message, "UTF-8");
             helper.setFrom(value.settings().senderEmail(), value.settings().senderName());
             helper.setTo(value.recipient());
-            helper.setSubject("Monitoring 테스트 메일");
-            helper.setText("Monitoring SMTP 설정의 테스트 메일입니다.", false);
+            helper.setSubject("ICU 테스트 메일");
+            helper.setText("ICU SMTP 설정의 테스트 메일입니다.", false);
             sender.send(message);
             return new Result("SENT", "SMTP_TEST_SENT", Instant.now());
         } catch (MessagingException | MailException | java.io.UnsupportedEncodingException error) {
@@ -225,7 +225,7 @@ public class SmtpSettingsController {
         validateEmail(value.senderEmail());
     }
 
-    private void validateEmail(String value) {
+    static void validateEmail(String value) {
         if (value == null || value.length() > 254 || value.contains("\r") || value.contains("\n")) {
             throw new IllegalArgumentException("SMTP_EMAIL_INVALID");
         }

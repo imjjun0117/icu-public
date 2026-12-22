@@ -1,6 +1,5 @@
 package com.monitoring.agent.web;
 
-import com.monitoring.agent.security.RegistrationException;
 import com.monitoring.agent.project.ProjectConflictException;
 import com.monitoring.agent.project.ProjectNotFoundException;
 import com.monitoring.agent.project.DeleteConflictException;
@@ -15,11 +14,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 // API 예외를 공통 오류 응답으로 변환
 @RestControllerAdvice
 public final class ApiExceptionHandler {
-    @ExceptionHandler(RegistrationException.class)
-    ResponseEntity<Map<String, String>> registration(RegistrationException error) {
-        return ResponseEntity.status(error.status()).body(Map.of("code", error.getMessage()));
-    }
-
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<Map<String, String>> invalid(IllegalArgumentException error) {
         return ResponseEntity.badRequest().body(Map.of("code", safeCode(error, "INVALID_REQUEST")));
@@ -31,12 +25,12 @@ public final class ApiExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<Map<String, String>> deleteConflict() {
+    ResponseEntity<Map<String, String>> integrityConflict() {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "CONFLICT"));
     }
 
     @ExceptionHandler(DeleteConflictException.class)
-    ResponseEntity<Map<String, String>> deleteConflict(DeleteConflictException error) {
+    ResponseEntity<Map<String, String>> deleteConflict() {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "DELETE_CONFLICT"));
     }
 

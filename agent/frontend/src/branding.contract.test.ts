@@ -1,14 +1,20 @@
-import { expect, test } from 'vitest';
-import indexHtml from '../index.html?raw';
-import logo from '../public/monitoring.svg?raw';
+import { expect, test, vi } from 'vitest';
 
-test('SPA publishes the Monitoring title and shared SVG favicon', () => {
-  expect(indexHtml).toContain('<title>Monitoring</title>');
-  expect(indexHtml).toContain('rel="icon" type="image/svg+xml" href="/monitoring.svg"');
+import indexHtml from '../index.html?raw';
+import workspace from './components/WorkspaceLnb.tsx?raw';
+
+const { readFileSync } = await vi.importActual<{
+  readFileSync(path: string, encoding: string): string;
+}>('node:fs');
+
+test('SPA publishes the ICU title and shared SVG favicon', () => {
+  expect(indexHtml).toContain('<title>ICU</title>');
+  expect(indexHtml).toContain('rel="icon" type="image/svg+xml" href="/assets/icu-favicon.svg"');
 });
 
-test('generic Monitoring mark is shared by the shell and favicon', () => {
-  expect(logo).toContain('aria-label="Monitoring"');
-  expect(logo).not.toContain('ICU');
-  expect(logo).toContain('#5b21b6');
+test('메뉴와 로그인 화면에서 ICU 로고를 표시한다', () => {
+  expect(workspace).toContain('<IcuLogo');
+  expect(readFileSync('../src/main/resources/login-page.html', 'utf8')).toContain(
+    '/assets/icu-wordmark.svg',
+  );
 });

@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.servlet.FilterRegistration;
 import javax.servlet.ServletException;
 import javax.servlet.ServletInputStream;
 import javax.servlet.http.HttpServlet;
@@ -69,7 +70,17 @@ public final class MonitorServlet extends HttpServlet {
                                     getInitParameter("logAllowedRoots") == null
                                             ? ""
                                             : getInitParameter("logAllowedRoots")));
-            connection = new CollectorConnection(runtime, logs, configuration.websocketUrl());
+            boolean ipBlocking = false;
+            if ("true".equalsIgnoreCase(configuration.get("monitor.ip-blocking.enabled", "false"))) {
+                FilterRegistration filter = getServletContext().getFilterRegistration("monitorXlog");
+                ipBlocking = filter != null
+                        && XlogFilter.class.getName().equals(filter.getClassName())
+                        && filter.getUrlPatternMappings().contains("/*");
+                if (!ipBlocking) {
+                    getServletContext().log("Monitor IP blocking requires monitorXlog mapped to /*");
+                }
+            }
+            connection = new CollectorConnection(runtime, logs, configuration.websocketUrl(), ipBlocking);
             getServletContext().setAttribute(CollectorConnection.CONTEXT_KEY, connection);
         } catch (Exception error) {
             initializationFailed(error);

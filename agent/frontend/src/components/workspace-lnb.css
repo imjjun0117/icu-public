@@ -1,4 +1,24 @@
 /* 종합현황을 기준으로 모든 화면에서 공유하는 LNB 외형 */
+.workspace-lnb .ant-pro-sider {
+  box-shadow: none;
+  border-inline-end: 0;
+  background: var(--rail);
+}
+.workspace-lnb .ant-layout-sider-children {
+  background: var(--rail);
+  box-shadow: inset -1px 0 var(--line);
+}
+.workspace-lnb .ant-pro-sider .ant-menu-item-selected {
+  background: var(--highlight);
+}
+.workspace-lnb .ant-pro-sider .ant-menu-submenu-selected > .ant-menu-submenu-title,
+.workspace-lnb .ant-pro-sider .ant-menu-item-selected :is(a, span) {
+  color: var(--ink);
+}
+.workspace-lnb .ant-pro-sider .ant-menu-item:not(.ant-menu-item-selected) a {
+  color: var(--muted);
+}
+
 .workspace-lnb .workspace-navigation-icon {
   display: inline-flex;
   align-items: center;
@@ -10,40 +30,118 @@
   font-weight: 500;
 }
 @media (min-width: 992px) {
+  .workspace-lnb .ant-pro-sider {
+    overflow: hidden;
+  }
   .workspace-lnb .ant-pro-sider-logo {
-    height: 78px;
-    padding: 19px 12px;
-    border: 0;
+    height: 52px;
+    padding: 0 8px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
     box-sizing: border-box;
   }
-  .workspace-lnb .monitor-side-brand > span {
-    height: 40px;
-    grid-template-rows: 24px 16px;
+  .workspace-lnb .ant-pro-sider .monitor-side-brand img {
+    width: 40px;
+    height: 18px;
   }
-  .workspace-lnb .monitor-side-brand strong {
-    font-size: 17px;
-    line-height: 24px;
+  .workspace-lnb .monitor-sidebar-toggle {
+    font-size: 13px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    color: var(--muted);
   }
-  .workspace-lnb .monitor-side-brand small {
-    font-size: 11px;
-    line-height: 16px;
+  .workspace-lnb .ant-pro-sider-collapsed .ant-pro-sider-logo {
+    width: 48px;
+    justify-content: center;
+    padding-inline: 7px;
   }
-  .workspace-lnb .monitor-sidebar-eyebrow {
-    margin-top: 0;
-    padding: 21px 0 14px;
-    line-height: 16px;
+  .workspace-lnb .ant-pro-sider-collapsed .ant-pro-sider-menu {
+    width: 48px !important;
   }
-  .workspace-lnb .monitor-sidebar-collapse {
-    position: static;
-    opacity: 1;
+  .workspace-lnb .ant-pro-sider-collapsed .ant-menu-submenu-title {
+    width: 40px;
   }
-  .workspace-lnb :is(.ant-menu-item, .ant-menu-submenu-title) {
-    height: 40px;
-    margin-block: 0 9px;
-    line-height: 40px;
+  .workspace-lnb .ant-pro-sider-collapsed .monitor-sidebar-toggle {
+    background: var(--ant-color-fill-tertiary);
+  }
+  .workspace-lnb .monitor-sidebar-connection {
+    min-height: 81px;
+    box-sizing: border-box;
+  }
+  .workspace-lnb .ant-pro-sider-collapsed .monitor-sidebar-connection {
+    width: 40px;
+    margin-inline: 4px;
   }
   .workspace-lnb .ant-menu-submenu-arrow {
     display: none;
+  }
+  .workspace-lnb .workspace-navigation-icon {
+    width: 16px;
+    font-size: 14px;
+  }
+  .workspace-lnb .workspace-navigation-icon .anticon {
+    font-size: inherit;
+  }
+  .workspace-lnb .ant-pro-sider-menu > .ant-menu-item,
+  .workspace-lnb .ant-pro-sider-menu > .ant-menu-submenu > .ant-menu-submenu-title {
+    height: var(--lnb-row, 34px);
+    line-height: var(--lnb-row, 34px);
+    margin-block: 0 3px !important;
+    font-size: var(--lnb-font, 12px);
+    border-radius: 6px;
+  }
+  .workspace-lnb
+    .ant-pro-sider-menu
+    > .ant-menu-item:has(a[href^='/logs']):has(+ .ant-menu-item a[href^='/certificates']) {
+    margin-bottom: 23px !important;
+    overflow: visible;
+  }
+  .workspace-lnb
+    .ant-menu-item:has(a[href^='/logs']):has(+ .ant-menu-item a[href^='/certificates'])::before {
+    content: '';
+    position: absolute;
+    inset: auto 10px -12px;
+    height: 1px;
+    background: var(--line);
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 992px) and (max-width: 1199px) {
+  .workspace-lnb .ant-pro-sider .ant-menu-sub .ant-menu-item {
+    padding-inline: 24px 8px !important;
+  }
+}
+
+@media (min-width: 1200px) {
+  .workspace-lnb {
+    --lnb-row: 38px;
+    --lnb-font: 13px;
+  }
+  .workspace-lnb .workspace-navigation-icon {
+    font-size: 16px;
+  }
+}
+
+@media (min-width: 1600px) {
+  .workspace-lnb {
+    --lnb-font: 14px;
+  }
+}
+
+@media (min-width: 992px) and (prefers-reduced-motion: no-preference) {
+  /* 본문과 차트는 최종 폭으로 한 번만 배치하고 사이드바의 움직임은 유지 */
+  .workspace-lnb div:has(+ .ant-pro-sider) {
+    transition: none !important;
+  }
+  .workspace-lnb .ant-pro-sider {
+    transition:
+      width 180ms ease-out,
+      min-width 180ms ease-out,
+      max-width 180ms ease-out,
+      flex-basis 180ms ease-out !important;
   }
 }
 
@@ -78,15 +176,28 @@
     font-size: 18px;
   }
   .monitor-mobile-menu-controls {
-    gap: 12px;
-    padding: 16px;
-    border-top: 1px solid var(--ant-color-border-secondary, #dce3ed);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px 8px max(10px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
     text-align: left;
   }
-  .monitor-mobile-menu-controls .global-project-selector .ant-select {
-    height: 36px;
+  .monitor-mobile-menu-controls .ant-avatar {
+    flex: none;
+    background: var(--highlight);
+    color: var(--ink);
   }
-  .monitor-mobile-menu-controls .monitor-account-trigger--sidebar {
+  .monitor-mobile-menu-controls
+    .monitor-account-trigger--sidebar:is(:hover, :focus-visible, [aria-expanded='true']) {
+    background: var(--highlight);
+    color: var(--ink);
+  }
+  .monitor-mobile-menu-controls .monitor-account-trigger--sidebar.ant-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .monitor-mobile-menu-controls .monitor-account-trigger--sidebar.ant-btn {
     display: flex;
     justify-content: flex-start;
     width: 100%;
@@ -113,7 +224,7 @@
   }
   .monitor-account-trigger--sidebar .monitor-account-identity small {
     overflow: hidden;
-    color: var(--ant-color-text-secondary, #667085);
+    color: var(--muted);
     font-size: 11px;
     line-height: 16px;
     text-overflow: ellipsis;
@@ -124,13 +235,23 @@
   }
 }
 
-.workspace-lnb .ant-menu-sub::before {
-  content: 'SETTINGS';
-  display: block;
-  padding: 16px 20px 8px;
-  font-size: 10px;
-  line-height: 16px;
-  color: var(--ant-color-text-tertiary, #667085);
+.workspace-lnb .ant-pro-sider .ant-menu-sub {
+  background: transparent;
+}
+.workspace-lnb
+  .ant-pro-sider
+  .ant-menu
+  :is(.ant-menu-submenu-title, .ant-menu-item):is(:hover, :focus-visible),
+.workspace-lnb .ant-pro-sider .ant-menu .ant-menu-item-selected {
+  color: var(--ink);
+  background: var(--highlight);
+  outline-color: var(--accent);
+}
+.workspace-lnb .ant-pro-sider .ant-menu-item::after {
+  display: none;
+}
+.workspace-lnb .ant-pro-sider .ant-menu-submenu-selected > .ant-menu-submenu-title :is(span, i) {
+  color: var(--ink);
 }
 
 .workspace-lnb .ant-menu-sub .ant-menu-item {
@@ -138,4 +259,28 @@
   line-height: 34px;
   font-size: 12px;
   margin-block: 0 2px;
+}
+
+.workspace-lnb .notice-badge {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--accent, #245fa6);
+  color: var(--panel, white);
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+}
+.workspace-lnb .ant-pro-sider-collapsed .notice-badge {
+  right: 3px;
+  top: 8px;
+  width: 13px;
+  height: 13px;
+  font-size: 9px;
 }

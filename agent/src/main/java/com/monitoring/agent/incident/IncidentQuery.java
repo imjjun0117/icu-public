@@ -59,6 +59,47 @@ public class IncidentQuery {
         return new ApiPage<>(rows, page, size, total == null ? 0 : total);
     }
 
+    record Inbox(List<Map<String, Object>> items, int page, int size, long total,
+                 Map<String, Long> counts) {}
+
+    // 기존 자동 복구 이력은 대장에 남기고, 등록 규칙으로 발생한 건은 복구 후에도 처리할 수 있다.
+    public Inbox inbox(String project, String instance, String resolution, int days, int page, int size) {
+        if (project == null || project.isBlank() || instance == null || instance.isBlank()
+                || page < 0 || size < 1 || size > 100 || !List.of(1, 7, 30).contains(days)
+                || !List.of("ALL", "PENDING", "RESOLVED", "FALSE_POSITIVE").contains(resolution)) {
+            throw new IllegalArgumentException("INCIDENT_FILTER_INVALID");
+        }
+        String where = """
+                where i.project_id=? and (i.instance_id=? or (i.kind='CERTIFICATE'
+                    and i.first_observation->>'rule_reason' is not null)) and __ACCESS__
+                  and (i.resolution is not null or i.closed_at is null
+                       or i.first_observation->>'duration_minutes' is not null
+                       or i.first_observation->>'rule_reason' is not null)
+                  and (i.opened_at >= date_trunc('day', now() at time zone 'Asia/Seoul')
+                       at time zone 'Asia/Seoul' - (? * interval '1 day')
+                       or i.resolution is null)
+                """.replace("__ACCESS__", ProjectAccess.sql("i.project_id"));
+        List<Object> args = new ArrayList<>(List.of(project, instance, days - 1));
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (var row : db.queryForList(
+                "select coalesce(i.resolution,'PENDING') as outcome,count(*) as n from incidents i "
+                        + where + " group by 1", args.toArray())) {
+            counts.put((String) row.get("outcome"), (Long) row.get("n"));
+        }
+        counts.put("ALL", counts.values().stream().mapToLong(Long::longValue).sum());
+        if (!"ALL".equals(resolution)) {
+            where += " and coalesce(i.resolution,'PENDING')=?";
+            args.add(resolution);
+        }
+        args.add(size);
+        args.add((long) page * size);
+        var rows = db.queryForList(SELECT + where
+                + " order by (i.resolution is null) desc, i.opened_at desc, i.incident_id desc limit ? offset ?",
+                args.toArray());
+        rows.forEach(this::decode);
+        return new Inbox(rows, page, size, counts.getOrDefault(resolution, 0L), counts);
+    }
+
     public Map<String, Object> get(long id, boolean lock) {
         var row =
                 db.queryForMap(
@@ -144,6 +185,8 @@ public class IncidentQuery {
         String project = incident.get("project_id").toString();
         Object instance = incident.get("instance_id");
         Map<String, Object> result = new LinkedHashMap<>();
+        Object disk = "DISK".equals(incident.get("metric_key")) ? incident.get("subject_id") : null;
+        Object pool = "DB_POOL".equals(incident.get("metric_key")) ? incident.get("subject_id") : null;
         result.put("from", from);
         result.put("to", to);
         result.put("logs_allowed", logsAllowed);
@@ -163,16 +206,16 @@ public class IncidentQuery {
                         then s.physical_memory_used_bytes::numeric / s.physical_memory_total_bytes end) as memory_ratio
                     ,(select max(d.used_bytes::numeric / nullif(d.total_bytes, 0))
                         from disk_samples d
-                        where
-                            d.project_id = ?
+                        where (cast(? as text) is null or d.path_id = ?)
+                            and d.project_id = ?
                             and d.instance_id = ?
                             and d.sampled_at >= buckets.sampled_at
                             and d.sampled_at < buckets.sampled_at + interval '1 minute'
                             and d.sampled_at between ? and ?) as disk_ratio
                     ,(select max(d.active::numeric / nullif(d.max_size, 0))
                         from db_pool_samples d
-                        where
-                            d.project_id = ?
+                        where (cast(? as text) is null or d.pool_id = ?)
+                            and d.project_id = ?
                             and d.instance_id = ?
                             and d.sampled_at >= buckets.sampled_at
                             and d.sampled_at < buckets.sampled_at + interval '1 minute'
@@ -187,10 +230,12 @@ public class IncidentQuery {
                 group by buckets.sampled_at
                 order by buckets.sampled_at
                 """,
+                                disk, disk,
                                 project,
                                 instance,
                                 from,
                                 to,
+                                pool, pool,
                                 project,
                                 instance,
                                 from,
@@ -305,6 +350,10 @@ public class IncidentQuery {
                 ,i.closed_at
                 ,i.assignee
                 ,i.version
+                ,i.resolution
+                ,i.resolved_by
+                ,i.resolved_at
+                ,i.resolution_note
                 ,i.first_observation::text
                 ,i.latest_observation::text
             from incidents i

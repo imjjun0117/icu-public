@@ -85,42 +85,16 @@ public final class TransportController {
         return hub.status(projectId, instanceId);
     }
 
-    @PutMapping("/instances/{instanceId}/connection")
-    public Map<String, Object> mode(
-            @PathVariable("projectId") String projectId,
-            @PathVariable("instanceId") String instanceId,
-            @RequestBody Mode value) {
-        if (!"HTTP".equals(value.mode) && !"WSS".equals(value.mode)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_TRANSPORT_MODE");
-        }
-        hub.status(projectId, instanceId);
-        hub.stop(projectId, instanceId);
-        db.update(
-                """
-                update instances
-                set transport_mode = ?
-                    ,updated_at = now()
-                where project_id = ?
-                    and instance_id = ?
-                """,
-                value.mode,
-                projectId,
-                instanceId);
-        return hub.status(projectId, instanceId);
-    }
-
     @PostMapping("/instances/{instanceId}/connection/start")
     public Map<String, Object> start(
             @PathVariable("projectId") String projectId, @PathVariable("instanceId") String instanceId) throws Exception {
-        return hub.start(projectId, instanceId);
+        return hub.startManually(projectId, instanceId);
     }
 
     @PostMapping("/instances/{instanceId}/connection/stop")
     public Map<String, Object> stop(
             @PathVariable("projectId") String projectId, @PathVariable("instanceId") String instanceId) {
-        hub.status(projectId, instanceId);
-        hub.stop(projectId, instanceId);
-        return hub.status(projectId, instanceId);
+        return hub.stopManually(projectId, instanceId);
     }
 
     @GetMapping("/instances/{instanceId}/events")
@@ -173,5 +147,4 @@ public final class TransportController {
 
     public record XlogSettings(Boolean enabled) {}
 
-    public record Mode(String mode) {}
 }

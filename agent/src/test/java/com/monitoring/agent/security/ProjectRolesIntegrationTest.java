@@ -51,7 +51,6 @@ class ProjectRolesIntegrationTest {
 
     @Autowired JdbcTemplate db;
     @Autowired WebApplicationContext context;
-    @Autowired TokenCipher tokenCipher;
     MockMvc mvc;
 
     @Test
@@ -246,6 +245,11 @@ class ProjectRolesIntegrationTest {
                     .andExpect(status().isNoContent());
             mvc.perform(get("/api/v1/projects/rbac-a/instances").with(user("viewer")))
                     .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/notices").with(user("viewer")))
+                    .andExpect(status().isOk());
+            db.update("update role_menu_permissions set can_read=false where role='QA_READER' and menu_id='notices'");
+            mvc.perform(get("/api/v1/notices/81").with(user("viewer")))
+                    .andExpect(status().isForbidden());
             db.update("update role_menu_permissions set can_read=true where role='QA_READER'");
             mvc.perform(get("/api/v1/session/me").with(user("viewer")))
                     .andExpect(jsonPath("$.role").value("VIEWER"))
@@ -280,9 +284,24 @@ class ProjectRolesIntegrationTest {
                                     Long.class)
                             >= 2);
         } finally {
-            db.update("update app_users set role='VIEWER' where role='QA_READER'");
+            db.update("update app_users set role='TEST_READER' where role='QA_READER'");
             db.update("delete from app_roles where role_id='QA_READER'");
         }
+    }
+
+    @Test
+    void retiredViewerCannotBeAssignedOrUsedAsAnImplicitFallback() throws Exception {
+        assertEquals(0, db.queryForObject("select count(*) from app_roles where role_id='VIEWER'", Integer.class));
+        mvc.perform(put("/api/v1/settings/roles/OPERATOR/users").with(user("admin")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("[]"))
+                .andExpect(status().isBadRequest());
+        assertEquals("OPERATOR", db.queryForObject(
+                "select role from app_users where username='operator'", String.class));
+        mvc.perform(post("/api/v1/settings/roles").with(user("admin")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                            {"roleId":"VIEWER","name":"Old","description":"","baseRole":"OPERATOR","enabled":true}
+                            """))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -305,7 +324,7 @@ class ProjectRolesIntegrationTest {
                                     .content("[\"viewer\",\"admin\"]"))
                     .andExpect(status().isBadRequest());
             assertEquals(
-                    "VIEWER",
+                    "TEST_READER",
                     db.queryForObject(
                             "select role from app_users where username='viewer'", String.class));
             String grants =
@@ -437,7 +456,9 @@ class ProjectRolesIntegrationTest {
     void setup() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         db.update("update app_menus set enabled=true");
-        db.update("update role_menu_permissions set can_read=true,can_write=(role<>'VIEWER')");
+        db.update("insert into app_roles(role_id,name,base_role) values('TEST_READER','Reader','VIEWER') on conflict do nothing");
+        db.update("insert into role_menu_permissions(role,menu_id,can_read,can_write) select 'TEST_READER',menu_id,true,false from app_menus on conflict do nothing");
+        db.update("update role_menu_permissions p set can_read=true,can_write=(r.base_role<>'VIEWER') from app_roles r where r.role_id=p.role");
         db.update(
                 "insert into projects(project_id,display_name)"
                         + " values('rbac-a','Allowed'),('rbac-b','Private') on conflict(project_id) do"
@@ -459,7 +480,7 @@ class ProjectRolesIntegrationTest {
                         + " monitoring_enabled=true,automatic_enabled=true,check_interval_seconds=300");
         db.update(
                 "insert into app_users(username,password_hash,role)"
-                        + " values('operator','unused','OPERATOR'),('viewer','unused','VIEWER') on"
+                        + " values('operator','unused','OPERATOR'),('viewer','unused','TEST_READER') on"
                         + " conflict(username) do update set"
                         + " role=excluded.role,enabled=true,security_version=0");
         db.update("delete from user_project_access where username in ('operator','viewer')");
@@ -572,6 +593,80 @@ class ProjectRolesIntegrationTest {
     }
 
     @Test
+    void resourceCollectionSchemaAcceptsFiveSecondsAndRejectsShorterIntervals() {
+        assertEquals(1, db.update("update instances set poll_interval_seconds=5 where project_id='rbac-a' and instance_id='dev'"));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> db.update("update instances set poll_interval_seconds=4 where project_id='rbac-a' and instance_id='dev'"));
+    }
+
+    @Test
+    void xlogChartReturnsAllRetainedRequestsInPeriodWhileListsRemainPaged() throws Exception {
+        db.update("delete from collector_events where project_id in ('rbac-a','rbac-b')");
+        for (String project : List.of("rbac-a", "rbac-b")) {
+            db.update(
+                    """
+                    insert into collector_events(project_id, instance_id, kind, payload)
+                    select ?, 'dev', 'XLOG', jsonb_build_object(
+                        'started_at', (extract(epoch from now() - interval '55 minutes') * 1000)::bigint
+                            + sample * 3000
+                        ,'duration_ms', sample, 'status', 200, 'method', 'GET'
+                        ,'path', '/period/' || sample)
+                    from generate_series(1, 1050) as sample order by sample
+                    """,
+                    project);
+            db.update(
+                    """
+                    insert into collector_events(project_id, instance_id, kind, payload)
+                    values (?, 'dev', 'XLOG', jsonb_build_object(
+                        'started_at', (extract(epoch from now() - interval '2 hours') * 1000)::bigint
+                        ,'duration_ms', 1, 'status', 200, 'method', 'GET', 'path', '/period/expired'))
+                    """,
+                    project);
+        }
+        mvc.perform(
+                        get("/api/v1/xlog")
+                                .param("minutes", "60")
+                                .param("path", "/period/")
+                                .with(user("operator").roles("OPERATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.count").value(1050))
+                .andExpect(jsonPath("$.items.length()").value(1050))
+                .andExpect(jsonPath("$.items[0].payload.path").value("/period/1050"))
+                .andExpect(jsonPath("$.items[1049].payload.path").value("/period/1"))
+                .andExpect(jsonPath("$.items[*].project_id", org.hamcrest.Matchers.everyItem(
+                        org.hamcrest.Matchers.is("rbac-a"))));
+        mvc.perform(
+                        get("/api/v1/xlog")
+                                .param("minutes", "60")
+                                .param("path", "/period/")
+                                .param("page", "52")
+                                .param("size", "20")
+                                .with(user("operator").roles("OPERATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.count").value(1050))
+                .andExpect(jsonPath("$.items.length()").value(10))
+                .andExpect(jsonPath("$.items[0].payload.path").value("/period/10"));
+        long cursor = db.queryForObject(
+                "select max(id) from collector_events where project_id='rbac-a' and payload->>'path'='/period/1000'", Long.class);
+        mvc.perform(get("/api/v1/xlog").param("path", "/period/")
+                        .param("afterId", Long.toString(cursor)).with(user("operator").roles("OPERATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.window_start").isNumber())
+                .andExpect(jsonPath("$.summary.count").value(1050))
+                .andExpect(jsonPath("$.items.length()").value(50))
+                .andExpect(jsonPath("$.items[49].payload.path").value("/period/1001"))
+                .andExpect(jsonPath("$.items[*].project_id", org.hamcrest.Matchers.everyItem(
+                        org.hamcrest.Matchers.is("rbac-a"))));
+        for (String incompatible : List.of("page", "beforeId")) {
+            mvc.perform(get("/api/v1/xlog").param("afterId", Long.toString(cursor))
+                            .param(incompatible, "1").with(user("operator").roles("OPERATOR")))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/v1/xlog").param("afterId", "-1").with(user("operator").roles("OPERATOR")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void transportAndXlogKeepProjectScopesCsrfAndRawLogPermissions() throws Exception {
         String root = "/api/v1/projects/rbac-a/instances/dev";
         db.update(
@@ -580,7 +675,7 @@ class ProjectRolesIntegrationTest {
             mvc.perform(get(root + "/connection")).andExpect(status().isUnauthorized());
             mvc.perform(get(root + "/connection").with(user("viewer")))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.mode").value("WSS"));
+                    .andExpect(jsonPath("$.connection_enabled").value(true));
             mvc.perform(
                             get(root.replace("rbac-a", "rbac-b") + "/connection")
                                     .with(user("operator")))
@@ -605,20 +700,19 @@ class ProjectRolesIntegrationTest {
                     db.queryForObject(
                             "select exists(select 1 from audit_log where entity_type='projects' and after_values->>'xlog_enabled'='true')",
                             Boolean.class));
-            mvc.perform(
-                            put(root + "/connection")
-                                    .with(user("operator"))
-                                    .with(csrf())
-                                    .contentType("application/json")
-                                    .content("{\"mode\":\"HTTP\"}"))
-                    .andExpect(status().isOk());
+            mvc.perform(post(root + "/connection/stop").with(user("operator")).with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.connection_enabled").value(false));
+            mvc.perform(get(root + "/connection").with(user("viewer")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.connection_enabled").value(false));
             assertTrue(
                     db.queryForObject(
-                            "select exists(select 1 from audit_log where entity_type='instances' and after_values->>'transport_mode'='HTTP')",
+                            "select exists(select 1 from audit_log where entity_type='instances' and after_values->>'transport_mode'='NONE')",
                             Boolean.class));
         } finally {
             db.update(
-                    "update instances set enabled=false,transport_mode='HTTP' where project_id='rbac-a' and instance_id='dev'");
+                    "update instances set enabled=false,transport_mode='NONE' where project_id='rbac-a' and instance_id='dev'");
             db.update("update projects set xlog_enabled=false where project_id='rbac-a'");
         }
     }
@@ -653,6 +747,56 @@ class ProjectRolesIntegrationTest {
         mvc.perform(get("/api/v1/api-checks").with(user("viewer")))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/api-checks").with(user("admin"))).andExpect(status().isOk());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void navigationShortcutsRespectScreenPermissionsAndMenuOrder() throws Exception {
+        String url = "/api/v1/settings/menus";
+        String group = """
+                {"label":"빠른 접근","position":0,"enabled":true,"roles":["OPERATOR"]}
+                """;
+        mvc.perform(post(url).with(user("operator")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(group))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(url).with(user("admin")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(group))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.route").value(""));
+        String parent = db.queryForObject(
+                "select menu_id from app_menus where label='빠른 접근'", String.class);
+        String link = """
+                {"label":"점검","parentId":"%s","targetId":"api","position":0,
+                 "enabled":true,"roles":["OPERATOR"]}
+                """.formatted(parent);
+        mvc.perform(post(url).with(user("admin")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(link))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.route").value("/api-monitoring"));
+        MenuAccess access = new MenuAccess(db);
+        assertEquals(parent, access.menus("ADMIN").stream()
+                .filter(m -> m.parentId() == null).findFirst().orElseThrow().menuId());
+        assertTrue(access.menus("OPERATOR").stream().anyMatch(m -> parent.equals(m.parentId()) && m.canRead()));
+        assertFalse(access.menus("TEST_READER").stream().anyMatch(m -> parent.equals(m.parentId()) && m.canRead()));
+        mvc.perform(put(url + "/" + parent).with(user("admin")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"label":"관제","sortOrder":0,"position":2,"enabled":true,"roles":["TEST_READER"]}
+                                """))
+                .andExpect(status().isNoContent());
+        assertEquals(parent, access.menus("ADMIN").stream()
+                .filter(m -> m.parentId() == null).toList().get(2).menuId());
+        assertFalse(access.menus("OPERATOR").stream().anyMatch(m -> parent.equals(m.menuId()) && m.canRead()));
+        mvc.perform(put(url + "/api").with(user("admin")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"label":"무효","sortOrder":10,"enabled":true,"roles":[]}
+                                """))
+                .andExpect(status().isBadRequest());
+        db.update("update app_menus set enabled=false where menu_id='api'");
+        assertFalse(access.menus("OPERATOR").stream().anyMatch(m -> parent.equals(m.parentId()) && m.canRead()));
+        assertFalse(access.allowed("/api/v1/api-checks", "OPERATOR", false));
+        mvc.perform(post(url).with(user("admin")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(link.replace("api", parent)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -832,7 +976,7 @@ class ProjectRolesIntegrationTest {
     void userChangesAreAuditedPasswordsAreNotReturnedAndSessionRevocationIsImmediate()
             throws Exception {
         String value =
-                "{\"username\":\"new-reader\",\"password\":\"test-only-password-123\",\"role\":\"VIEWER\",\"enabled\":true,\"projectIds\":[\"rbac-a\"]}";
+                "{\"username\":\"new-reader\",\"name\":\"New Reader\",\"email\":\"reader@example.com\",\"role\":\"TEST_READER\",\"enabled\":true,\"projectIds\":[\"rbac-a\"]}";
         db.update("delete from app_users where username='new-reader'");
         mvc.perform(
                         post("/api/v1/settings/users")
@@ -855,15 +999,10 @@ class ProjectRolesIntegrationTest {
         MockHttpSession oldSession = new MockHttpSession();
         oldSession.setAttribute("hermes.securityVersion", 0L);
         mvc.perform(
-                        put("/api/v1/settings/users/new-reader")
+                        post("/api/v1/settings/users/new-reader/reset-password")
                                 .with(user("admin").roles("ADMIN"))
-                                .with(csrf())
-                                .contentType("application/json")
-                                .content(
-                                        value.replace(
-                                                "test-only-password-123",
-                                                "replacement-password-456")))
-                .andExpect(status().isNoContent());
+                                .with(csrf()))
+                .andExpect(status().isOk());
         mvc.perform(get("/api/v1/session/me").session(oldSession).with(user("new-reader")))
                 .andExpect(status().isUnauthorized());
         String self =
@@ -880,6 +1019,35 @@ class ProjectRolesIntegrationTest {
         db.update("update app_users set enabled=false where username='viewer'");
         mvc.perform(get("/api/v1/session/me").with(user("viewer")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void auditFiltersBeforeCountingAndPaging() throws Exception {
+        db.update(
+                """
+                insert into audit_log(actor,action,entity_type,project_id,target_id,outcome) values
+                ('audit-test','UPDATE','projects','audit-demo','Demo-1','SUCCESS'),
+                ('audit-test','UPDATE','projects','audit-demo','Demo-2','SUCCESS'),
+                ('audit-test','READ','LOG_VIEW','audit-demo','Demo-3','SUCCESS'),
+                ('audit-test','PUT','REQUEST','audit-demo','Demo-4','DENIED'),
+                ('audit-test','UPDATE','projects','audit-demo','other','SUCCESS')
+                """);
+        mvc.perform(get("/api/v1/settings/audit")
+                        .with(user("admin").roles("ADMIN"))
+                        .param("project", "audit-demo")
+                        .param("days", "7")
+                        .param("kind", "changes")
+                        .param("q", "demo-")
+                        .param("outcome", "SUCCESS")
+                        .param("ascending", "true")
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.counts.all").value(3))
+                .andExpect(jsonPath("$.counts.logs").value(1))
+                .andExpect(jsonPath("$.counts.requests").value(0))
+                .andExpect(jsonPath("$.items[0].target_id").value("Demo-2"));
     }
 
     @Test
@@ -986,58 +1154,11 @@ class ProjectRolesIntegrationTest {
     }
 
     @Test
-    void logReadsUseAuthenticatedHttpShareResponsesAndNeverPersistBody() throws Exception {
-        var server =
-                com.sun.net.httpserver.HttpServer.create(
-                        new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        var reads = new java.util.concurrent.atomic.AtomicInteger();
-        String raw = "raw token=visible <script>plain</script>\n";
-        byte[] payload =
-                new tools.jackson.databind.ObjectMapper()
-                        .writeValueAsBytes(
-                                java.util.Map.of(
-                                        "text",
-                                        raw,
-                                        "cursor",
-                                        "file-offset",
-                                        "reset",
-                                        false,
-                                        "limited",
-                                        false,
-                                        "identity",
-                                        java.util.Map.of(
-                                                "project_id", "rbac-a", "instance_id", "dev")));
-        server.createContext(
-                "/monitor/v1/logs/read",
-                exchange -> {
-                    reads.incrementAndGet();
-                    assertEquals("POST", exchange.getRequestMethod());
-                    assertEquals(
-                            "x".repeat(32),
-                            exchange.getRequestHeaders().getFirst("X-Monitor-Token"));
-                    var sent =
-                            new tools.jackson.databind.ObjectMapper()
-                                    .readTree(exchange.getRequestBody().readAllBytes());
-                    assertEquals("/logs/catalina.out", sent.path("path").asString());
-                    assertEquals(3, sent.size());
-                    assertTrue(sent.path("cursor").isNull());
-                    exchange.sendResponseHeaders(200, payload.length);
-                    exchange.getResponseBody().write(payload);
-                    exchange.close();
-                });
-        server.start();
-        var token = tokenCipher.encrypt("x".repeat(32));
-        db.update("delete from log_sources where project_id='rbac-a'");
-        db.update(
-                "update instances set"
-                        + " enabled=true,poll_interval_seconds=1800,last_polled_at=now(),agent_base_url=?,token_ciphertext=?,token_iv=?"
-                        + " where project_id='rbac-a' and instance_id='dev'",
-                "http://127.0.0.1:" + server.getAddress().getPort(),
-                token.ciphertext(),
-                token.iv());
+    void activeInstanceWithoutCollectionDoesNotReadEnabledLogs() throws Exception {
         String url = "/api/v1/projects/rbac-a/instances/dev/logs";
         String body =
                 "{\"name\":\"WAS\",\"path\":\"/logs/catalina.out\",\"encoding\":\"UTF-8\",\"enabled\":true,\"pollIntervalSeconds\":10}";
+        db.update("update instances set enabled=true,transport_mode='NONE' where project_id='rbac-a' and instance_id='dev'");
         try {
             mvc.perform(
                             post(url)
@@ -1049,49 +1170,16 @@ class ProjectRolesIntegrationTest {
             Long id =
                     db.queryForObject(
                             "select log_id from log_sources where project_id='rbac-a'", Long.class);
-            String readUrl = url + "/" + id + "/read";
-            String result =
-                    mvc.perform(get(readUrl).with(user("operator")))
-                            .andExpect(status().isOk())
-                            .andExpect(jsonPath("$.text").value(raw))
-                            .andExpect(jsonPath("$.code").isEmpty())
-                            .andReturn()
-                            .getResponse()
-                            .getContentAsString();
-            String cursor =
-                    new tools.jackson.databind.ObjectMapper()
-                            .readTree(result)
-                            .path("cursor")
-                            .asString();
-            mvc.perform(get(readUrl).with(user("admin").roles("ADMIN")))
-                    .andExpect(jsonPath("$.text").value(raw));
-            mvc.perform(get(readUrl).param("cursor", cursor).with(user("operator")))
+            mvc.perform(get(url + "/" + id + "/read").with(user("operator")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("COLLECTOR_CONNECTION_REQUIRED"))
                     .andExpect(jsonPath("$.text").value(""));
-            assertEquals(1, reads.get());
-            String audit =
-                    db.queryForObject(
-                            "select coalesce(jsonb_agg(to_jsonb(a))::text,'[]') from audit_log a",
-                            String.class);
-            assertFalse(audit.contains("token=visible"));
-            assertFalse(audit.contains("file-offset"));
-            mvc.perform(
-                            put(url + "/" + id)
-                                    .with(user("operator"))
-                                    .with(csrf())
-                                    .contentType("application/json")
-                                    .content(body.replace("\"enabled\":true", "\"enabled\":false")))
-                    .andExpect(status().isOk());
-            mvc.perform(get(readUrl).param("cursor", cursor).with(user("operator")))
-                    .andExpect(jsonPath("$.code").value("LOG_DISABLED"));
-            assertEquals(1, reads.get());
         } finally {
             db.update("delete from log_sources where project_id='rbac-a'");
-            db.update(
-                    "update instances set enabled=false,agent_base_url='https://allowed.example'"
-                            + " where project_id='rbac-a' and instance_id='dev'");
-            server.stop(0);
+            db.update("update instances set enabled=false where project_id='rbac-a' and instance_id='dev'");
         }
     }
+
     @Test
     void instanceThresholdsSaveScopedEmailsAndAuditChanges() throws Exception {
         clearInstanceThresholds();

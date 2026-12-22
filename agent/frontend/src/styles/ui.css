@@ -27,7 +27,7 @@
 .ui-icon-title {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .ui-title-icon {
   display: inline-flex;
@@ -84,12 +84,10 @@
   min-width: 0;
   min-height: 0;
 }
-.ui-surface a,
-.ui-link {
-  color: var(--ui-brand, #5b21b6);
+.ui-surface a {
+  color: var(--ui-brand, #245fa6);
 }
-.ui-surface a:hover,
-.ui-link:hover {
+.ui-surface a:hover {
   text-decoration: underline;
 }
 .ui-button {
@@ -109,11 +107,11 @@
   cursor: pointer;
 }
 .ui-button:hover {
-  color: var(--ui-brand, #5b21b6);
+  color: var(--ui-brand, #245fa6);
 }
 .ui-button:focus-visible,
 .ui-surface:focus-visible {
-  outline: 2px solid var(--ui-brand, #5b21b6);
+  outline: 2px solid var(--ui-brand, #245fa6);
   outline-offset: 3px;
 }
 .ui-control {
@@ -138,30 +136,6 @@
   cursor: default;
   opacity: 0.5;
 }
-.ui-kpi {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ui-space-2, 8px);
-}
-.ui-kpi__label {
-  color: var(--ui-secondary, #475467);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-}
-.ui-kpi__value {
-  margin: 0;
-  color: var(--ui-text, #101828);
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 36px;
-}
-.ui-kpi__note {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 20px;
-}
 .ui-status[data-status='UP'] {
   color: var(--ui-success, #237804);
 }
@@ -183,7 +157,7 @@
   display: block;
   width: var(--ui-meter-value);
   height: 100%;
-  background: var(--ui-brand, #5b21b6);
+  background: var(--ui-brand, #245fa6);
 }
 .ui-meter--medium {
   height: 8px;
@@ -304,30 +278,6 @@
 .ui-xlog__body {
   overflow: auto;
 }
-.ui-xlog__header {
-  display: flex;
-  align-items: center;
-  padding-bottom: 10px;
-  gap: var(--ui-space-3, 12px);
-  height: 39px;
-  border-bottom: 1px solid var(--ui-border, #dce3ed);
-  box-sizing: border-box;
-}
-.ui-xlog__header h3 {
-  margin: 0;
-  font-size: 17px;
-  line-height: 24px;
-}
-.ui-xlog__header > span {
-  color: var(--ui-secondary);
-  font-size: 11px;
-  line-height: 24px;
-}
-.ui-xlog__header > a {
-  margin-left: auto;
-  font-size: 11px;
-  line-height: 24px;
-}
 .ui-xlog .xlog-inline-surface {
   padding-top: 18px;
 }
@@ -371,16 +321,4 @@
 }
 .ui-xlog .xlog-scatter {
   height: calc(378px + var(--ui-xlog-height, 720px) - 720px);
-}
-.ui-xlog .xlog-compact-note {
-  margin-top: var(--ui-space-6, 24px);
-  color: var(--ui-secondary);
-  font-size: 11px;
-  line-height: 16px;
-}
-.ui-xlog .xlog-compact-note p {
-  margin: 0 0 12px;
-}
-.ui-xlog .xlog-compact-note p:last-child {
-  margin-bottom: 0;
 }

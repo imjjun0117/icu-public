@@ -8,9 +8,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-// Agent 기동 후 활성 WSS 대상에 한 번 연결 요청. HTTP 방식과 운영 중 수동 종료는 유지
+// WSS 기동 연결과 30초 간격 장애 복구. 운영 중 수동 종료는 유지
 @Component
 public final class CollectorStartupConnections {
     private static final Logger log = LoggerFactory.getLogger(CollectorStartupConnections.class);
@@ -34,6 +35,20 @@ public final class CollectorStartupConnections {
     }
 
     void connect() {
+        connect(false);
+    }
+
+    // 느린 대상의 재시도가 heartbeat 정리 등 다른 예약 작업을 막지 않도록 분리
+    @Scheduled(initialDelay = 30_000, fixedDelay = 30_000)
+    public synchronized void reconnect() {
+        if (closing || worker == null || worker.isAlive()) {
+            return;
+        }
+        worker = Thread.ofVirtual().name("collector-reconnect").start(() -> connect(true));
+    }
+
+    void connect(boolean retry) {
+        String operation = retry ? "재연결" : "기동 연결";
         List<Map<String, Object>> targets;
         try {
             targets =
@@ -51,7 +66,7 @@ public final class CollectorStartupConnections {
                             order by i.project_id, i.instance_id
                             """);
         } catch (RuntimeException failed) {
-            log.warn("기동 연결 대상 조회 실패: {}", failed.getClass().getSimpleName());
+            log.warn("{} 대상 조회 실패: {}", operation, failed.getClass().getSimpleName());
             return;
         }
 
@@ -65,7 +80,9 @@ public final class CollectorStartupConnections {
             String project = target.get("project_id").toString();
             String instance = target.get("instance_id").toString();
             try {
-                if (hub.startOnStartup(project, instance)) {
+                if (retry
+                        ? hub.reconnect(project, instance)
+                        : hub.startOnStartup(project, instance)) {
                     requested++;
                 } else {
                     skipped++;
@@ -73,17 +90,14 @@ public final class CollectorStartupConnections {
             } catch (Exception error) {
                 failed++;
                 log.warn(
-                        "기동 WSS 연결 요청 실패: {}/{} ({})",
+                        "{} WSS 요청 실패: {}/{} ({})",
+                        operation,
                         project,
                         instance,
                         error.getClass().getSimpleName());
             }
         }
-        log.info(
-                "기동 WSS 연결 요청 완료: 요청 {}건, 수동 조작으로 제외 {}건, 실패 {}건",
-                requested,
-                skipped,
-                failed);
+        log.info("{} WSS 요청 완료: 요청 {}건, 제외 {}건, 실패 {}건", operation, requested, skipped, failed);
     }
 
     @PreDestroy

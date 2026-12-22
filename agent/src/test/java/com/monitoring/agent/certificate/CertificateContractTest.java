@@ -2,18 +2,44 @@ package com.monitoring.agent.certificate;
 
 import com.monitoring.agent.metric.ThresholdResolver;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class CertificateContractTest {
+    @Test
+    void singleCertificateIncludesEffectiveThresholds() {
+        var db = mock(JdbcTemplate.class);
+        var thresholds = mock(ThresholdResolver.class);
+        var controller = new CertificateController(db, mock(CertificateCheckService.class), thresholds);
+        Map<String, Object> row = new HashMap<>();
+        row.put("project_id", "sample-a");
+        row.put("certificate_target_id", 17L);
+        when(db.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(1L);
+        when(db.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(row));
+        when(thresholds.resolveCertificate("sample-a", 17L))
+                .thenReturn(new ThresholdResolver.Limits(45, 14));
+
+        var certificate = controller.list(0, 20, "hostname,asc", "sample-a", "prod", null).items().getFirst();
+        verify(db).queryForList(org.mockito.ArgumentMatchers.contains("(b.instance_id is null or b.instance_id=?)"),
+                eq("sample-a"), eq("prod"), eq(20), eq(0));
+        assertEquals(45d, certificate.get("warning_days"));
+        assertEquals(14d, certificate.get("critical_days"));
+    }
+
     @Test
     void failuresExplainDnsTimeoutAndExpiredCertificates() {
         assertEquals(
@@ -62,7 +88,7 @@ class CertificateContractTest {
         JdbcTemplate db = mock(JdbcTemplate.class);
         CertificateCheckService checks = mock(CertificateCheckService.class);
         when(checks.submit(1L)).thenReturn(CertificateCheckService.Submission.ACCEPTED);
-        CertificateController controller = new CertificateController(db, checks);
+        CertificateController controller = new CertificateController(db, checks, mock(ThresholdResolver.class));
         ResponseEntity<java.util.Map<String, String>> response = controller.check(1L);
         assertEquals(HttpStatus.ACCEPTED, response.getStatusCode());
         assertEquals("ACCEPTED", response.getBody().get("status"));
@@ -73,7 +99,7 @@ class CertificateContractTest {
     void targetEditInvalidatesLatestAndRejectsWhitespaceHostnamesAtTheServerBoundary() {
         JdbcTemplate db = mock(JdbcTemplate.class);
         CertificateCheckService checks = mock(CertificateCheckService.class);
-        CertificateController controller = new CertificateController(db, checks);
+        CertificateController controller = new CertificateController(db, checks, mock(ThresholdResolver.class));
         CertificateController.Target changed =
                 new CertificateController.Target(
                         "sample-a", "new.example", 443, "new.example", true, 60);

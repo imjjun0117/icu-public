@@ -3,10 +3,10 @@ import { theme } from 'antd';
 import { getMonitoringTheme, monitoringCssVariables } from './theme';
 
 test.each([
-  ['light', '#5b21b6', '#237804', '#b42318'],
-  ['dark', '#c4b5fd', '#76dbad', '#ff9da6'],
+  ['light', '#2666ad', '#237804', '#b42318'],
+  ['dark', '#2666ad', '#76dbad', '#ff9da6'],
 ] as const)(
-  'Figma %s colors survive Ant Design token derivation',
+  'ICU %s colors survive Ant Design token derivation',
   (appearance, brand, success, error) => {
     const tokens = theme.getDesignToken(getMonitoringTheme(appearance));
     expect(tokens.colorPrimary).toBe(brand);

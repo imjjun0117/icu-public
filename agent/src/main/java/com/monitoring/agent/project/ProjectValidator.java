@@ -2,23 +2,22 @@ package com.monitoring.agent.project;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 // 프로젝트 및 인스턴스 등록 값 검증
 final class ProjectValidator {
-    static final int MIN_ID_LENGTH = 2;
-    static final int MAX_ID_LENGTH = 64;
     static final int MAX_DISPLAY_NAME_LENGTH = 120;
     static final int MAX_ENVIRONMENT_LENGTH = 40;
     static final int MAX_AGENT_URL_LENGTH = 500;
     static final int MIN_TOKEN_UTF8_BYTES = 32;
-    static final int MIN_POLL_INTERVAL_SECONDS = 15;
+    static final int MIN_POLL_INTERVAL_SECONDS = 5;
     static final int MAX_POLL_INTERVAL_SECONDS = 715_827_882;
-    static final String ID_PATTERN = "[a-z0-9][a-z0-9._-]{1,63}";
+    private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{1,63}");
 
     private ProjectValidator() {}
 
     static void id(String value) {
-        if (value == null || !value.matches(ID_PATTERN)) {
+        if (value == null || !ID_PATTERN.matcher(value).matches()) {
             throw new IllegalArgumentException("INVALID_ID");
         }
     }

@@ -54,7 +54,7 @@ final class CheckResultStore {
                         : null,
                 result.path("message").asString(""),
                 Instant.parse(result.path("checked_at").asString()),
-                CheckEvidence.encode(result));
+                CheckEvidence.encode(result), result.path("status").asString());
     }
 
     void timeout(String projectId, String instanceId, String checkId) {
@@ -67,7 +67,7 @@ final class CheckResultStore {
                 "TIMEOUT",
                 "TIMEOUT",
                 Instant.now(),
-                null);
+                null, "UNKNOWN");
     }
 
     void failed(String projectId, String instanceId, String checkId) {
@@ -80,7 +80,7 @@ final class CheckResultStore {
                 "API_CHECK_ERROR",
                 "API_CHECK_ERROR",
                 Instant.now(),
-                null);
+                null, "UNKNOWN");
     }
 
     private void save(
@@ -92,7 +92,7 @@ final class CheckResultStore {
             String resultCode,
             String message,
             Instant checkedAt,
-            String evidence) {
+            String evidence, String checkStatus) {
         Timestamp checked = Timestamp.from(checkedAt);
         Timestamp received = Timestamp.from(Instant.now());
         Object[] arguments =
@@ -105,7 +105,7 @@ final class CheckResultStore {
                     resultCode,
                     message,
                     checked,
-                    received
+                    received, checkStatus
                 };
         transaction.executeWithoutResult(
                 transactionStatus -> {
@@ -136,11 +136,11 @@ final class CheckResultStore {
                             """
                 insert into check_result_samples(
                   project_id,instance_id,check_id,status,duration_ms,result_code,message,
-                  checked_at,central_received_at) values(?,?,?,?,?,?,?,?,?)
+                  checked_at,central_received_at,check_status) values(?,?,?,?,?,?,?,?,?,?)
                 on conflict(project_id,instance_id,check_id,checked_at) do update set
                   status=excluded.status,duration_ms=excluded.duration_ms,
                   result_code=excluded.result_code,message=excluded.message,
-                  central_received_at=excluded.central_received_at
+                  central_received_at=excluded.central_received_at,check_status=excluded.check_status
                 """,
                             arguments);
                 });

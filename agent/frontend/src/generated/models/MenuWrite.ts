@@ -6,5 +6,7 @@ export type MenuWrite = {
     label: string;
     sortOrder: number;
     enabled: boolean;
+    position?: number;
+    roles?: Array<string>;
 };
 

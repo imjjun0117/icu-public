@@ -1,6 +1,6 @@
-# SM 통합 모니터링
+# ICU 통합 모니터링
 
-여러 Java 웹 프로젝트의 상태를 한 화면에서 보는 로컬 MVP입니다. Agent는 Java 21/Spring Boot/PostgreSQL, 화면은 React/Ant Design·ProComponents와 ECharts, Collector는 Java 7 바이트코드를 목표로 합니다.
+여러 Java 웹 프로젝트의 상태를 한 화면에서 확인하는 공개 샘플입니다. Agent는 Java 21/Spring Boot/PostgreSQL, 화면은 React/Ant Design·ProComponents와 ECharts, Collector는 Java 7 바이트코드를 목표로 합니다.
 
 기존 Java 웹 애플리케이션에 Collector를 넣는 방법은 [SDK 적용 가이드](docs/agent-integration.md)를 확인하십시오. Maven/로컬 JAR 설치, Spring MVC endpoint, 인증, 사용자 정의 점검과 DB pool metric 예제를 한 곳에서 설명합니다.
 

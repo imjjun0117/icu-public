@@ -15,21 +15,30 @@ for (const appearance of ['light', 'dark']) {
         (theme) => localStorage.setItem('monitoring.theme', theme),
         appearance,
       );
-      await page.route(/\/(login|signup)(\?.*)?$/, (route) => {
-        const signup = new URL(route.request().url()).pathname === '/signup';
+      await page.route(/\/(login|password-change)(\?.*)?$/, (route) => {
         return route.fulfill({
           contentType: 'text/html',
           body: template
             .replaceAll('{{CSRF_TOKEN}}', 'visual-test-token')
             .replace('{{LOGIN_ERROR}}', 'false')
-            .replace('{{AUTH_PAGE}}', signup ? 'signup' : 'login')
-            .replace('{{PANEL_CLASS}}', signup ? 'auth-panel--signup' : '')
+            .replace('{{AUTH_PAGE}}', 'login')
+            .replace('{{PANEL_CLASS}}', '')
             .replace('{{ERROR}}', ''),
         });
       });
       mkdirSync(captures, { recursive: true });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.goto('/login');
       await expect(page.locator('.login-form-content')).toBeVisible();
+      const wave = () =>
+        page
+          .locator('.login-brand-panel')
+          .evaluate((panel) => getComputedStyle(panel, '::before').animationName);
+      await expect(page.locator('.login-entry')).toHaveCSS('animation-name', 'login-form-in');
+      expect(await wave()).toBe('login-wave-in');
+      await expect(page.getByRole('img', { name: 'ICU' })).toBeVisible();
+      await expect(page.getByRole('link', { name: '회원가입' })).toHaveCount(0);
+      await expect(page.locator('.login-entry a[target="_blank"]')).toHaveCount(0);
       const username = page.getByLabel('아이디', { exact: true });
       await username.fill('operator');
       await page.getByRole('button', { name: /모드로 전환/ }).click();
@@ -38,12 +47,13 @@ for (const appearance of ['light', 'dark']) {
         appearance === 'dark' ? 'light' : 'dark',
       );
       await expect(username).toHaveValue('operator');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(page.locator('.login-entry')).toHaveCSS('animation-name', 'none');
+      expect(await wave()).toBe('none');
       await page.getByRole('button', { name: /모드로 전환/ }).click();
-      for (const path of ['/login', '/signup']) {
+      for (const path of ['/login', '/password-change']) {
         await page.goto(path);
-        await expect(
-          page.locator(path === '/login' ? '.login-form-content' : '.auth-field-grid'),
-        ).toBeVisible();
+        await expect(page.locator('.login-form-content')).toBeVisible();
         await page.evaluate(() => {
           if (document.activeElement instanceof HTMLElement) {
             document.activeElement.blur();
@@ -66,21 +76,17 @@ for (const appearance of ['light', 'dark']) {
         });
         expect(layout.centered).toBe(true);
         expect(layout.fits).toBe(true);
-        expect(layout.background).toBe('rgba(0, 0, 0, 0)');
-        expect(layout.width).toBe(width === 390 ? 342 : path === '/login' ? 380 : 496);
-        expect(layout.inputHeights.every((height) => height === 48)).toBe(true);
+        expect(layout.background).toBe(
+          appearance === 'dark' ? 'rgb(35, 39, 45)' : 'rgb(255, 255, 255)',
+        );
+        expect(layout.width).toBe(width === 390 ? 354 : 1120);
+        expect(layout.inputHeights).toEqual(width === 390 ? [46, 46] : [48, 48]);
         await page.screenshot({
           path: resolve(captures, `${path.slice(1)}-${appearance}-${width}.png`),
           fullPage: true,
         });
       }
-      await page.getByLabel('이름', { exact: true }).fill('홍길동');
-      await page.getByLabel('이메일', { exact: true }).fill('operator@example.com');
-      await page.getByLabel('아이디', { exact: true }).fill('operator');
-      await page.getByLabel('비밀번호', { exact: true }).fill('long-enough-password');
-      await page.getByLabel('비밀번호 확인', { exact: true }).fill('different-password');
-      await page.getByRole('button', { name: '가입 신청', exact: true }).click();
-      await expect(page.getByRole('alert')).toContainText('비밀번호가 일치하지 않습니다.');
+      await expect(page.locator('input[autocomplete="new-password"]')).toHaveCount(2);
     });
   }
 }

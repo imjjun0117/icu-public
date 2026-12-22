@@ -39,7 +39,7 @@ public final class ThresholdResolver {
         List<Map<String, Object>> rows =
                 db.queryForList(
                         """
-            select distinct on(metric_key) metric_key,warning_value,critical_value
+            select distinct on(metric_key) metric_key,warning_value,critical_value,scope
             from thresholds
             where (scope='GLOBAL' and project_id is null and instance_id is null)
                or (scope='PROJECT' and project_id=? and instance_id is null)
@@ -55,7 +55,7 @@ public final class ThresholdResolver {
             Number critical = (Number) row.get("critical_value");
             values.put(
                     (String) row.get("metric_key"),
-                    new Limits(warning.doubleValue(), critical.doubleValue()));
+                    new Limits(warning.doubleValue(), critical.doubleValue(), "INSTANCE".equals(row.get("scope"))));
         }
         return new Resolved(values);
     }
@@ -94,7 +94,7 @@ public final class ThresholdResolver {
                     Number critical = (Number) row.get("critical_value");
                     values.put(
                             (String) row.get("metric_key"),
-                            new Limits(warning.doubleValue(), critical.doubleValue()));
+                            new Limits(warning.doubleValue(), critical.doubleValue(), "INSTANCE".equals(level)));
                 }
             }
             result.put(requested, new Resolved(values));
@@ -115,7 +115,11 @@ public final class ThresholdResolver {
 
     public record Scope(String projectId, String instanceId) {}
 
-    public record Limits(double warning, double critical) {}
+    public record Limits(double warning, double critical, boolean instanceRule) {
+        public Limits(double warning, double critical) {
+            this(warning, critical, false);
+        }
+    }
 
     public record Resolved(Map<String, Limits> values) {
         public Limits get(String metric) {

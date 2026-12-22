@@ -11,6 +11,7 @@ export default defineConfig({
     'incidents-layout.spec.ts',
     'rules-layout.spec.ts',
     'lnb-shared.spec.ts',
+    'notices-layout.spec.ts',
     'common-controls.spec.ts',
     'xlog-layout.spec.ts',
     'logs-layout.spec.ts',

@@ -1,0 +1,256 @@
+.smtp-page .smtp-settings {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 1360px;
+  margin: 6px auto 0;
+  padding: 0;
+  overflow: hidden;
+}
+.smtp-grid {
+  --space: clamp(16px, 2.3cqi, 32px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(390px, 1fr);
+  font-size: 13px;
+}
+.smtp-grid p,
+.smtp-grid small {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 19px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.smtp-grid :is(p[data-failed='true'], [data-state='FAILED']),
+.smtp-error {
+  color: var(--alert);
+}
+.smtp-grid :is([data-state='CONNECTED'], [data-state='SENT']) {
+  color: var(--ok);
+}
+.smtp-save,
+.smtp-actions,
+.smtp-switch,
+.smtp-settings h3,
+.smtp-connect,
+.smtp-send {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.smtp-save {
+  grid-column: 1/-1;
+  min-height: 68px;
+  padding: 14px var(--space);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.smtp-save p,
+.smtp-switch,
+.smtp-test small {
+  margin-left: auto;
+}
+.smtp-actions .ant-btn {
+  min-width: 74px;
+}
+.smtp-settings .ant-btn:not(.ant-btn-link) {
+  height: 36px;
+}
+#smtp-settings {
+  min-width: 0;
+  padding: 0 var(--space);
+}
+#smtp-settings section {
+  display: grid;
+  gap: 12px;
+  padding: var(--space) 0;
+}
+#smtp-settings section + section {
+  border-top: 1px solid var(--line);
+}
+.smtp-page .smtp-settings h3 {
+  font-size: 15px;
+}
+.smtp-settings h3 .anticon {
+  color: var(--accent);
+  font-size: 17px;
+}
+.smtp-switch {
+  font-size: 13px;
+  font-weight: 500;
+}
+.smtp-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.smtp-server {
+  grid-template-columns: minmax(0, 2fr) minmax(80px, 0.8fr) minmax(128px, 1.2fr);
+}
+.smtp-settings .ant-form-item {
+  min-width: 0;
+  margin: 0;
+}
+.smtp-settings .ant-form-item-label {
+  padding-bottom: 5px;
+}
+.smtp-settings .ant-form-item-label > label {
+  height: 20px;
+  font-size: 13px;
+}
+.monitor-ui
+  .smtp-page
+  .smtp-fields
+  :is(input.ant-input, .ant-input-number, .ant-select, .ant-input-affix-wrapper),
+.smtp-send input.ant-input {
+  width: 100%;
+  height: 36px;
+  font-size: 13px;
+}
+.monitor-ui .smtp-page .smtp-fields .ant-input-affix-wrapper input.ant-input {
+  height: auto;
+}
+.smtp-fields .ant-input-number-input {
+  height: 34px;
+}
+.smtp-settings[data-readonly='true'] :is(input:disabled, .ant-select-disabled) {
+  color: var(--ink);
+  -webkit-text-fill-color: currentColor;
+}
+.smtp-page
+  [data-error='true']
+  .smtp-fields
+  :is(.ant-input, .ant-input-number, .ant-select, .ant-input-affix-wrapper) {
+  border-color: var(--alert);
+}
+.smtp-test {
+  padding: var(--space);
+  min-width: 0;
+  background: color-mix(in srgb, var(--highlight) 40%, var(--panel));
+  border-left: 1px solid var(--line);
+}
+.smtp-route {
+  display: grid;
+  grid-template-columns: 1fr 1fr 76px;
+  padding: 20px 0;
+}
+.smtp-route > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: 76px;
+  justify-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.smtp-route > div:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  right: -11px;
+  top: 22px;
+  left: 65px;
+  border-top: 2px dashed var(--line);
+}
+.smtp-route > div:has(+ [data-state])::before {
+  border-color: var(--ok);
+  border-top-style: solid;
+}
+.smtp-route > div:has(+ [data-state='FAILED'])::before {
+  border-color: var(--alert);
+}
+.smtp-route > div:has(+ [data-state='pending'])::before {
+  border-color: var(--accent);
+  border-top-style: dashed;
+}
+.smtp-route > div[data-state='pending'] {
+  color: var(--accent);
+}
+.smtp-route > div > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 21px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.smtp-route > div[data-state] > span {
+  border-color: currentColor;
+}
+.smtp-route img {
+  width: 30px;
+}
+.smtp-connect {
+  justify-content: space-between;
+  padding: 15px 0;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.smtp-connect .ant-btn {
+  flex: none;
+}
+.smtp-error {
+  margin-top: 8px;
+}
+.smtp-error .ant-btn {
+  padding: 0 6px;
+  height: auto;
+}
+.smtp-test .smtp-connect ~ h3 {
+  margin: 20px 0 12px;
+}
+.smtp-preview {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.smtp-preview b {
+  margin-left: 6px;
+  color: var(--ink);
+  font-weight: 550;
+}
+.smtp-preview strong {
+  display: block;
+  border-top: 1px solid var(--line);
+  margin: 10px 0 4px;
+  padding-top: 10px;
+  font-size: 14px;
+}
+.smtp-send {
+  margin: 16px 0 8px;
+  align-items: end;
+}
+.smtp-send .ant-form-item {
+  flex: 1;
+}
+@container (max-width: 850px) {
+  .smtp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .smtp-test {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@container (max-width: 540px) {
+  .smtp-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .smtp-server {
+    grid-template-columns: 1fr 1.5fr;
+  }
+  .smtp-server > :first-child {
+    grid-column: 1/-1;
+  }
+  .smtp-save p {
+    order: 1;
+    width: 100%;
+  }
+  .smtp-send {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -39,12 +39,14 @@ for (const theme of ['light', 'dark']) {
         card: { x: card.x, y: card.y, width: card.width, height: card.height },
       };
     });
-    expect(geometry.brand).toEqual({ x: 0, width: 1440 });
-    expect(geometry.card.width).toBe(460);
+    expect(geometry.brand.x).toBe(geometry.card.x);
+    expect(geometry.brand.width).toBeCloseTo(geometry.card.width * 0.56, 1);
+    expect(geometry.card.width).toBe(1120);
     expect(geometry.card.x + geometry.card.width / 2).toBe(720);
     expect(geometry.card.y + geometry.card.height / 2).toBeCloseTo(450, 0);
     await expect(page.locator('.login-theme-toggle')).toHaveText('');
-    await expect(page.locator('input[placeholder]')).toHaveCount(2);
+    await expect(page.locator('#username')).toHaveAttribute('placeholder', '아이디를 입력하세요');
+    await expect(page.locator('#password')).toHaveAttribute('placeholder', '비밀번호를 입력하세요');
     await capture(page, `login-${theme}`);
   });
   test(`desktop lists, inline details, settings and seven instance tabs in ${theme}`, async ({
@@ -59,10 +61,10 @@ for (const theme of ['light', 'dark']) {
     if (!(await certificates.json()).items.length) {
       await page.goto('/settings/certificates?project=sample-a');
       await page.getByRole('button', { name: '인증서 대상 등록', exact: true }).click();
-      const dialog = page.getByRole('dialog');
+      const dialog = page.getByRole('form', { name: '인증서 대상 등록' });
       await dialog.getByLabel('인증서 호스트', { exact: true }).fill('localhost');
-      await dialog.getByLabel('인증서 포트', { exact: true }).fill('18443');
-      await dialog.getByLabel('SNI 호스트', { exact: true }).fill('localhost');
+      await dialog.getByLabel('포트', { exact: true }).fill('18443');
+      await expect(dialog.getByLabel('SNI 호스트', { exact: true })).toHaveValue('localhost');
       await dialog.getByRole('button', { name: '인증서 대상 등록 확인' }).click();
       await expect(dialog).toBeHidden();
     }
@@ -101,7 +103,7 @@ for (const theme of ['light', 'dark']) {
     ]) {
       await page.goto(route);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+      await expect(page.locator('.ant-spin-spinning, .monitor-panel-loading')).toHaveCount(0);
       if (name === 'api' || name === 'certificates') {
         const entry = page.locator('.monitor-list-card .ant-table-tbody button').first();
         await expect(entry).toBeVisible();
@@ -121,7 +123,7 @@ for (const theme of ['light', 'dark']) {
         const left = (await panels.nth(0).boundingBox())!;
         const right = (await panels.nth(1).boundingBox())!;
         expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
-        expect(right.x - left.x - left.width).toBe(16);
+        expect(Math.abs(right.x - left.x - left.width)).toBeLessThanOrEqual(1);
       }
       if (name === 'instance-resources') {
         await expect(page.locator('.metric-chart-bars canvas')).toHaveCount(4);
@@ -139,7 +141,7 @@ test('low height edit keeps actions visible and errors preserve input', async ({
   await page.getByRole('button', { name: '인스턴스 local-01 수정', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  const body = dialog.locator('.ant-modal-body');
+  const body = dialog.locator('.ant-drawer-body');
   expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   const save = dialog.getByRole('button', { name: '인스턴스 local-01 저장', exact: true });
   const saveBox = (await save.boundingBox())!;
@@ -151,7 +153,7 @@ test('low height edit keeps actions visible and errors preserve input', async ({
   );
   await dialog.getByRole('textbox', { name: '인스턴스 local-01 표시명' }).fill('실패 시 유지');
   await save.click();
-  await expect(dialog.getByText(/일부 항목은 이미 저장됐을 수/)).toBeVisible();
+  await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(dialog.getByRole('textbox', { name: '인스턴스 local-01 표시명' })).toHaveValue(
     '실패 시 유지',
   );
@@ -163,7 +165,7 @@ test('rule registration, CPU and SSL fields, edit and delete reuse actual instan
   page,
 }) => {
   await login(page);
-  await page.goto('/settings/thresholds?project=sample-a');
+  await page.goto('/settings/thresholds?mode=limits&project=sample-a');
   await page.getByRole('button', { name: '규칙 등록', exact: true }).click();
   let dialog = page.getByRole('dialog', { name: '장애 규칙 등록' });
   await expect(dialog).toBeVisible();
