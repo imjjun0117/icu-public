@@ -656,7 +656,7 @@ test('project settings rows expose project ID, XLog usage and delete action', as
   app('/settings/projects');
   const table = await screen.findByRole('table', { name: '프로젝트 설정' });
   expect(table.querySelectorAll('th')).toHaveLength(3);
-  expect(await screen.findByRole('switch', { name: 'XLog 수집' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'live-01 XLog 수집 설정' })).toBeVisible();
   expect(screen.getByLabelText('프로젝트 ID')).toHaveAttribute('readonly');
   const row = screen.getByRole('row', { name: /sample-a/ });
   expect(row.getElementsByTagName('input')).toHaveLength(0);
@@ -1318,18 +1318,21 @@ test('live logs use one instance selector in the shared header', async () => {
   expect(screen.getAllByLabelText('인스턴스 선택')).toHaveLength(1);
 });
 
-test('project XLog is staged independently of instance edits', async () => {
+test('instance XLog changes require saving and never start a connection', async () => {
   app('/settings/instances');
+  const button = await screen.findByRole('button', { name: 'live-01 XLog 수집 설정' });
+  fireEvent.click(button);
+  fireEvent.click(await screen.findByRole('switch', { name: 'XLog 수집' }));
+  expect(methods).not.toContain('PUT');
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '취소' }));
+  expect(methods).not.toContain('PUT');
+  fireEvent.click(button);
   const xlog = await screen.findByRole('switch', { name: 'XLog 수집' });
-  await waitFor(() => expect(xlog).toBeEnabled());
-  fireEvent.click(xlog);
-  expect(methods).not.toContain('PUT');
-  fireEvent.click(screen.getByRole('button', { name: '취소' }));
   expect(xlog).not.toBeChecked();
-  expect(methods).not.toContain('PUT');
   fireEvent.click(xlog);
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
   await waitFor(() => expect(bodies).toContainEqual({ enabled: true }));
+  expect(requests.some((url) => url.endsWith('/instances/live-01/xlog-settings'))).toBe(true);
   expect(requests.some((url) => url.endsWith('/connection/start'))).toBe(false);
 });
 

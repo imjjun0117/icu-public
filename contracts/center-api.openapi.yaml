@@ -207,8 +207,9 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-  /projects/{projectId}/xlog-settings:
+  /projects/{projectId}/instances/{instanceId}/xlog-settings:
     parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string } }
       - { name: projectId, in: path, required: true, schema: { type: string } }
     get:
       operationId: getXlogSettings
@@ -1513,6 +1514,14 @@ components:
       required: [enabled]
       properties:
         enabled: { type: boolean }
+        exclusions:
+          type: array
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 512 }
+        keep_errors: { type: boolean }
+        support: { type: string, enum: [SUPPORTED, LEGACY, UNKNOWN], readOnly: true }
+        project_name: { type: string, readOnly: true }
+        instance_name: { type: string, readOnly: true }
     ConnectionState:
       type: object
       required: [state, connection_enabled]
@@ -1840,6 +1849,7 @@ components:
         host_name: {type: [string, 'null']}
         agent_base_url: {type: string, format: uri}
         api_checks_enabled: {type: boolean}
+        xlog_enabled: {type: boolean}
         poll_interval_seconds: {type: integer, minimum: 5, maximum: 715827882}
         enabled: {type: boolean}
         status: {$ref: '#/components/schemas/Status'}
@@ -1861,6 +1871,7 @@ components:
         apiChecksEnabled: {type: boolean}
         pollIntervalSeconds: {type: integer, minimum: 5, maximum: 715827882}
         enabled: {type: boolean}
+        xlogEnabled: {type: boolean, default: false}
     InstanceUpdate:
       type: object
       required: [instanceId, displayName, agentBaseUrl, apiChecksEnabled, pollIntervalSeconds, enabled]

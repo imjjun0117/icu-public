@@ -10,7 +10,13 @@ import { observeChartResize } from '../charts/observeChartResize';
 export type XlogItem = XlogRequest;
 export type XlogZoom = { start: number; end: number };
 
-function scatterData(items: XlogPoint[], errors: boolean, compact: boolean, log = false) {
+function scatterData(
+  items: XlogPoint[],
+  errors: boolean,
+  compact: boolean,
+  log: boolean,
+  zoom?: XlogZoom,
+) {
   const data = items
     .filter((item) => item.payload.status >= 400 === errors)
     .map((item) => ({
@@ -21,8 +27,15 @@ function scatterData(items: XlogPoint[], errors: boolean, compact: boolean, log 
       ],
       item,
     }));
-  // ECharts 대량 렌더링은 4px 미만의 기호를 사각형으로 대체한다.
-  if (data.length > 3000) return { data, symbolSize: 4 };
+  // 확대 해제와 구간 이동을 위해 원본은 유지하고 보이는 점만 센다.
+  const count = zoom
+    ? data.reduce((n, { value: [time] }) => (time >= zoom.start && time <= zoom.end ? n + 1 : n), 0)
+    : data.length;
+  // 1ms 이하에 수만 건이 겹치면 하나의 경로를 채우는 데 수 초가 걸린다.
+  // ECharts는 4px 미만의 대량 점을 개별 fillRect로 그린다.
+  if (count > 10_000) return { data, symbolSize: 3 };
+  if (count > 3000) return { data, symbolSize: 4 };
+  if (zoom) return { data, symbolSize: count <= 30 ? 10 : count <= 300 ? 8 : 6 };
   if (!compact) return { data, symbolSize: 6 };
   return { data, symbolSize: errors ? (data.length < 100 ? 6 : 5) : 4 };
 }
@@ -178,6 +191,13 @@ export default function XlogChart({
                     showMinLabel: false,
                     showMaxLabel: false,
                     formatter: (value: number) => {
+                      const range = savedZoom.current;
+                      if (range && range.end - range.start < 5 * 60_000) {
+                        const time = formatRequestTime(value);
+                        return range.end - range.start < 5000
+                          ? time + '.' + String(new Date(value).getMilliseconds()).padStart(3, '0')
+                          : time;
+                      }
                       return new Date(value).toLocaleTimeString('en-GB', {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -250,7 +270,7 @@ export default function XlogChart({
               opacity: series.errors ? 0.95 : 0.55,
             },
             emphasis: { scale: 2 },
-            ...scatterData(currentItems.current, series.errors, compact, log),
+            ...scatterData(currentItems.current, series.errors, compact, log, savedZoom.current),
           })),
         },
         // 좁은 카드에서는 범례와 도구 버튼을 별도 줄에 배치
@@ -358,7 +378,9 @@ export default function XlogChart({
     chart.setOption({
       xAxis: currentRange.current,
       dataZoom: [zoomOptions(savedZoom.current), zoomOptions(savedZoom.current)],
-      series: [false, true].map((errors) => scatterData(items, errors, compact, log)),
+      series: [false, true].map((errors) =>
+        scatterData(items, errors, compact, log, savedZoom.current),
+      ),
     });
     updatingZoom.current = false;
   }, [items, rangeMinutes, rangeEnd, compact, log, zoom]);

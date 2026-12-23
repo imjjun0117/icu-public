@@ -113,7 +113,7 @@
     backdrop-filter: none;
     font-size: 13px;
   }
-  .ant-modal-footer .ant-btn:not(:last-child) {
+  .ant-modal-footer .ant-btn:first-child:not(:last-child) {
     margin-right: auto;
   }
   .ant-modal-footer .ui-action.ant-btn:hover {

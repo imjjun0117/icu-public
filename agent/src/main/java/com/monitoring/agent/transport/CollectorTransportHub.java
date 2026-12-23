@@ -288,18 +288,42 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         return json.writeValueAsBytes(result);
     }
 
-    public void configure(String project, String instance) throws Exception {
-        Map<String, Object> config = config(project, instance);
+    public String xlogSupport(String project, String instance) {
         Connection current = connections.get(key(project, instance));
-        if (current != null) {
+        return current == null || !current.session.isOpen() ? "UNKNOWN" : current.xlogSupport;
+    }
+
+    void refreshXlog(String project, String instance) {
+        Connection current = connections.get(key(project, instance));
+        if (current == null) {
+            return;
+        }
+        try {
+            configure(project, instance);
+        } catch (Exception failed) {
+            log.warn("XLog configuration failed: instance={}/{}", project, instance);
+            close(current, CloseStatus.SERVER_ERROR);
+        }
+    }
+
+    public void configure(String project, String instance) throws Exception {
+        Connection current = connections.get(key(project, instance));
+        if (current == null) {
+            return;
+        }
+        synchronized (current) {
+            var config = config(project, instance);
             JsonNode result = rpc(
                     current,
                     "configure",
                     json.valueToTree(
                             Map.of(
                                     "xlog_enabled", config.get("xlog_enabled"),
+                                    "xlog_exclusions", json.readTree(config.getOrDefault("xlog_exclusions", "[]").toString()),
+                                    "xlog_keep_errors", config.getOrDefault("xlog_keep_errors", false),
                                     "interval_seconds", config.get("poll_interval_seconds"))));
             current.ipBlocking = result.path("ip_blocking").asBoolean(false);
+            current.xlogSupport = result.path("xlog_filtering").asBoolean(false) ? "SUPPORTED" : "LEGACY";
         }
     }
 
@@ -720,7 +744,6 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                         """
                 select
                     i.*
-                    ,p.xlog_enabled
                 from instances i
                 join projects p using(project_id)
                 where i.project_id = ?
@@ -768,6 +791,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         final Map<String, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
         volatile long lastReceived = System.currentTimeMillis();
         final AtomicLong dropped = new AtomicLong();
+        volatile String xlogSupport = "UNKNOWN";
         volatile boolean ipBlocking;
         volatile long ipBlockRevision = -1;
         final AtomicBoolean syncingIpBlocks = new AtomicBoolean();

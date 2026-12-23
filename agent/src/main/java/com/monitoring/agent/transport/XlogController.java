@@ -154,20 +154,23 @@ public class XlogController {
         Long enabled =
                 db.queryForObject(
                         """
-                select count(*) from projects p
-                where p.enabled and p.xlog_enabled and __ACCESS__
+                select count(distinct p.project_id) from projects p join instances i using(project_id)
+                where p.enabled and i.xlog_enabled and __ACCESS__
                     and (? = '' or p.project_id = ?)
+                    and (? = '' or i.instance_id = ?)
                 """
                                 .replace("__ACCESS__", ProjectAccess.sql("p.project_id")),
                         Long.class,
                         project,
-                        project);
+                        project,
+                        instance,
+                        instance);
         List<Map<String, Object>> eligible =
                 db.queryForList(
                         """
                 select i.project_id,i.instance_id
                 from instances i join projects p using(project_id)
-                where i.enabled and p.enabled and p.xlog_enabled
+                where i.enabled and p.enabled and i.xlog_enabled
                     and i.transport_mode = 'WSS' and __ACCESS__
                     and (? = '' or i.project_id = ?)
                     and (? = '' or i.instance_id = ?)

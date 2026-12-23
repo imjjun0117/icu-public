@@ -18,7 +18,6 @@ import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpServletResponseWrapper;
 
 // 연결 중 사용 설정된 요청 요약만 기록하고 본문·쿼리·헤더는 수집하지 않음
 public final class XlogFilter implements Filter {
@@ -38,7 +37,7 @@ public final class XlogFilter implements Filter {
         }
         final CollectorConnection connection = (CollectorConnection) configured;
         final HttpServletRequest http = (HttpServletRequest) request;
-        String path = http.getRequestURI();
+        final String path = http.getRequestURI();
         // 프록시 헤더를 직접 신뢰하지 않고 WAS가 확인한 주소만 사용
         final String clientIp = http.getRemoteAddr();
         boolean blocked = connection.isIpBlocked(clientIp) && !"/monitor/v1".equals(http.getServletPath());
@@ -55,11 +54,16 @@ public final class XlogFilter implements Filter {
         final long startedNanos = System.nanoTime();
         final String recordedPath = path.length() > 512 ? path.substring(0, 512) : path;
         final AtomicBoolean recorded = new AtomicBoolean();
-        final Response status = new Response((HttpServletResponse) response);
-        final Runnable finish =
-                new Runnable() {
-                    public void run() {
+        final HttpServletResponse status = (HttpServletResponse) response;
+        final String method = http.getMethod();
+        final XlogRequestListener.Completion finish =
+                new XlogRequestListener.Completion() {
+                    public void record(boolean failed) {
                         if (!recorded.compareAndSet(false, true)) {
+                            return;
+                        }
+                        int code = failed ? 500 : status.getStatus();
+                        if (connection.excludeXlog(path, code)) {
                             return;
                         }
                         Map<String, Object> value = new LinkedHashMap<String, Object>();
@@ -68,38 +72,30 @@ public final class XlogFilter implements Filter {
                                 "duration_ms",
                                 Long.valueOf(
                                         Math.max(0, System.nanoTime() - startedNanos) / 1000000L));
-                        value.put("method", http.getMethod());
+                        value.put("method", method);
                         value.put("path", recordedPath);
                         if (clientIp != null && clientIp.length() > 0) {
                             value.put("client_ip", clientIp);
                         }
-                        value.put(
-                                "status",
-                                Integer.valueOf(status.failed ? 500 : status.getStatus()));
+                        value.put("status", Integer.valueOf(code));
                         connection.record(generation, value);
                     }
                 };
+        boolean returned = false;
         try {
             if (blocked) {
                 status.setStatus(403);
             } else {
                 chain.doFilter(request, status);
             }
-        } catch (IOException error) {
-            status.failed = true;
-            throw error;
-        } catch (ServletException error) {
-            status.failed = true;
-            throw error;
-        } catch (RuntimeException error) {
-            status.failed = true;
-            throw error;
+            returned = true;
         } finally {
             if (request.isAsyncStarted()) {
+                final boolean failed = !returned;
                 final AsyncListener listener =
                         new AsyncListener() {
                             public void onComplete(AsyncEvent event) {
-                                finish.run();
+                                finish.record(failed);
                             }
 
                             public void onTimeout(AsyncEvent event) {
@@ -117,21 +113,13 @@ public final class XlogFilter implements Filter {
                 try {
                     request.getAsyncContext().addListener(listener);
                 } catch (IllegalStateException alreadyCompleted) {
-                    finish.run();
+                    finish.record(failed);
                 }
-            } else {
-                finish.run();
+            } else if (!XlogRequestListener.defer(request, finish)) {
+                finish.record(!returned);
             }
         }
     }
 
     public void destroy() {}
-
-    private static final class Response extends HttpServletResponseWrapper {
-        private volatile boolean failed;
-
-        Response(HttpServletResponse response) {
-            super(response);
-        }
-    }
 }

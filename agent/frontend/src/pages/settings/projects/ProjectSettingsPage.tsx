@@ -1,6 +1,6 @@
 import { Button, Dialog, Input, Surface, Switch } from '../../../components/ui';
 import { Alert, Dropdown, Grid, Space } from 'antd';
-import { EllipsisOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
+import { EllipsisOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -19,6 +19,7 @@ import { useInvalidateMutation } from '../useInvalidateMutation';
 import { emptyProject, validateProject } from '../validation';
 import { PermissionContext, usePermissions } from '../../../components/PermissionContext';
 import { DashboardFrame } from '../../../components/DashboardFrame';
+import XlogSettingsDialog from '../../../components/xlog/XlogSettingsDialog';
 import { InstanceDrawer } from './InstanceDrawer';
 import { InstanceRegistration } from './InstanceRegistration';
 import StatusLabel from '../../../components/StatusLabel';
@@ -57,18 +58,19 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
     values.some((v) => v?.toLowerCase().includes(term));
   const matchesInstance = (i: Instance) => match(i.display_name, i.instance_id, i.host_name);
   const canReadInstances = allowed('settings_instances');
+  const showInstances = canReadInstances || allowed('settings_projects');
+  const [xlog, setXlog] = useState<{ project: string; instance: string }>();
   // 평소에는 선택한 프로젝트만 조회한다. 검색 시 프로젝트명이 일치하지 않으면 인스턴스도 찾는다.
   const queries = useQueries({
     queries: items.map((p) => ({
       queryKey: ['instances', p.project_id],
       queryFn: () => getInstances(p.project_id),
-      enabled:
-        canReadInstances && (p === current || (!!term && !match(p.display_name, p.project_id))),
+      enabled: showInstances && (p === current || (!!term && !match(p.display_name, p.project_id))),
       staleTime: 15000,
     })),
   });
   const instances = queries[items.indexOf(current)];
-  const rows = canReadInstances ? (instances?.data?.items ?? []) : [];
+  const rows = showInstances ? (instances?.data?.items ?? []) : [];
   const active = rows.find((i) => i.instance_id === drawer && id === selected);
   const visible = items.flatMap((p, index) => {
     const total = queries[index].data?.total ?? p.total_instances;
@@ -76,17 +78,10 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
     const hits = canReadInstances ? queries[index].data?.items.filter(matchesInstance) : [];
     return hits?.length ? [{ p, total, hits }] : [];
   });
-  const xlog = useQuery({
-    queryKey: ['xlog-settings', id],
-    queryFn: () => DefaultService.getXlogSettings({ projectId: id }),
-    enabled: !!id && allowed('settings_projects'),
-    retry: false,
-  });
   const [draft, setDraft] = useState<{
     id: string;
     displayName?: string;
     enabled?: boolean;
-    xlog?: boolean;
   }>();
   const changes = editProject && draft?.id === id ? draft : undefined;
   const value = {
@@ -94,23 +89,13 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
     displayName: changes?.displayName ?? current?.display_name ?? '',
     enabled: changes?.enabled ?? current?.enabled ?? false,
   };
-  const xlogEnabled = changes?.xlog ?? xlog.data?.enabled;
-  const projectChanged =
+  const dirty =
     !!current &&
     !!changes &&
     (value.displayName !== current.display_name || value.enabled !== current.enabled);
-  const xlogChanged = changes?.xlog !== undefined && changes.xlog !== xlog.data?.enabled;
-  const dirty = projectChanged || xlogChanged;
   const validation = dirty ? validateProject(value) : undefined;
   const save = useMutation({
-    mutationFn: async () => {
-      if (projectChanged) await DefaultService.updateProject({ projectId: id, requestBody: value });
-      if (xlogChanged)
-        await DefaultService.saveXlogSettings({
-          projectId: id,
-          requestBody: { enabled: !!xlogEnabled },
-        });
-    },
+    mutationFn: () => DefaultService.updateProject({ projectId: id, requestBody: value }),
     onSettled: async (_, error) => {
       await Promise.all(
         ['projects', 'dashboard', 'audit', 'connection', 'xlog-settings', 'instances'].map((key) =>
@@ -268,28 +253,6 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                         />
                       </Space>
                     </div>
-                    <div className="project-bar">
-                      <div>
-                        <strong>XLog 수집</strong>
-                        <small>웹소켓 연결 인스턴스 전체에 적용</small>
-                      </div>
-                      <Space>
-                        {xlog.isError
-                          ? '조회 실패'
-                          : !xlog.data
-                            ? ''
-                            : xlogEnabled
-                              ? '사용'
-                              : '미사용'}
-                        <Switch
-                          size="small"
-                          aria-label="XLog 수집"
-                          disabled={!editProject || !xlog.data || save.isPending}
-                          checked={!!xlogEnabled}
-                          onChange={(xlog) => setDraft({ ...changes, id, xlog })}
-                        />
-                      </Space>
-                    </div>
                   </div>
                 </div>
                 <ValidationAlert message={validation} />
@@ -311,7 +274,7 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                 )}
               </div>
             )}
-            {canReadInstances && (
+            {showInstances && (
               <PermissionContext.Provider value={{ ...permissions, canWrite: editInstance }}>
                 <header className="project-bar" role="group" aria-label="인스턴스 등록 작업">
                   <h3>
@@ -330,27 +293,38 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                 <QueryContent query={instances} empty={false}>
                   {!rows.length ? (
                     <p>등록된 인스턴스가 없습니다.</p>
-                  ) : locked ? (
+                  ) : locked || !canReadInstances ? (
                     <div className="monitor-mobile-instance-list">
                       {rows.map((i) => (
                         <div key={i.instance_id}>
                           <strong>{i.instance_id}</strong>
-                          <p>
-                            {i.display_name} · {i.environment || '환경 미지정'}
-                          </p>
-                          <p>{i.agent_base_url}</p>
-                          <p>
-                            폴링 {i.poll_interval_seconds}초 · API 자동 점검{' '}
-                            {i.api_checks_enabled ? '사용' : '사용 안 함'}
-                          </p>
-                          <p>
-                            {i.enabled ? (
-                              <StatusLabel status={i.collection_status ?? i.status} plain />
-                            ) : (
-                              '중지'
-                            )}{' '}
-                            {i.last_seen_at && formatDateTime(i.last_seen_at, false)}
-                          </p>
+                          {canReadInstances && (
+                            <>
+                              <p>
+                                {i.display_name} · {i.environment || '환경 미지정'}
+                              </p>
+                              <p>{i.agent_base_url}</p>
+                              <p>
+                                폴링 {i.poll_interval_seconds}초 · API 자동 점검{' '}
+                                {i.api_checks_enabled ? '사용' : '사용 안 함'}
+                              </p>
+                              <p>
+                                {i.enabled ? (
+                                  <StatusLabel status={i.collection_status ?? i.status} plain />
+                                ) : (
+                                  '중지'
+                                )}{' '}
+                                {i.last_seen_at && formatDateTime(i.last_seen_at, false)}
+                              </p>
+                            </>
+                          )}
+                          {allowed('settings_projects') && (
+                            <Button
+                              onClick={() => setXlog({ project: id, instance: i.instance_id })}
+                            >
+                              {locked ? 'XLog 수집 설정 보기' : 'XLog 수집 설정'}
+                            </Button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -363,6 +337,7 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                           <th>환경</th>
                           <th>수집 상태</th>
                           <th>최근 수집</th>
+                          {allowed('settings_projects') && <th>XLog 수집</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -396,10 +371,19 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                                 '중지'
                               )}
                             </td>
-                            <td>
-                              {i.last_seen_at ? formatDateTime(i.last_seen_at, false) : '—'}{' '}
-                              {editInstance && <RightOutlined />}
-                            </td>
+                            <td>{i.last_seen_at ? formatDateTime(i.last_seen_at, false) : '—'} </td>
+                            {allowed('settings_projects') && (
+                              <td>
+                                <Button
+                                  size="small"
+                                  className="instance-xlog"
+                                  aria-label={i.instance_id + ' XLog 수집 설정'}
+                                  onClick={() => setXlog({ project: id, instance: i.instance_id })}
+                                >
+                                  {i.xlog_enabled ? '사용' : '미사용'} · 설정
+                                </Button>
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -429,6 +413,9 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
           </section>
         )}
       </Surface>
+      {xlog && xlog.project === id && allowed('settings_projects') && (
+        <XlogSettingsDialog {...xlog} editable={editProject} onClose={() => setXlog(undefined)} />
+      )}
       {isAdmin && current && <RecentChanges key={id} project={current} instances={rows} />}
       {creating && isAdmin && !locked && (
         <ProjectRegistration

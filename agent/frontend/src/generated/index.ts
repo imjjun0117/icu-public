@@ -113,6 +113,6 @@ export type { UserPage } from './models/UserPage';
 export type { UserWrite } from './models/UserWrite';
 export type { XlogPage } from './models/XlogPage';
 export type { XlogRequest } from './models/XlogRequest';
-export type { XlogSettings } from './models/XlogSettings';
+export { XlogSettings } from './models/XlogSettings';
 
 export { DefaultService } from './services/DefaultService';

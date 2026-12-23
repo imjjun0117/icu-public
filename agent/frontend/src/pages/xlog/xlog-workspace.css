@@ -137,7 +137,8 @@
   gap: 8px;
 }
 .xl-search .ant-input-affix-wrapper,
-.xl-search .ant-btn {
+.xl-search .ant-btn,
+.xl-actions .xl-settings-button.ant-btn {
   border: 1px solid var(--line);
   box-shadow: none;
   border-radius: 6px;

@@ -9,7 +9,7 @@ const descriptions: Record<string, string> = {
   incidents: '장애 내역 및 처리 결과',
   projects: 'CPU, 메모리, JVM Heap, 디스크',
   api: 'API별 점검 결과와 요청·응답 내역',
-  xlog: '요청별 응답시간과 HTTP 상태 코드',
+  xlog: '요청별 응답시간, HTTP 상태 코드와 수집 설정',
   logs: '인스턴스별 실시간 로그',
   certificates: 'TLS 인증서 만료일과 점검 결과',
   notices: 'KISA 보안공지',

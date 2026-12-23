@@ -14,6 +14,7 @@ export type Instance = {
     host_name: string | null;
     agent_base_url: string;
     api_checks_enabled: boolean;
+    xlog_enabled?: boolean;
     poll_interval_seconds: number;
     enabled: boolean;
     status: Status;

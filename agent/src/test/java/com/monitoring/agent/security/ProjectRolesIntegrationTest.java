@@ -1,6 +1,12 @@
 package com.monitoring.agent.security;
 
+import com.monitoring.agent.transport.CollectorTransportHub;
+import java.util.Map;
 import java.util.Base64;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import static org.mockito.Mockito.*;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -360,32 +366,106 @@ class ProjectRolesIntegrationTest {
     }
 
     @Test
+    void instancePatternsReachOnlyTheConfiguredCollectorAfterSave() throws Exception {
+        var hub = context.getBean(CollectorTransportHub.class);
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var session = mock(WebSocketSession.class);
+        when(session.getId()).thenReturn("filter-test");
+        when(session.isOpen()).thenReturn(true);
+        when(session.getAttributes()).thenReturn(Map.of("instance","rbac-a/filter-test"));
+        var received = new java.util.concurrent.LinkedBlockingQueue<tools.jackson.databind.JsonNode>();
+        doAnswer(call -> {
+            var request = mapper.readTree(((TextMessage) call.getArgument(0)).getPayload());
+            hub.handleMessage(session, new TextMessage(mapper.writeValueAsString(Map.of(
+                    "type","result","id",request.get("id").asString(),
+                    "body",Map.of("xlog_filtering",true)))));
+            received.add(request.get("body"));
+            return null;
+        }).when(session).sendMessage(any());
+        db.update("""
+                insert into instances(project_id,instance_id,display_name,agent_base_url,
+                    token_ciphertext,token_iv,enabled,transport_mode)
+                values ('rbac-a','filter-test','Test','https://filter.example',
+                    decode('00','hex'),decode('00','hex'),true,'WSS')
+                """);
+        String url = "/api/v1/projects/rbac-a/instances/filter-test/xlog-settings";
+        try {
+            hub.afterConnectionEstablished(session);
+            assertFalse(received.poll(5, java.util.concurrent.TimeUnit.SECONDS).get("xlog_enabled").asBoolean());
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+                while (!"SUPPORTED".equals(hub.xlogSupport("rbac-a","filter-test"))) Thread.sleep(5);
+            });
+            mvc.perform(put(url).with(user("operator")).with(csrf())
+                            .contentType("application/json").content("""
+                                    {"enabled":true,"exclusions":["*.css","/res/*","*.css"],"keep_errors":true}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.exclusions.length()").value(2))
+                    .andExpect(jsonPath("$.support").value("SUPPORTED"));
+            var next = received.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue(next.get("xlog_keep_errors").asBoolean());
+            assertEquals("/res/*", next.get("xlog_exclusions").get(1).asString());
+            mvc.perform(get(url.replace("filter-test","dev")).with(user("operator")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.exclusions").isEmpty());
+        } finally {
+            hub.afterConnectionClosed(session, CloseStatus.NORMAL);
+            db.update("delete from instances where project_id='rbac-a' and instance_id='filter-test'");
+        }
+    }
+
+    @Test
+    void xlogMenuAloneAllowsInstanceSettingsWithinAssignedProjects() throws Exception {
+        db.update("update role_menu_permissions set can_read=false,can_write=false where role='OPERATOR' and menu_id like 'settings_%'");
+        String url = "/api/v1/projects/rbac-a/instances/dev/xlog-settings";
+        mvc.perform(get(url).with(user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.support").value("UNKNOWN"));
+        mvc.perform(put(url).with(user("viewer")).with(csrf())
+                        .contentType("application/json").content("{\"enabled\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url).with(user("operator")).with(csrf())
+                        .contentType("application/json").content("{\"enabled\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(put(url).with(user("operator")).with(csrf())
+                        .contentType("application/json")
+                        .content("{\"enabled\":true,\"exclusions\":[\"/login?password=123\"],\"keep_errors\":false}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(url).with(user("operator")).with(csrf())
+                        .contentType("application/json")
+                        .content("{\"enabled\":true,\"exclusions\":[\"*.css\"],\"keep_errors\":false}"))
+                .andExpect(status().isConflict());
+        mvc.perform(get(url.replace("rbac-a", "rbac-b")).with(user("operator")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void delegatedMenuUsageAllowsChangesAndRetainsProjectScope() throws Exception {
+        db.update("update role_menu_permissions set can_read=false,can_write=false where role='OPERATOR' and menu_id='xlog'");
         db.update("update role_menu_permissions set can_read = false, can_write = false where role = 'OPERATOR' and menu_id like 'settings_%'");
         assertFalse(new MenuAccess(db).menus("OPERATOR").stream()
                 .filter(menu -> menu.menuId().equals("settings"))
                 .findFirst().orElseThrow().canRead());
         mvc.perform(get("/api/v1/settings/thresholds").with(user("operator")))
                 .andExpect(status().isForbidden());
-        mvc.perform(put("/api/v1/projects/rbac-a/xlog-settings")
+        mvc.perform(put("/api/v1/projects/rbac-a/instances/dev/xlog-settings")
                         .with(user("operator")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isForbidden());
 
         db.update("update role_menu_permissions set can_read = true, can_write = false where role = 'OPERATOR' and menu_id = 'settings_projects'");
-        mvc.perform(get("/api/v1/projects/rbac-a/xlog-settings").with(user("operator")))
+        mvc.perform(get("/api/v1/projects/rbac-a/instances/dev/xlog-settings").with(user("operator")))
                 .andExpect(status().isOk());
-        mvc.perform(put("/api/v1/projects/rbac-a/xlog-settings")
+        mvc.perform(put("/api/v1/projects/rbac-a/instances/dev/xlog-settings")
                         .with(user("operator")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isOk());
-        mvc.perform(put("/api/v1/projects/rbac-b/xlog-settings")
+        mvc.perform(put("/api/v1/projects/rbac-b/instances/dev/xlog-settings")
                         .with(user("operator")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isForbidden());
 
         db.update("update role_menu_permissions set can_read = false where role = 'OPERATOR' and menu_id = 'settings_projects'");
-        mvc.perform(put("/api/v1/projects/rbac-a/xlog-settings")
+        mvc.perform(put("/api/v1/projects/rbac-a/instances/dev/xlog-settings")
                         .with(user("operator")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isForbidden());
@@ -422,7 +502,7 @@ class ProjectRolesIntegrationTest {
                         """,
                         Boolean.class));
         mvc.perform(
-                        put("/api/v1/projects/rbac-a/xlog-settings")
+                        put("/api/v1/projects/rbac-a/instances/dev/xlog-settings")
                                 .with(user("operator"))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -561,7 +641,7 @@ class ProjectRolesIntegrationTest {
     @Test
     void xlogQueriesAggregateOnlyAllowedScopeAndHonorFiltersAndMenuRevocation() throws Exception {
         db.update("delete from collector_events where project_id in ('rbac-a','rbac-b')");
-        db.update("update projects set xlog_enabled=true where project_id='rbac-a'");
+        db.update("update instances set xlog_enabled=true where project_id='rbac-a'");
         for (String project : List.of("rbac-a", "rbac-b")) {
             for (int status : List.of(200, 500)) {
                 db.update(
@@ -757,7 +837,7 @@ class ProjectRolesIntegrationTest {
             mvc.perform(get(root + "/events").param("kind", "LOG").with(user("operator")))
                     .andExpect(status().isOk());
             mvc.perform(
-                            put("/api/v1/projects/rbac-a/xlog-settings")
+                            put("/api/v1/projects/rbac-a/instances/dev/xlog-settings")
                                     .with(user("operator"))
                                     .with(csrf())
                                     .contentType("application/json")
@@ -766,7 +846,7 @@ class ProjectRolesIntegrationTest {
                     .andExpect(jsonPath("$.enabled").value(true));
             assertTrue(
                     db.queryForObject(
-                            "select exists(select 1 from audit_log where entity_type='projects' and after_values->>'xlog_enabled'='true')",
+                            "select exists(select 1 from audit_log where entity_type='instances' and after_values->>'xlog_enabled'='true')",
                             Boolean.class));
             mvc.perform(post(root + "/connection/stop").with(user("operator")).with(csrf()))
                     .andExpect(status().isOk())
@@ -781,7 +861,7 @@ class ProjectRolesIntegrationTest {
         } finally {
             db.update(
                     "update instances set enabled=false,transport_mode='NONE' where project_id='rbac-a' and instance_id='dev'");
-            db.update("update projects set xlog_enabled=false where project_id='rbac-a'");
+            db.update("update instances set xlog_enabled=false where project_id='rbac-a'");
         }
     }
 

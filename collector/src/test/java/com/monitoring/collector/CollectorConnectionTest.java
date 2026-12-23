@@ -49,7 +49,9 @@ public class CollectorConnectionTest {
                     "{\"id\":\""
                             + configureId
                             + "\",\"endpoint\":\"configure\","
-                            + "\"body\":{\"xlog_enabled\":true,\"interval_seconds\":60}}");
+                            + "\"body\":{\"xlog_enabled\":true,\"interval_seconds\":60,"
+                            + "\"xlog_exclusions\":[\"*.css\",\"/site/*/images/*\",\"/check\",\"*/health\"],"
+                            + "\"xlog_keep_errors\":true}}");
             JsonObject configured;
             try {
                 configured = server.result(configureId);
@@ -57,6 +59,15 @@ public class CollectorConnectionTest {
                 throw new AssertionError(collector.status().toString(), failed);
             }
             assertTrue(configured.getAsJsonObject("body").get("xlog_enabled").getAsBoolean());
+            assertTrue(configured.getAsJsonObject("body").get("xlog_filtering").getAsBoolean());
+            assertTrue(collector.excludeXlog("/a/b/main.css", 200));
+            assertTrue(collector.excludeXlog("/site/a/b/images/c/d.jpg", 302));
+            assertTrue(collector.excludeXlog("/health", 200));
+            assertTrue(collector.excludeXlog("/check", 200));
+            assertFalse(collector.excludeXlog("/check/other", 200));
+            assertFalse(collector.excludeXlog("/main.css.map", 200));
+            assertFalse(collector.excludeXlog("/main.css", 404));
+            assertFalse(collector.excludeXlog("/main.css", 500));
             long generation = collector.xlogGeneration();
             // 폐기 없는 첫 전송을 먼저 수신해 생산·전송 스레드의 실행 순서 차이 재현
             collector.record(

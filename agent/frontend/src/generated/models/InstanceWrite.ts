@@ -18,5 +18,6 @@ export type InstanceWrite = {
     apiChecksEnabled: boolean;
     pollIntervalSeconds: number;
     enabled: boolean;
+    xlogEnabled?: boolean;
 };
 

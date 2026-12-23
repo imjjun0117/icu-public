@@ -38,7 +38,7 @@ function show() {
     </MemoryRouter>,
   );
 }
-test('project form preserves registration and the table retains XLog toggle and deletion confirmation', async () => {
+test('project form preserves registration and deletion without writing XLog settings', async () => {
   show();
   expect(await screen.findByText('alpha')).toBeVisible();
   expect(screen.getByRole('table', { name: '프로젝트 설정' })).toBeInTheDocument();

@@ -140,6 +140,8 @@ test('failed registration keeps the draft, but cancel and reopen starts clean', 
   const register = await screen.findByRole('button', { name: '인스턴스 등록' });
   await waitFor(() => expect(register).toBeEnabled());
   fireEvent.click(register);
+  expect(screen.getByRole('switch', { name: 'XLog 수집' })).not.toBeChecked();
+  fireEvent.click(screen.getByRole('switch', { name: 'XLog 수집' }));
   fireEvent.change(screen.getByRole('textbox', { name: '인스턴스 ID' }), {
     target: { value: 'new-instance' },
   });
@@ -156,7 +158,7 @@ test('failed registration keeps the draft, but cancel and reopen starts clean', 
   await waitFor(() =>
     expect(createInstance).toHaveBeenCalledWith(
       'alpha',
-      expect.objectContaining({ instanceId: 'new-instance' }),
+      expect.objectContaining({ instanceId: 'new-instance', xlogEnabled: true }),
     ),
   );
   expect(
@@ -225,7 +227,12 @@ test('mobile instance cards retain configuration and expose no mutation actions'
     expect(screen.getByText('Dev · development')).toBeVisible();
     expect(screen.getByText('폴링 30초 · API 자동 점검 사용 안 함')).toBeVisible();
     expect(screen.getByText(/모바일에서는 조회만 지원/)).toBeVisible();
-    expect(within(list as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(list as HTMLElement).getByRole('button', { name: 'XLog 수집 설정 보기' }),
+    );
+    const modal = within(await screen.findByRole('dialog'));
+    expect(await modal.findByRole('switch', { name: 'XLog 수집' })).toBeDisabled();
+    expect(modal.queryByRole('button', { name: '저장' })).not.toBeInTheDocument();
   } finally {
     breakpoint.mockRestore();
   }

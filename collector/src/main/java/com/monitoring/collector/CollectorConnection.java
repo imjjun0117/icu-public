@@ -52,6 +52,8 @@ public final class CollectorConnection {
     private long nextXlog;
     private volatile String state = "IDLE";
     private volatile boolean xlogEnabled;
+    private volatile List<String[]> xlogExclusions = Collections.emptyList();
+    private volatile boolean xlogKeepErrors;
     private volatile WebSocket socket;
     private volatile ScheduledExecutorService timer;
     private volatile ThreadPoolExecutor commands;
@@ -270,6 +272,18 @@ public final class CollectorConnection {
                     if (socket != expected) {
                         return;
                     }
+                    List<String[]> exclusions = new ArrayList<String[]>();
+                    if (body.has("xlog_exclusions")) {
+                        for (JsonElement item : body.getAsJsonArray("xlog_exclusions")) {
+                            String pattern = item.getAsString();
+                            if (exclusions.size() >= 100 || pattern.isEmpty() || pattern.length() > 512) {
+                                throw new IllegalArgumentException("INVALID_XLOG_PATTERN");
+                            }
+                            exclusions.add(pattern.split("\\*", -1));
+                        }
+                    }
+                    xlogExclusions = exclusions;
+                    xlogKeepErrors = body.has("xlog_keep_errors") && body.get("xlog_keep_errors").getAsBoolean();
                     xlogEnabled = body.get("xlog_enabled").getAsBoolean();
                     xlogGeneration++;
                     intervalSeconds =
@@ -468,6 +482,38 @@ public final class CollectorConnection {
         return xlogEnabled && "CONNECTED".equals(state);
     }
 
+    public boolean excludeXlog(String path, int status) {
+        if (xlogKeepErrors && status >= 400 && status < 600) {
+            return false;
+        }
+        for (String[] parts : xlogExclusions) {
+            if (matchesPath(path, parts)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // *만 와일드카드로 취급하며 요청마다 정규식을 만들거나 경로를 분해하지 않는다.
+    static boolean matchesPath(String path, String[] parts) {
+        if (parts.length == 1) {
+            return path.equals(parts[0]);
+        }
+        String suffix = parts[parts.length - 1];
+        if (!path.startsWith(parts[0]) || !path.endsWith(suffix)) {
+            return false;
+        }
+        int offset = parts[0].length();
+        for (int i = 1; i < parts.length - 1; i++) {
+            int found = path.indexOf(parts[i], offset);
+            if (found < 0) {
+                return false;
+            }
+            offset = found + parts[i].length();
+        }
+        return offset <= path.length() - suffix.length();
+    }
+
     public long xlogGeneration() {
         return xlogGeneration;
     }
@@ -486,6 +532,7 @@ public final class CollectorConnection {
             result.put("ip_blocking", Boolean.TRUE);
         }
         result.put("xlog_enabled", Boolean.valueOf(isXlogEnabled()));
+        result.put("xlog_filtering", Boolean.TRUE);
         result.put("queue_size", Integer.valueOf(xlogs.size()));
         result.put("connected_at", Long.valueOf(connectedAt));
         return result;

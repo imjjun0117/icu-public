@@ -29,21 +29,24 @@ test('dense error plots retain every request and restore normal marker size when
     },
   );
   const now = Date.now();
-  const items = Array.from({ length: 3001 }, (_, index) => ({
+  const items = Array.from({ length: 10_001 }, (_, index) => ({
     id: index + 1,
     project_id: 'sample',
     instance_id: 'prod',
     project_name: 'Sample',
     instance_name: 'Prod',
     received_at: new Date(now).toISOString(),
-    payload: { started_at: now - index, duration_ms: 80, method: 'GET', path: '/', status: 500 },
+    payload: { started_at: now - index, duration_ms: 0, method: 'GET', path: '/', status: 500 },
   }));
   const choose = () => {};
   const view = render(<XlogChart items={items} onSelect={choose} />);
   await waitFor(() => expect(setOption.mock.calls.some(([value]) => value.baseOption)).toBe(true));
   const initial = setOption.mock.calls.find(([value]) => value.baseOption)![0].baseOption;
-  expect(initial.series[1]).toMatchObject({ large: true, progressive: 0, symbolSize: 4 });
-  expect(initial.series[1].data).toHaveLength(3001);
+  expect(initial.series[1]).toMatchObject({ large: true, progressive: 0, symbolSize: 3 });
+  expect(initial.series[1].data).toHaveLength(items.length);
+  expect(initial.series[1].data[0].value).toEqual([now, 1]);
+  view.rerender(<XlogChart items={items.slice(0, 3001)} onSelect={choose} />);
+  expect(setOption.mock.calls.at(-1)![0].series[1].symbolSize).toBe(4);
   view.rerender(<XlogChart items={items.slice(0, 1)} onSelect={choose} />);
   expect(setOption.mock.calls.at(-1)![0].series[1].symbolSize).toBe(6);
   expect(setOption.mock.calls.at(-1)![0].series[1].data[0].item.id).toBe(1);
@@ -54,6 +57,46 @@ test('dense error plots retain every request and restore normal marker size when
   );
   view.rerender(<XlogChart compact items={items.slice(0, 100)} onSelect={choose} />);
   expect(setOption.mock.calls.at(-1)![0].series[1].symbolSize).toBe(5);
+});
+
+test('zoom sizes markers by visible requests and restores the dense plot on reset', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const now = Date.now();
+  const items = Array.from({ length: 12_000 }, (_, id) => ({
+    id,
+    payload: { started_at: now - id * 1000, duration_ms: 0, status: 404 },
+  }));
+  const props = { items, compact: true, onSelect: vi.fn() };
+  const view = render(<XlogChart {...props} />);
+  await waitFor(() => expect(setOption).toHaveBeenCalled());
+  const initial = setOption.mock.calls.find(([value]) => value.baseOption)![0].baseOption;
+  const label = initial.xAxis.axisLabel.formatter;
+  expect(initial.series[1].symbolSize).toBe(3);
+  for (const [seconds, size] of [
+    [10500, 3],
+    [4000, 4],
+    [500, 6],
+    [100, 8],
+    [5, 10],
+  ]) {
+    view.rerender(<XlogChart {...props} zoom={{ start: now - seconds * 1000, end: now }} />);
+    const errors = setOption.mock.calls.at(-1)![0].series[1];
+    expect(errors.symbolSize).toBe(size);
+    expect(errors.data).toHaveLength(items.length);
+  }
+  expect(label(now)).toMatch(/^\d\d:\d\d:\d\d$/);
+  expect(label(now)).not.toBe(label(now - 1000));
+  view.rerender(<XlogChart {...props} zoom={{ start: now - 1000, end: now }} />);
+  expect(label(now)).not.toBe(label(now - 100));
+  view.rerender(<XlogChart {...props} />);
+  expect(setOption.mock.calls.at(-1)![0].series[1].symbolSize).toBe(3);
+  expect(label(now)).toMatch(/^\d\d:\d\d$/);
 });
 
 test('user zoom keeps absolute start and end across new records and polling, without feedback', async () => {

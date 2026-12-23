@@ -95,6 +95,10 @@ public class MenuAccess {
                     .anyMatch(menu -> menu.canRead() && !"notices".equals(menu.menuId())
                             && !menu.menuId().startsWith("nav_"));
         }
+        if (path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/xlog-settings$")) {
+            return granted(permissions, "xlog", write)
+                    || granted(permissions, "settings_projects", write);
+        }
         String menu = menuFor(path, write);
         if (menu == null) {
             return false;
@@ -127,9 +131,7 @@ public class MenuAccess {
         if (write && path.startsWith("/api/v1/certificates") && !path.endsWith("/check")) {
             return "settings_certificates";
         }
-        if (write
-                && (path.matches("^/api/v1/projects(?:/[^/]+)?$")
-                        || path.matches("^/api/v1/projects/[^/]+/xlog-settings$"))) {
+        if (write && path.matches("^/api/v1/projects(?:/[^/]+)?$")) {
             return "settings_projects";
         }
         if (write

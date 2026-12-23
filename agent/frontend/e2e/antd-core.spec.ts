@@ -482,14 +482,16 @@ test('dashboard prioritizes incidents, two-row summary, DB pool, and resource ch
   // 격리된 샘플 프로젝트에서 실제 설정 API를 통해 빈 XLog 패널도 검증
   await waitForRequests(page);
   await page.goto('/settings/projects?project=sample-a');
+  const openSettings=page.getByRole('button',{name:'local-01 XLog 수집 설정'});
   const xlog=page.getByRole('switch',{name:'XLog 수집'});
   const enabled = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname === '/api/v1/projects/sample-a/xlog-settings' &&
+      new URL(response.url()).pathname === '/api/v1/projects/sample-a/instances/local-01/xlog-settings' &&
       response.request().method() === 'PUT',
   );
+  await openSettings.click();
   await xlog.click();
-    await page.getByRole('button',{name:'저장',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
   expect((await enabled).status()).toBe(200);
   try {
     await waitForRequests(page);
@@ -566,14 +568,16 @@ test('dashboard prioritizes incidents, two-row summary, DB pool, and resource ch
     await page.goto('/settings/projects?project=sample-a');
     const disabled = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === '/api/v1/projects/sample-a/xlog-settings' &&
+        new URL(response.url()).pathname === '/api/v1/projects/sample-a/instances/local-01/xlog-settings' &&
         response.request().method() === 'PUT',
     );
+    await openSettings.click();
     await xlog.click();
-    await page.getByRole('button',{name:'저장',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
     expect((await disabled).status()).toBe(200);
     await waitForRequests(page);
     await page.reload();
+    await openSettings.click();
     await expect(xlog).toBeEnabled();
     await expect(xlog).not.toBeChecked();
   }

@@ -4,6 +4,7 @@ import { getInstances } from '../../api';
 import { useSearchParams } from 'react-router-dom';
 import {
   ClockCircleOutlined,
+  SettingOutlined,
   FullscreenOutlined,
   FullscreenExitOutlined,
   ReloadOutlined,
@@ -23,6 +24,7 @@ import {
 } from '../../components/ui';
 import { useXlog, useXlogPage, type XlogPoint } from '../../hooks/useXlog';
 import XlogChart, { type XlogItem, type XlogZoom } from '../../components/xlog/XlogChart';
+import XlogSettingsDialog from '../../components/xlog/XlogSettingsDialog';
 import XlogRequestDialog from '../../components/xlog/XlogRequestDialog';
 import XlogIpBlocks, { type IpBlockTarget } from '../../components/xlog/XlogIpBlocks';
 import { formatRequestTime } from '../../components/xlog/xlogTime';
@@ -71,7 +73,8 @@ function WorkspaceBody({
   instance: string;
   minutes: number;
 }) {
-  const { isAdmin } = usePermissions();
+  const { isAdmin, canWrite } = usePermissions();
+  const [configuring, configure] = useState(false);
   const [params, setParams] = useSearchParams();
   const tab =
     params.get('errorsOnly') === 'true'
@@ -297,6 +300,14 @@ function WorkspaceBody({
             >
               <ReloadOutlined />
             </button>
+            <Button
+              className="xl-settings-button"
+              aria-label="수집 설정"
+              icon={<SettingOutlined />}
+              onClick={() => configure(true)}
+            >
+              수집 설정
+            </Button>
           </div>
         </div>
         {dots.length ? (
@@ -446,6 +457,14 @@ function WorkspaceBody({
           />
         </footer>
       </section>
+      {configuring && (
+        <XlogSettingsDialog
+          project={project}
+          instance={instance}
+          editable={canWrite}
+          onClose={() => configure(false)}
+        />
+      )}
       {selected && (
         <XlogRequestDialog
           selected={selected}

@@ -102,5 +102,6 @@ public final class ProjectController {
             String token,
             Boolean apiChecksEnabled,
             Integer pollIntervalSeconds,
-            Boolean enabled) {}
+            Boolean enabled,
+            Boolean xlogEnabled) {}
 }

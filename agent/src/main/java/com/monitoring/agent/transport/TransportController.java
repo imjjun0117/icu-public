@@ -5,6 +5,8 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
@@ -23,60 +25,75 @@ public final class TransportController {
         this.json = json;
     }
 
-    @GetMapping("/xlog-settings")
-    public Map<String, Object> xlog(@PathVariable("projectId") String projectId) {
-        var rows =
-                db.queryForList(
-                        """
-                select
-                    xlog_enabled as enabled
-                from projects
-                where project_id = ?
-                """,
-                        projectId);
+    @GetMapping("/instances/{instanceId}/xlog-settings")
+    public Map<String, Object> xlog(
+            @PathVariable("projectId") String projectId,
+            @PathVariable("instanceId") String instanceId) {
+        var rows = db.queryForList(
+                """
+                select i.xlog_enabled as enabled, i.xlog_exclusions::text as exclusions,
+                    i.xlog_keep_errors as keep_errors, p.display_name as project_name,
+                    i.display_name as instance_name
+                from instances i join projects p using(project_id)
+                where project_id = ? and instance_id = ?
+                """, projectId, instanceId);
         if (rows.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "INSTANCE_NOT_FOUND");
         }
-        return rows.getFirst();
+        var row = rows.getFirst();
+        row.put("exclusions", json.readTree(row.get("exclusions").toString()));
+        row.put("support", hub.xlogSupport(projectId, instanceId));
+        return row;
     }
 
-    @PutMapping("/xlog-settings")
+    @PutMapping("/instances/{instanceId}/xlog-settings")
     public Map<String, Object> xlog(
-            @PathVariable("projectId") String projectId, @RequestBody XlogSettings value) {
+            @PathVariable("projectId") String projectId,
+            @PathVariable("instanceId") String instanceId,
+            @RequestBody XlogSettings value) {
         if (value.enabled == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ENABLED_REQUIRED");
         }
-        if (db.update(
-                        """
-                update projects
-                set xlog_enabled = ?
-                    ,updated_at = now()
-                where project_id = ?
-                """,
-                        value.enabled,
-                        projectId)
-                == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND");
-        }
-        for (var row :
-                db.queryForList(
-                        """
-                select
-                    instance_id
-                from instances
-                where project_id = ?
-                    and enabled
-                """,
-                        projectId)) {
-            String instance = row.get("instance_id").toString();
-            try {
-                hub.configure(projectId, instance);
-            } catch (Exception failed) {
-                // 설정 전달 실패 시 기존 수집을 종료하고 다음 수동 연결부터 적용
-                hub.stop(projectId, instance);
+        String exclusions = null;
+        if (value.exclusions != null || value.keep_errors != null) {
+            if (value.exclusions == null || value.keep_errors == null
+                    || value.exclusions.size() > 100
+                    || value.exclusions.stream().anyMatch(TransportController::invalidPattern)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_PATTERN");
+            }
+            exclusions = json.writeValueAsString(value.exclusions.stream().distinct().toList());
+            // 기존 Collector의 configure 메시지 상한은 16 KiB다.
+            if (exclusions.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 12000) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "XLOG_PATTERNS_TOO_LARGE");
+            }
+            if (!"SUPPORTED".equals(hub.xlogSupport(projectId, instanceId))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "XLOG_FILTER_UNAVAILABLE");
             }
         }
-        return xlog(projectId);
+        if (db.update(
+                """
+                update instances set xlog_enabled = ?,
+                    xlog_exclusions = coalesce(?::jsonb, xlog_exclusions),
+                    xlog_keep_errors = coalesce(?, xlog_keep_errors), updated_at = now()
+                where project_id = ? and instance_id = ?
+                """, value.enabled, exclusions, value.keep_errors, projectId, instanceId) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "INSTANCE_NOT_FOUND");
+        }
+        // 감사 기록까지 커밋된 설정만 연결 중인 Collector에 전달한다.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                hub.refreshXlog(projectId, instanceId);
+            }
+        });
+        return xlog(projectId, instanceId);
+    }
+
+    private static boolean invalidPattern(String pattern) {
+        return pattern == null || pattern.isEmpty() || pattern.length() > 512
+                || !(pattern.startsWith("/") || pattern.startsWith("*"))
+                || pattern.contains("?") || pattern.contains("#")
+                || pattern.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c));
     }
 
     @GetMapping("/instances/{instanceId}/connection")
@@ -145,6 +162,6 @@ public final class TransportController {
         return Map.of("items", items);
     }
 
-    public record XlogSettings(Boolean enabled) {}
+    public record XlogSettings(Boolean enabled, List<String> exclusions, Boolean keep_errors) {}
 
 }

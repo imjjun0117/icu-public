@@ -168,10 +168,7 @@
 .project-options > div {
   display: grid;
   gap: 12px;
-  grid-template-rows: 1fr 1fr;
-}
-.project-options .project-bar + .project-bar {
-  border-top: 1px solid var(--line);
+  align-content: center;
 }
 .project-editor .project-actions {
   margin-top: 16px;
@@ -207,9 +204,28 @@
   color: var(--muted);
   font-size: 11px;
 }
-.project-detail .anticon-right {
-  font-size: 10px;
-  margin-left: 6px;
+.project-detail .instance-xlog.ant-btn {
+  position: relative;
+  z-index: 1;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: none;
+  font-size: 12px;
+}
+.project-detail table:has(.instance-xlog) :is(td, th):nth-child(1) {
+  width: 19%;
+}
+.project-detail table:has(.instance-xlog) :is(td, th):nth-child(2) {
+  width: 18%;
+}
+.project-detail table:has(.instance-xlog) :is(td, th):nth-child(5) {
+  width: 21%;
+  font-size: 11px;
+  color: var(--muted);
+}
+.project-detail table:has(.instance-xlog) :is(td, th):last-child {
+  width: 105px;
 }
 .project-management .project-history {
   flex: none;
@@ -310,9 +326,6 @@
   }
   .project-detail :is(th, td):last-child {
     width: 26%;
-  }
-  .project-detail .anticon-right {
-    display: none;
   }
   .project-options {
     gap: 14px;

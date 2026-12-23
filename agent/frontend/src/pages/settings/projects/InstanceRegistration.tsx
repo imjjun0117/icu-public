@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Input } from '../../../components/ui';
+import { Input, Switch } from '../../../components/ui';
 import { createInstance } from '../../../api';
 import type { InstanceWrite } from '../../../generated';
 import { BooleanSelect, LabeledField, NumberInput, SecretInput, SettingsDialog } from '../forms';
@@ -139,6 +139,14 @@ export function InstanceRegistration({
         help="등록 후 인스턴스를 열어 수집을 시작할 수 있습니다."
         onChange={(enabled) => setValue({ ...value, enabled })}
       />
+      <LabeledField id="create-xlog" label="XLog 수집">
+        <Switch
+          id="create-xlog"
+          aria-label="XLog 수집"
+          checked={value.xlogEnabled ?? false}
+          onChange={(xlogEnabled) => setValue({ ...value, xlogEnabled })}
+        />
+      </LabeledField>
       <p className="monitor-form-note">
         {projectId}에 등록합니다. 토큰은 저장 후 다시 표시하지 않습니다.
       </p>

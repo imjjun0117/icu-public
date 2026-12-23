@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { DefaultService } from '../../generated';
 import type { XlogPoint } from '../../hooks/useXlog';
 import { Modal } from 'antd';
+import { usePermissions } from '../PermissionContext';
+import XlogSettingsDialog from './XlogSettingsDialog';
 import { Button, FactList } from '../ui';
 import type { XlogItem } from './XlogChart';
 import { formatRequestDateTime } from './xlogTime';
@@ -23,6 +25,11 @@ export default function XlogRequestDialog({
   onBlock?: (item: XlogItem) => void;
   onFilterIp?: (ip: string) => void;
 }) {
+  const { isAdmin, role, menus } = usePermissions();
+  const canExclude =
+    isAdmin ||
+    (role === 'OPERATOR' && menus?.some((m) => m.menuId === 'xlog' && m.canRead && m.canWrite));
+  const [exclude, setExclude] = useState(false);
   const [open, setOpen] = useState(true);
   const full = 'project_id' in point ? point : undefined;
   const detail = useQuery({
@@ -34,6 +41,16 @@ export default function XlogRequestDialog({
   });
   const selected = full ?? detail.data?.find((row) => row.id === point.id);
   const ip = selected?.payload.client_ip;
+  if (exclude && selected && canExclude)
+    return (
+      <XlogSettingsDialog
+        project={selected.project_id}
+        instance={selected.instance_id}
+        requestPath={selected.payload.path}
+        editable
+        onClose={onClose}
+      />
+    );
   return (
     <Modal
       open={open}
@@ -48,6 +65,7 @@ export default function XlogRequestDialog({
       onCancel={() => setOpen(false)}
       footer={
         <>
+          {selected && canExclude && <Button onClick={() => setExclude(true)}>수집 제외</Button>}
           {selected && onBlock && ip && (
             <Button onClick={() => onBlock(selected)}>IP 차단 관리</Button>
           )}

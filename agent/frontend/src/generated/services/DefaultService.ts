@@ -401,14 +401,17 @@ export class DefaultService {
      * @throws ApiError
      */
     public static getXlogSettings({
+        instanceId,
         projectId,
     }: {
+        instanceId: string,
         projectId: string,
     }): CancelablePromise<XlogSettings> {
         return __request(OpenAPI, {
             method: 'GET',
-            url: '/projects/{projectId}/xlog-settings',
+            url: '/projects/{projectId}/instances/{instanceId}/xlog-settings',
             path: {
+                'instanceId': instanceId,
                 'projectId': projectId,
             },
             errors: {
@@ -422,16 +425,19 @@ export class DefaultService {
      * @throws ApiError
      */
     public static saveXlogSettings({
+        instanceId,
         projectId,
         requestBody,
     }: {
+        instanceId: string,
         projectId: string,
         requestBody: XlogSettings,
     }): CancelablePromise<XlogSettings> {
         return __request(OpenAPI, {
             method: 'PUT',
-            url: '/projects/{projectId}/xlog-settings',
+            url: '/projects/{projectId}/instances/{instanceId}/xlog-settings',
             path: {
+                'instanceId': instanceId,
                 'projectId': projectId,
             },
             body: requestBody,

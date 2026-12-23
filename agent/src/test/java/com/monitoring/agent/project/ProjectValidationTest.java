@@ -146,6 +146,6 @@ class ProjectValidationTest {
 
     private ProjectController.Instance instance(String token, int poll) {
         return new ProjectController.Instance(
-                "local-01", "Local", null, "https://agent.example", token, false, poll, true);
+                "local-01", "Local", null, "https://agent.example", token, false, poll, true, false);
     }
 }

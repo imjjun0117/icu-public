@@ -203,7 +203,7 @@ class CollectorTransportHubTest {
         when(session.getAttributes()).thenReturn(Map.of("instance", "sample/prod"));
         when(session.getId()).thenReturn("ip-block-test");
         when(session.isOpen()).thenReturn(true);
-        when(db.queryForList(contains("p.xlog_enabled"), eq("sample"), eq("prod")))
+        when(db.queryForList(contains("from instances i"), eq("sample"), eq("prod")))
                 .thenReturn(List.of(Map.of("xlog_enabled", false, "poll_interval_seconds", 60,
                         "transport_mode", "WSS")));
         when(db.queryForList(contains("i.ip_block_revision <> ?"), eq("sample"), eq("prod"), eq(-1L)))
@@ -212,7 +212,7 @@ class CollectorTransportHubTest {
         doAnswer(invocation -> {
             var request = json.readTree(((TextMessage) invocation.getArgument(0)).getPayload());
             Map<String, ?> response = "configure".equals(request.path("endpoint").asString())
-                    ? Map.of("ip_blocking", true) : Map.of("applied", true);
+                    ? Map.of("ip_blocking", true, "xlog_filtering", true) : Map.of("applied", true);
             hub.handleTextMessage(session, new TextMessage(json.writeValueAsString(
                     Map.of("type", "result", "id", request.path("id").asString(), "body", response))));
             if ("ip-blocks".equals(request.path("endpoint").asString())) {
@@ -224,6 +224,7 @@ class CollectorTransportHubTest {
             hub.afterConnectionEstablished(session);
             hub.configure("sample", "prod");
             assertTrue(hub.ipBlockingAvailable("sample", "prod"));
+            assertEquals("SUPPORTED", hub.xlogSupport("sample", "prod"));
             assertFalse(hub.ipBlocksApplied("sample", "prod", 1));
             hub.syncIpBlocks();
             assertEquals("203.0.113.7", delivered.poll(3, TimeUnit.SECONDS));

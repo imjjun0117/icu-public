@@ -83,7 +83,7 @@ final class ProjectQuery {
         String base =
                 """
             select i.project_id,i.instance_id,i.display_name,i.environment,i.host_name,
-              i.agent_base_url,i.api_checks_enabled,i.poll_interval_seconds,i.enabled,
+              i.agent_base_url,i.api_checks_enabled,i.poll_interval_seconds,i.enabled,i.xlog_enabled,
               i.last_seen_at,l.system_cpu_ratio,
               case when l.heap_max_bytes>0
                 then l.heap_used_bytes::numeric/l.heap_max_bytes end heap_ratio,

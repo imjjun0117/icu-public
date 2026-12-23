@@ -70,7 +70,7 @@ cd icu-public
 1. **설정 → 프로젝트 관리**에서 프로젝트와 인스턴스를 등록합니다.
 2. 웹 애플리케이션에 Collector JAR을 추가하고 [연결 정보](docs/collector-wss-deployment.md#properties-작성)를 설정합니다. XLog를 쓰려면 [web.xml에 필터](docs/collector-wss-deployment.md#webxml-변경)도 등록합니다.
 3. [접속 허용 목록](config/agent-allowlist.json)에 수집 대상 주소를 추가합니다.
-4. 애플리케이션 배포 후 해당 인스턴스에서 **연결 시작**을 누릅니다. XLog 수집은 프로젝트별로 켭니다.
+4. 애플리케이션 배포 후 해당 인스턴스에서 **연결 시작**을 누릅니다. XLog 수집은 인스턴스별로 켭니다.
 
 [Collector SDK 적용 가이드](docs/agent-integration.md)
 

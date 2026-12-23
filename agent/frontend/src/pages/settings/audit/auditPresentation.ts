@@ -60,6 +60,8 @@ export const fields: Record<string, string> = {
   description: '설명',
   enabled: '사용',
   xlog_enabled: 'XLog 수집',
+  xlog_exclusions: '수집 제외 패턴',
+  xlog_keep_errors: '오류 요청 수집',
   display_name: '표시명',
   monitoring_enabled: '점검 사용',
   automatic_enabled: '자동 실행',

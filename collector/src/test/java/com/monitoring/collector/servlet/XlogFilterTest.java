@@ -150,11 +150,21 @@ public class XlogFilterTest {
                                 return context;
                             }
                         }));
+        final Map<String, Object> attributes = new java.util.HashMap<String, Object>();
         HttpServletRequest request =
                 proxy(
                         HttpServletRequest.class,
                         new InvocationHandler() {
                             public Object invoke(Object object, Method method, Object[] args) {
+                                if ("getAttribute".equals(method.getName())) {
+                                    return attributes.get(args[0]);
+                                }
+                                if ("setAttribute".equals(method.getName())) {
+                                    return attributes.put((String) args[0], args[1]);
+                                }
+                                if ("removeAttribute".equals(method.getName())) {
+                                    return attributes.remove(args[0]);
+                                }
                                 if ("getRequestURI".equals(method.getName())) {
                                     return "/sample";
                                 }
@@ -217,10 +227,39 @@ public class XlogFilterTest {
             assertEquals(200, event.get("status"));
             assertEquals("GET", event.get("method"));
             assertTrue(((Long) event.get("duration_ms")) >= 0);
+
+            XlogRequestListener listener = new XlogRequestListener();
+            ServletRequestEvent lifecycle = new ServletRequestEvent(context, request);
+            FilterChain missing =
+                    new FilterChain() {
+                        public void doFilter(ServletRequest req, ServletResponse res) {
+                            ((HttpServletResponse) res).setStatus(404);
+                        }
+                    };
+            for (int status : new int[] {200, 302, 404, 500}) {
+                listener.requestInitialized(lifecycle);
+                filter.doFilter(request, response, missing);
+                assertTrue(queue(connection).isEmpty());
+                response.setStatus(status);
+                listener.requestDestroyed(lifecycle);
+                listener.requestDestroyed(lifecycle);
+                assertEquals(1, queue(connection).size());
+                Map<String, Object> result = queue(connection).poll();
+                assertEquals(status, result.get("status"));
+                assertEquals("/sample", result.get("path"));
+                assertTrue(attributes.isEmpty());
+            }
             field("blockedIps").set(connection, java.util.Collections.singleton("203.0.113.7"));
             filter.doFilter(request, response, chain);
             assertEquals(403, queue(connection).poll().get("status"));
             assertEquals(2, applicationCalls.get());
+            field("xlogExclusions").set(connection, java.util.Collections.singletonList(new String[] {"", ""}));
+            filter.doFilter(request, response, chain);
+            assertEquals(403, finalStatus.get());
+            assertTrue(queue(connection).isEmpty());
+            field("xlogKeepErrors").set(connection, true);
+            filter.doFilter(request, response, chain);
+            assertEquals(403, queue(connection).poll().get("status"));
             connection.stop();
             filter.doFilter(request, response, chain);
             assertEquals(403, finalStatus.get());

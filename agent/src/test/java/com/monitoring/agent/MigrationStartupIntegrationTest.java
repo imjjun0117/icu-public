@@ -522,7 +522,7 @@ class MigrationStartupIntegrationTest {
                                     .contentType("application/json")
                                     .content("{\"ip\":\"203.0.113.7\",\"blocked\":false}"),
                             true));
-            String xlogUrl = "/api/v1/projects/" + project + "/xlog-settings";
+            String xlogUrl = "/api/v1/projects/" + project + "/instances/" + instance + "/xlog-settings";
             assertContract(mvc, contract, "getXlogSettings", authorized(get(xlogUrl), false));
             assertContract(
                     mvc,
