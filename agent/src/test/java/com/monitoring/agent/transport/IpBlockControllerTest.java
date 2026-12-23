@@ -58,8 +58,9 @@ class IpBlockControllerTest {
         verifyNoInteractions(db, hub);
     }
 
-    @Test
-    void stagesAnExactBlockThenReportsOnlyAcknowledgedRevisionAsApplied() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\"requester\":\"Operations\","})
+    void recordsAuthenticatedAccountAndReportsOnlyAcknowledgedRevisionAsApplied(String legacyField) throws Exception {
         authenticate("ADMIN");
         when(hub.ipBlockingAvailable("sample", "prod")).thenReturn(true);
         when(db.queryForList(contains("for update of i"), eq("sample"), eq("prod")))
@@ -69,17 +70,18 @@ class IpBlockControllerTest {
                         put(URL).contentType("application/json")
                                 .content("""
                                         {"ip":"::ffff:203.0.113.7","blocked":true,
-                                         "requester":" Operations ","reason":" Repeated requests "}
-                                        """))
+                                         %s"reason":" Repeated requests "}
+                                        """.formatted(legacyField)))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.ips[0]").value("203.0.113.7"))
+                .andExpect(jsonPath("$.details['203.0.113.7'].requester").value("tester"))
                 .andExpect(jsonPath("$.details['203.0.113.7'].reason").value("Repeated requests"))
                 .andExpect(jsonPath("$.applied").value(false));
         verify(db)
                 .update(
                         contains("ip_block_revision + 1"),
                         eq("[\"203.0.113.7\"]"),
-                        eq("{\"203.0.113.7\":{\"requester\":\"Operations\",\"reason\":\"Repeated requests\"}}"),
+                        eq("{\"203.0.113.7\":{\"requester\":\"tester\",\"reason\":\"Repeated requests\"}}"),
                         eq("sample"),
                         eq("prod"));
 
@@ -92,18 +94,18 @@ class IpBlockControllerTest {
                                         "ips",
                                         "[\"203.0.113.7\"]",
                                         "details",
-                                        "{\"203.0.113.7\":{\"requester\":\"Operations\",\"reason\":\"Repeated requests\"}}",
+                                        "{\"203.0.113.7\":{\"requester\":\"tester\",\"reason\":\"Repeated requests\"}}",
                                         "ip_block_revision",
                                         1L)));
         when(hub.ipBlocksApplied("sample", "prod", 1L)).thenReturn(true);
         mvc.perform(get(URL))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.details['203.0.113.7'].requester").value("Operations"))
+                .andExpect(jsonPath("$.details['203.0.113.7'].requester").value("tester"))
                 .andExpect(jsonPath("$.applied").value(true));
     }
 
     @Test
-    void requiresBothFieldsWhenDetailsAreProvided() throws Exception {
+    void rejectsBlankReason() throws Exception {
         authenticate("ADMIN");
         mvc.perform(put(URL).contentType("application/json")
                         .content("""

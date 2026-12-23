@@ -1,9 +1,11 @@
 package com.monitoring.agent.transport;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.monitoring.agent.security.ProjectAccess;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -78,9 +80,7 @@ public class IpBlockController {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "IP_BLOCK_LIMIT");
             }
             ips.add(ip);
-            if (detail != null) {
-                details.put(ip, detail);
-            }
+            details.put(ip, detail);
         } else if (!ips.remove(ip)) {
             return current;
         } else {
@@ -132,13 +132,10 @@ public class IpBlockController {
     }
 
     private static IpBlockDetail detail(IpBlockWrite value) {
-        // Older clients can still register address-only rules.
-        if (value.requester() == null && value.reason() == null) {
-            return null;
-        }
-        String requester = value.requester() == null ? "" : value.requester().strip();
+        String requester = SecurityContextHolder.getContext().getAuthentication().getName();
+        // Older clients can omit the reason when registering an address.
         String reason = value.reason() == null ? "" : value.reason().strip();
-        if (requester.isEmpty() || requester.length() > 80 || reason.isEmpty() || reason.length() > 500) {
+        if (value.reason() != null && (reason.isEmpty() || reason.length() > 500)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_IP_BLOCK_DETAILS");
         }
         return new IpBlockDetail(requester, reason);
@@ -175,7 +172,8 @@ public class IpBlockController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_IP");
     }
 
-    public record IpBlockWrite(String ip, Boolean blocked, String requester, String reason) {}
+    @JsonIgnoreProperties("requester")
+    public record IpBlockWrite(String ip, Boolean blocked, String reason) {}
 
     public record IpBlockDetail(String requester, String reason) {}
 

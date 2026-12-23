@@ -207,7 +207,8 @@ for (const appearance of ['light', 'dark'] as const) {
       await expect(register.locator('.ant-modal-close')).toHaveCSS('outline-color', accent);
       await shot('register');
       await register.getByLabel('차단 IP', { exact: true }).fill('192.0.2.88');
-      await register.getByLabel('요청자').fill('운영팀');
+      await expect(register.getByLabel('요청자')).toHaveValue('operator');
+      await expect(register.getByLabel('요청자')).not.toBeEditable();
       await register.getByLabel('차단 사유').fill('동작 확인');
       await expect(save).toBeEnabled();
       await expect(save).toHaveCSS('background-color', accent);

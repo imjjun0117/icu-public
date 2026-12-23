@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Modal } from 'antd';
 import { getInstances, getProjects } from '../../api';
 import { ApiError, DefaultService, type IpBlockWrite } from '../../generated';
+import { usePermissions } from '../PermissionContext';
 import { Button, Form, Input, PageNavigation } from '../ui';
 import '../checks/ApiSettingsDialog.css';
 import './XlogIpBlocks.css';
@@ -42,7 +43,7 @@ export default function XlogIpBlocks({
   );
   const [fromRequest, setFromRequest] = useState(Boolean(target.ip));
   const [ip, setIp] = useState(target.ip ?? '');
-  const [requester, setRequester] = useState('');
+  const { username } = usePermissions();
   const [reason, setReason] = useState('');
   const [reasonIp, setReasonIp] = useState('');
   const [search, setSearch] = useState('');
@@ -87,7 +88,7 @@ export default function XlogIpBlocks({
         change.error instanceof ApiError && change.error.status === 409
           ? '연결 상태와 차단 목록 한도(100개)를 확인해 주세요.'
           : change.error instanceof ApiError && change.error.status === 400
-            ? 'IPv4 또는 IPv6 주소 한 개와 요청자, 사유를 확인해 주세요.'
+            ? 'IPv4 또는 IPv6 주소 한 개와 차단 사유를 확인해 주세요.'
             : '차단 목록을 저장하지 못했습니다.'
       }
     />
@@ -107,7 +108,7 @@ export default function XlogIpBlocks({
   };
   const details = state?.details?.[reasonIp];
   const valid = register
-    ? ready && !duplicate && !!ip.trim() && !!requester.trim() && !!reason.trim()
+    ? ready && !duplicate && !!ip.trim() && !!reason.trim()
     : remove && !query.isError && state?.ips.includes(reasonIp);
   return (
     <Modal
@@ -169,7 +170,6 @@ export default function XlogIpBlocks({
                       change.reset();
                       setFromRequest(false);
                       setIp('');
-                      setRequester('');
                       setReason('');
                       setView('register');
                     }}
@@ -262,12 +262,7 @@ export default function XlogIpBlocks({
                   {duplicate && <p role="alert">이미 등록된 IP입니다.</p>}
                 </Form.Item>
                 <Form.Item layout="vertical" label="요청자" htmlFor="xlog-block-requester">
-                  <Input
-                    id="xlog-block-requester"
-                    value={requester}
-                    maxLength={80}
-                    onChange={(e) => setRequester(e.target.value)}
-                  />
+                  <Input id="xlog-block-requester" value={username} readOnly />
                 </Form.Item>
                 <Form.Item layout="vertical" label="차단 사유" htmlFor="xlog-block-reason">
                   <Input.TextArea
@@ -311,7 +306,6 @@ export default function XlogIpBlocks({
                   ? {
                       ip: ip.trim(),
                       blocked: true,
-                      requester: requester.trim(),
                       reason: reason.trim(),
                     }
                   : { ip: reasonIp, blocked: false },

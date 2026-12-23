@@ -5,7 +5,6 @@
 export type IpBlockWrite = {
     ip: string;
     blocked: boolean;
-    requester?: string;
     reason?: string;
 };
 

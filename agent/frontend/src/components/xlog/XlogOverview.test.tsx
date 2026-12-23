@@ -463,7 +463,7 @@ test('an administrator can manage blocks for the selected XLog request instance'
       new CancelablePromise((resolve) => {
         ips = requestBody.blocked ? [requestBody.ip] : [];
         details = requestBody.blocked
-          ? { [requestBody.ip]: { requester: requestBody.requester!, reason: requestBody.reason! } }
+          ? { [requestBody.ip]: { requester: 'operator', reason: requestBody.reason! } }
           : {};
         resolve({ ips, details, available: true, applied: false });
       }),
@@ -471,15 +471,17 @@ test('an administrator can manage blocks for the selected XLog request instance'
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <XlogOverview detailed />
+        <PermissionContext.Provider
+          value={{ role: 'ADMIN', username: 'operator', isAdmin: true, canWrite: true }}
+        >
+          <XlogOverview detailed />
+        </PermissionContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByRole('button', { name: '203.0.113.7 차단' }));
   expect(screen.getByRole('textbox', { name: '차단 IP' })).toHaveValue('203.0.113.7');
-  fireEvent.change(screen.getByRole('textbox', { name: '요청자' }), {
-    target: { value: '운영팀' },
-  });
+  expect(screen.getByRole('textbox', { name: '요청자' })).toHaveAttribute('readonly');
   expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
   fireEvent.change(screen.getByRole('textbox', { name: '차단 사유' }), {
     target: { value: '반복 요청 확인' },
@@ -487,7 +489,7 @@ test('an administrator can manage blocks for the selected XLog request instance'
   expect(list).toHaveBeenCalledWith({ projectId: 'sample', instanceId: 'prod' });
   expect(update).not.toHaveBeenCalled();
   const save = await screen.findByRole('button', { name: '저장' });
-  expect(screen.getByRole('textbox', { name: '요청자' })).toHaveValue('운영팀');
+  expect(screen.getByRole('textbox', { name: '요청자' })).toHaveValue('operator');
   expect(screen.getByRole('textbox', { name: '차단 사유' })).toHaveValue('반복 요청 확인');
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
@@ -498,7 +500,6 @@ test('an administrator can manage blocks for the selected XLog request instance'
       requestBody: {
         ip: '203.0.113.7',
         blocked: true,
-        requester: '운영팀',
         reason: '반복 요청 확인',
       },
     }),
@@ -508,7 +509,7 @@ test('an administrator can manage blocks for the selected XLog request instance'
   fireEvent.click(await screen.findByRole('button', { name: '203.0.113.7 차단 사유' }));
   const reasonDialog = await screen.findByRole('dialog', { name: '차단 사유' }, { timeout: 3000 });
   expect(reasonDialog).toHaveTextContent('반복 요청 확인');
-  expect(reasonDialog).toHaveTextContent('운영팀');
+  expect(reasonDialog).toHaveTextContent('operator');
   fireEvent.click(within(reasonDialog).getByRole('button', { name: '닫기' }));
   fireEvent.click(await screen.findByRole('button', { name: '203.0.113.7 차단 해제' }));
   expect(update).toHaveBeenCalledTimes(1);
