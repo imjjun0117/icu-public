@@ -236,6 +236,8 @@ for (const appearance of ['light', 'dark'] as const) {
       await expect(rows.first()).toContainText('/files/download');
       await search.clear();
       await expect(page).not.toHaveURL(/path=/);
+      await expect(page.locator('.xl-summary strong').first()).toHaveText('1,045');
+      await expect(chart.locator('canvas').first()).toBeVisible();
       const box = (await chart.boundingBox())!;
       await page.mouse.move(box.x + box.width * 0.25, box.y + 65);
       await page.mouse.down();
