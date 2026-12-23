@@ -288,6 +288,17 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         return json.writeValueAsBytes(result);
     }
 
+    public JsonNode runApi(String project, String instance, JsonNode request) throws Exception {
+        Connection current = connections.get(key(project, instance));
+        if (current == null || !current.session.isOpen()) {
+            throw new IllegalStateException("COLLECTOR_DISCONNECTED");
+        }
+        if (!current.managedApi) {
+            throw new IllegalStateException("COLLECTOR_UPDATE_REQUIRED");
+        }
+        return rpc(current, "api/request", request);
+    }
+
     public String xlogSupport(String project, String instance) {
         Connection current = connections.get(key(project, instance));
         return current == null || !current.session.isOpen() ? "UNKNOWN" : current.xlogSupport;
@@ -323,6 +334,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                                     "xlog_keep_errors", config.getOrDefault("xlog_keep_errors", false),
                                     "interval_seconds", config.get("poll_interval_seconds"))));
             current.ipBlocking = result.path("ip_blocking").asBoolean(false);
+            current.managedApi = result.path("managed_api").asBoolean(false);
             current.xlogSupport = result.path("xlog_filtering").asBoolean(false) ? "SUPPORTED" : "LEGACY";
         }
     }
@@ -408,13 +420,13 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             current.pending.remove(id);
             throw failed;
         }
-        return await(current, id, answer);
+        return await(current, id, answer, "api/request".equals(endpoint) ? 35 : 5);
     }
 
-    private JsonNode await(Connection current, String id, CompletableFuture<JsonNode> answer)
+    private JsonNode await(Connection current, String id, CompletableFuture<JsonNode> answer, int seconds)
             throws Exception {
         try {
-            return answer.get(5, TimeUnit.SECONDS);
+            return answer.get(seconds, TimeUnit.SECONDS);
         } finally {
             current.pending.remove(id);
         }
@@ -791,6 +803,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         final Map<String, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
         volatile long lastReceived = System.currentTimeMillis();
         final AtomicLong dropped = new AtomicLong();
+        volatile boolean managedApi;
         volatile String xlogSupport = "UNKNOWN";
         volatile boolean ipBlocking;
         volatile long ipBlockRevision = -1;

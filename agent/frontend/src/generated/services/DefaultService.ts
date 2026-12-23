@@ -3,6 +3,10 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { ActionStatus } from '../models/ActionStatus';
+import type { ApiOrigins } from '../models/ApiOrigins';
+import type { ApiRequestConfig } from '../models/ApiRequestConfig';
+import type { ApiRequestList } from '../models/ApiRequestList';
+import type { ApiTestResult } from '../models/ApiTestResult';
 import type { AuditPage } from '../models/AuditPage';
 import type { CertificatePage } from '../models/CertificatePage';
 import type { CertificateWrite } from '../models/CertificateWrite';
@@ -391,6 +395,176 @@ export class DefaultService {
             },
             errors: {
                 400: `Invalid request`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns ApiOrigins Success
+     * @throws ApiError
+     */
+    public static getApiOrigins({
+        instanceId,
+        projectId,
+    }: {
+        instanceId: string,
+        projectId: string,
+    }): CancelablePromise<ApiOrigins> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/instances/{instanceId}/api-origins',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+            },
+            errors: {
+                400: `Invalid request or stale revision`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns ApiOrigins Success
+     * @throws ApiError
+     */
+    public static saveApiOrigins({
+        instanceId,
+        projectId,
+        requestBody,
+    }: {
+        instanceId: string,
+        projectId: string,
+        requestBody: ApiOrigins,
+    }): CancelablePromise<ApiOrigins> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/projects/{projectId}/instances/{instanceId}/api-origins',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request or stale revision`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns ApiRequestList Success
+     * @throws ApiError
+     */
+    public static listApiRequests({
+        instanceId,
+        projectId,
+    }: {
+        instanceId: string,
+        projectId: string,
+    }): CancelablePromise<ApiRequestList> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/instances/{instanceId}/api-requests',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+            },
+            errors: {
+                400: `Invalid request or stale revision`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns ApiRequestConfig Success
+     * @throws ApiError
+     */
+    public static saveApiRequest({
+        instanceId,
+        projectId,
+        requestBody,
+    }: {
+        instanceId: string,
+        projectId: string,
+        requestBody: ApiRequestConfig,
+    }): CancelablePromise<ApiRequestConfig> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/projects/{projectId}/instances/{instanceId}/api-requests',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request or stale revision`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns ApiTestResult Success
+     * @throws ApiError
+     */
+    public static testApiRequest({
+        instanceId,
+        projectId,
+        requestBody,
+    }: {
+        instanceId: string,
+        projectId: string,
+        requestBody: ApiRequestConfig,
+    }): CancelablePromise<ApiTestResult> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/projects/{projectId}/instances/{instanceId}/api-requests/test',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Invalid request or stale revision`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns void
+     * @throws ApiError
+     */
+    public static deleteApiRequest({
+        instanceId,
+        projectId,
+        checkId,
+        revision,
+    }: {
+        instanceId: string,
+        projectId: string,
+        checkId: string,
+        revision: number,
+    }): CancelablePromise<void> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/projects/{projectId}/instances/{instanceId}/api-requests/{checkId}',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+                'checkId': checkId,
+            },
+            query: {
+                'revision': revision,
+            },
+            errors: {
+                400: `Invalid request or stale revision`,
                 401: `Authentication failed`,
                 403: `CSRF token missing or access denied`,
             },

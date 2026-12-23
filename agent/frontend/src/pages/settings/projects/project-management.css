@@ -224,6 +224,9 @@
   font-size: 11px;
   color: var(--muted);
 }
+.project-detail table:has(.instance-xlog) :is(td, th):nth-last-child(2) {
+  width: 105px;
+}
 .project-detail table:has(.instance-xlog) :is(td, th):last-child {
   width: 105px;
 }

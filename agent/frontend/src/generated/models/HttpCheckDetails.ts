@@ -23,6 +23,7 @@ export namespace HttpCheckDetails {
     export enum method {
         GET = 'GET',
         POST = 'POST',
+        HEAD = 'HEAD',
     }
 }
 

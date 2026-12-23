@@ -8,6 +8,7 @@ import { isRuleEditor } from '../../components/ProjectScope';
 import { PageLoading } from '../../components/ui';
 import './settings.css';
 
+const ApiRequestsPage = lazy(() => import('./apis/ApiRequestsPage'));
 const ProjectSettingsPage = lazy(() => import('./projects/ProjectSettingsPage'));
 const CertificateTargetsPage = lazy(() => import('./certificates/CertificateTargetsPage'));
 const SmtpSettingsPage = lazy(() => import('./smtp/SmtpSettingsPage'));
@@ -49,6 +50,7 @@ function SettingsSection() {
   if (!isAdmin && ['users', 'menus', 'permissions', 'roles', 'audit'].includes(section)) {
     return <Navigate to="/settings/instances" replace />;
   }
+  if (section === 'apis') return <ApiRequestsPage readOnly={mobileReadonly || !canWrite} />;
   if (section === 'users') return <UserSettingsPage readOnly={mobileReadonly} />;
   if (section === 'audit') return <AuditHistoryPage />;
   if (section === 'menus') return <MenuSettingsPage readOnly={mobileReadonly || !canWrite} />;

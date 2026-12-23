@@ -31,6 +31,9 @@ public final class CheckRunService implements DisposableBean {
 
     @Autowired
     private com.monitoring.agent.transport.CollectorTransportHub transport;
+    @Autowired
+    private ManagedApiService managed;
+    private final ObjectMapper json;
     private final JdbcTemplate db;
     private final TokenCipher cipher;
     private final CheckResultStore store;
@@ -52,6 +55,7 @@ public final class CheckRunService implements DisposableBean {
             @Value("${hermes.check.max-polls:15}") int maxPolls,
             @Value("${hermes.agent-allowlist-file:}") String allowlistFile) {
         this.db = db;
+        this.json = json;
         this.cipher = cipher;
         this.store = store;
         CollectorClient client = new CollectorClient(new SsrfGuard(cidrs, hosts, allowlistFile));
@@ -162,7 +166,7 @@ public final class CheckRunService implements DisposableBean {
             instance =
                     db.queryForMap(
                             """
-                select i.agent_base_url,i.token_ciphertext,i.token_iv from instances i
+                select i.agent_base_url,i.token_ciphertext,i.token_iv,d.api_request from instances i
                 join projects p using(project_id)
                 join check_definitions d using(project_id,instance_id)
                 where i.project_id=? and i.instance_id=? and d.check_id=?
@@ -180,6 +184,17 @@ public final class CheckRunService implements DisposableBean {
             return;
         }
         try {
+            if (instance.get("api_request") != null) {
+                var definition = json.readValue(instance.get("api_request").toString(), ApiRequestDefinition.class);
+                var result = managed.execute(projectId, instanceId, definition, false);
+                if (Boolean.TRUE.equals(db.queryForObject("""
+                        select exists(select 1 from check_definitions where project_id=? and instance_id=?
+                            and check_id=? and enabled and api_revision=?)
+                        """, Boolean.class, projectId, instanceId, checkId, definition.revision()))) {
+                    storeSafely(() -> store.save(projectId, instanceId, checkId, result));
+                }
+                return;
+            }
             String token =
                     cipher.decrypt(
                             (byte[]) instance.get("token_ciphertext"),

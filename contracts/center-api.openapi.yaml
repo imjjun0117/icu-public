@@ -207,6 +207,101 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /projects/{projectId}/instances/{instanceId}/api-origins:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string } }
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getApiOrigins
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiOrigins' }
+        '400': { description: Invalid request or stale revision }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: saveApiOrigins
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiOrigins' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiOrigins' }
+        '400': { description: Invalid request or stale revision }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /projects/{projectId}/instances/{instanceId}/api-requests:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string } }
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listApiRequests
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiRequestList' }
+        '400': { description: Invalid request or stale revision }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: saveApiRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiRequestConfig' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiRequestConfig' }
+        '400': { description: Invalid request or stale revision }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /projects/{projectId}/instances/{instanceId}/api-requests/test:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string } }
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: testApiRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiRequestConfig' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiTestResult' }
+        '400': { description: Invalid request or stale revision }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /projects/{projectId}/instances/{instanceId}/api-requests/{checkId}:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string } }
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+      - { name: checkId, in: path, required: true, schema: { type: string } }
+      - { name: revision, in: query, required: true, schema: { type: integer } }
+    delete:
+      operationId: deleteApiRequest
+      responses:
+        '204': { description: Deleted }
+        '400': { description: Invalid request or stale revision }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /projects/{projectId}/instances/{instanceId}/xlog-settings:
     parameters:
       - { name: instanceId, in: path, required: true, schema: { type: string } }
@@ -1509,6 +1604,63 @@ components:
               reason: {type: string}
         available: {type: boolean}
         applied: {type: boolean}
+    ApiOrigins:
+      type: array
+      items: {type: string}
+    ApiRequestList:
+      type: array
+      items: {$ref: '#/components/schemas/ApiRequestConfig'}
+    ApiPair:
+      type: object
+      required: [key, value, enabled]
+      properties:
+        key: {type: string}
+        value: {type: string}
+        enabled: {type: boolean}
+    ApiRequestConfig:
+      type: object
+      required: [id, revision, name, method, url, params, headers, body, confirmed, auth, authKey, code, kind, path, operator, expected, timeout, store, automatic, minutes]
+      properties:
+        id: {type: string}
+        revision: {type: integer}
+        name: {type: string}
+        method: {type: string}
+        url: {type: string}
+        params: {type: array, items: {$ref: '#/components/schemas/ApiPair'}}
+        headers: {type: array, items: {$ref: '#/components/schemas/ApiPair'}}
+        body: {type: string}
+        confirmed: {type: boolean}
+        auth: {type: string}
+        authKey: {type: string}
+        code: {type: integer}
+        kind: {type: string}
+        path: {type: string}
+        operator: {type: string}
+        expected: {type: string}
+        timeout: {type: integer}
+        store: {type: string}
+        automatic: {type: boolean}
+        minutes: {type: integer}
+        secret: {type: string, writeOnly: true}
+        tokenRequest:
+          type: object
+          required: [url, body, signingText, authorization, path]
+          properties:
+            url: {type: string}
+            body: {type: string}
+            signingText: {type: string}
+            authorization: {type: string}
+            path: {type: string}
+    ApiTestResult:
+      type: object
+      required: [status, duration_ms, http, actual, valid, contentType]
+      properties:
+        status: {type: string}
+        duration_ms: {type: integer}
+        http: {$ref: '#/components/schemas/HttpCheckDetails'}
+        actual: {type: string}
+        valid: {type: boolean}
+        contentType: {type: string}
     XlogSettings:
       type: object
       required: [enabled]
@@ -2246,7 +2398,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        method: {type: string, enum: [GET, POST]}
+        method: {type: string, enum: [GET, POST, HEAD]}
         url: {type: string, maxLength: 8192}
         request_query: {$ref: '#/components/schemas/HttpEvidenceHeaders'}
         request_headers: {$ref: '#/components/schemas/HttpEvidenceHeaders'}

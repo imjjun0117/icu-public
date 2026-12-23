@@ -57,6 +57,7 @@ public final class CollectorConnection {
     private volatile WebSocket socket;
     private volatile ScheduledExecutorService timer;
     private volatile ThreadPoolExecutor commands;
+    private volatile ThreadPoolExecutor apiCalls;
     private boolean destroyed;
     private long connectedAt;
     private volatile long lastReceived;
@@ -92,6 +93,9 @@ public final class CollectorConnection {
         xlogEnabled = false;
         clearXlogs();
         timer = Executors.newScheduledThreadPool(2, threads());
+        apiCalls = new ThreadPoolExecutor(0, 4, 30L, TimeUnit.SECONDS,
+                new java.util.concurrent.SynchronousQueue<Runnable>(), threads(),
+                new ThreadPoolExecutor.AbortPolicy());
         commands =
                 new ThreadPoolExecutor(
                         1,
@@ -165,7 +169,7 @@ public final class CollectorConnection {
                                 return;
                             }
                             lastReceived = System.currentTimeMillis();
-                            if (text.length() > 16 * 1024) {
+                            if (text.length() > 192 * 1024) {
                                 terminate("CLOSED");
                                 return;
                             }
@@ -321,6 +325,21 @@ public final class CollectorConnection {
                 result = runtime.info();
             } else if ("snapshot".equals(endpoint)) {
                 result = runtime.snapshot();
+            } else if ("api/request".equals(endpoint)) {
+                final String requestId = id;
+                final JsonObject spec = body;
+                final WebSocket connection = expected;
+                try {
+                    apiCalls.execute(new Runnable() {
+                        public void run() {
+                            if (socket != connection) return;
+                            reply(requestId, ManagedHttpRequest.run(spec), connection);
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException busy) {
+                    reply(id, Collections.singletonMap("code", "COLLECTOR_BUSY"), expected);
+                }
+                return;
             } else if ("checks/run".equals(endpoint)) {
                 List<String> ids = new ArrayList<String>();
                 for (com.google.gson.JsonElement item : body.getAsJsonArray("check_ids")) {
@@ -533,6 +552,7 @@ public final class CollectorConnection {
         }
         result.put("xlog_enabled", Boolean.valueOf(isXlogEnabled()));
         result.put("xlog_filtering", Boolean.TRUE);
+        result.put("managed_api", Boolean.TRUE);
         result.put("queue_size", Integer.valueOf(xlogs.size()));
         result.put("connected_at", Long.valueOf(connectedAt));
         return result;
@@ -570,6 +590,7 @@ public final class CollectorConnection {
             timer.shutdownNow();
             timer = null;
         }
+        if (apiCalls != null) apiCalls.shutdownNow();
         if (commands != null) {
             commands.shutdownNow();
         }

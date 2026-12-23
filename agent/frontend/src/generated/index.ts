@@ -8,6 +8,11 @@ export { OpenAPI } from './core/OpenAPI';
 export type { OpenAPIConfig } from './core/OpenAPI';
 
 export { ActionStatus } from './models/ActionStatus';
+export type { ApiOrigins } from './models/ApiOrigins';
+export type { ApiPair } from './models/ApiPair';
+export type { ApiRequestConfig } from './models/ApiRequestConfig';
+export type { ApiRequestList } from './models/ApiRequestList';
+export type { ApiTestResult } from './models/ApiTestResult';
 export type { AuditEntry } from './models/AuditEntry';
 export type { AuditPage } from './models/AuditPage';
 export type { Certificate } from './models/Certificate';

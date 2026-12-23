@@ -15,6 +15,7 @@ const descriptions: Record<string, string> = {
   notices: 'KISA 보안공지',
   settings_projects: '프로젝트 정보와 XLog 수집 설정',
   settings_instances: '수집 서버 연결 및 수집 주기',
+  settings_apis: '인스턴스별 API 등록, 테스트 및 자동 점검 설정',
   settings_thresholds: '장애 등록 기준과 지속 시간',
   settings_certificates: '점검 호스트, 포트, 점검 주기',
   settings_smtp: '메일 발송 서버 설정',

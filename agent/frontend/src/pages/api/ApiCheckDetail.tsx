@@ -3,6 +3,7 @@ import { Alert, Typography } from 'antd';
 import { useState } from 'react';
 import { formatDateTime } from '../../utils/format';
 import { scheduleLabel } from '../../utils/checkPresentation';
+import { Link } from 'react-router-dom';
 import CheckSettingsButton from '../../components/checks/CheckSettingsButton';
 import type { ApiCheck } from '../../api';
 import { usePermissions } from '../../components/PermissionContext';
@@ -66,7 +67,9 @@ export default function ApiCheckDetail({
   toggleUsage?: () => void;
   savingUsage?: boolean;
 }) {
-  const { canWrite } = usePermissions();
+  const { canWrite, isAdmin, menus } = usePermissions();
+  const managed = /^icu-[0-9a-f-]{36}$/.test(check.check_id);
+  const editApi = isAdmin || menus?.some((m) => m.menuId === 'settings_apis' && m.canRead);
   const { http } = check;
   const name = checkName(check);
   const [request, setRequest] = useState(false);
@@ -89,7 +92,24 @@ export default function ApiCheckDetail({
         {canWrite && (
           <div className="api-buttons">
             <ServiceSettingsButton check={check} />
-            <CheckSettingsButton check={check} />
+            {managed ? (
+              editApi && (
+                <Link
+                  to={
+                    '/settings/apis?' +
+                    new URLSearchParams({
+                      project: check.project_id,
+                      instance: check.instance_id,
+                      check: check.check_id,
+                    })
+                  }
+                >
+                  API 설정
+                </Link>
+              )
+            ) : (
+              <CheckSettingsButton check={check} />
+            )}
             <Button
               intent="primary"
               loading={running}
@@ -264,7 +284,7 @@ export default function ApiCheckDetail({
             <p>인증 정보와 개인정보는 가립니다. 본문은 최대 4,096자까지 표시합니다.</p>
           </details>
         )}
-        {canWrite && toggleUsage && (
+        {canWrite && !managed && toggleUsage && (
           <details>
             <summary>사용 여부</summary>
             <p>사용 중지 시 자동·수동 점검과 장애 집계에서 제외됩니다. 기존 기록은 유지됩니다.</p>

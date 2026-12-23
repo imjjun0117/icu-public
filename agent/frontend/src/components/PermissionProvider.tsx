@@ -66,7 +66,7 @@ export function menuForPath(path: string) {
   }
   if (path.startsWith('/settings')) {
     const section = path.split('/')[2];
-    return ['projects', 'instances', 'thresholds', 'certificates', 'smtp'].includes(section)
+    return ['projects', 'instances', 'apis', 'thresholds', 'certificates', 'smtp'].includes(section)
       ? `settings_${section}`
       : 'settings';
   }

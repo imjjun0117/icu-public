@@ -532,6 +532,32 @@ class ProjectRolesIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void apiManagementUsesAssignedProjectAndMasksSecrets() throws Exception {
+        String base = "/api/v1/projects/rbac-a/instances/dev/";
+        String request = """
+                {"id":"","revision":0,"method":"GET","name":"API","url":"https://api.example.com/data",
+                 "params":[],"headers":[],"auth":"KEY","authKey":"X-API-Key","secret":"private-token",
+                 "body":"","confirmed":false,"code":200,"kind":"NONE","path":"","operator":"=",
+                 "expected":"","timeout":5,"store":"NEVER","automatic":false,"minutes":10}
+                """;
+        mvc.perform(put(base+"api-origins").with(user("admin")).with(csrf())
+                        .contentType("application/json").content("[\"https://api.example.com\"]"))
+                .andExpect(status().isOk());
+        mvc.perform(put(base+"api-requests").with(user("operator")).with(csrf())
+                        .contentType("application/json").content(request))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.secret").doesNotExist());
+        mvc.perform(get(base+"api-requests").with(user("operator")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].authKey").value("X-API-Key"))
+                .andExpect(jsonPath("$[0].secret").doesNotExist());
+        mvc.perform(get("/api/v1/projects/rbac-b/instances/dev/api-requests").with(user("operator")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(base+"api-requests/test").with(user("viewer")).with(csrf())
+                        .contentType("application/json").content(request))
+                .andExpect(status().isForbidden());
+        db.update("delete from check_definitions where project_id='rbac-a' and api_revision>0");
+    }
+
     @BeforeEach
     void setup() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();

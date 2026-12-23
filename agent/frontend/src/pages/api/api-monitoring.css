@@ -118,12 +118,11 @@
     border-bottom: 1px solid var(--line);
   }
   th:first-child,
-  th:nth-child(3),
-  th:nth-child(5) {
+  th:nth-child(4) {
     width: 10%;
   }
-  th:nth-child(4),
-  th:nth-child(6) {
+  th:nth-child(3),
+  th:nth-child(5) {
     width: 13%;
   }
   th:last-child {
@@ -168,7 +167,7 @@
   }
   small,
   .api-server,
-  td:nth-child(6) span {
+  td:nth-child(5) span {
     color: var(--muted);
     font-size: 12px;
     font-weight: 450;
@@ -393,10 +392,10 @@
     th:first-child {
       width: 20%;
     }
-    th:nth-child(6) {
+    th:nth-child(5) {
       width: 23%;
     }
-    :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5), :last-child) {
+    :is(th, td):is(:nth-child(3), :nth-child(4), :last-child) {
       display: none;
     }
     th,

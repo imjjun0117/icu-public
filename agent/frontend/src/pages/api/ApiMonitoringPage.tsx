@@ -24,7 +24,7 @@ export default function ApiMonitoringPage() {
   const filters = {
     project: scopedProject || params.get('project') || '',
     instance: params.get('instance') ?? '',
-    direction: params.get('direction') ?? '',
+    direction: '',
     name: params.get('name') ?? '',
     usage: params.get('usage') ?? '',
   };
@@ -76,12 +76,7 @@ export default function ApiMonitoringPage() {
     next.set('check', item.check_id);
     setParams(next);
   };
-  const filtered =
-    filters.direction ||
-    filters.name ||
-    filters.usage ||
-    status !== 'ALL' ||
-    (explicit && target < 0);
+  const filtered = filters.name || filters.usage || status !== 'ALL' || (explicit && target < 0);
   return (
     <DashboardFrame className="api-monitoring-page" title="API 모니터링" scopeLabel="API 조회 대상">
       <RefreshFailure
@@ -116,16 +111,6 @@ export default function ApiMonitoringPage() {
               prefix={<SearchOutlined />}
               value={filters.name}
               onChange={(event) => filter('name', event.target.value)}
-            />
-            <Select
-              aria-label="내외부 필터"
-              value={filters.direction}
-              onChange={(v) => filter('direction', v)}
-              options={[
-                { value: '', label: '내외부 전체' },
-                { value: 'INTERNAL', label: '내부 API' },
-                { value: 'EXTERNAL', label: '외부 API' },
-              ]}
             />
             <Select
               aria-label="사용 여부 필터"
@@ -167,19 +152,13 @@ export default function ApiMonitoringPage() {
               <table className="api-check-table" aria-label="API 점검 목록">
                 <thead>
                   <tr>
-                    {[
-                      '점검 결과',
-                      'API 이름',
-                      '구분',
-                      '점검 방식',
-                      'HTTP',
-                      '응답 시간',
-                      '마지막 점검',
-                    ].map((t) => (
-                      <th key={t} scope="col">
-                        {t}
-                      </th>
-                    ))}
+                    {['점검 결과', 'API 이름', '점검 방식', 'HTTP', '응답 시간', '마지막 점검'].map(
+                      (t) => (
+                        <th key={t} scope="col">
+                          {t}
+                        </th>
+                      ),
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -196,13 +175,6 @@ export default function ApiMonitoringPage() {
                         <button type="button" aria-pressed={current === item}>
                           {checkName(item)}
                         </button>
-                      </td>
-                      <td>
-                        {item.direction === 'EXTERNAL'
-                          ? '외부'
-                          : item.direction === 'INTERNAL'
-                            ? '내부'
-                            : '—'}
                       </td>
                       <td title={scheduleLabel(item)}>
                         {item.monitoring_enabled === false

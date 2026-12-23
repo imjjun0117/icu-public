@@ -20,6 +20,7 @@ import { emptyProject, validateProject } from '../validation';
 import { PermissionContext, usePermissions } from '../../../components/PermissionContext';
 import { DashboardFrame } from '../../../components/DashboardFrame';
 import XlogSettingsDialog from '../../../components/xlog/XlogSettingsDialog';
+import { ApiOrigins } from '../apis/ApiOrigins';
 import { InstanceDrawer } from './InstanceDrawer';
 import { InstanceRegistration } from './InstanceRegistration';
 import StatusLabel from '../../../components/StatusLabel';
@@ -337,7 +338,12 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                           <th>환경</th>
                           <th>수집 상태</th>
                           <th>최근 수집</th>
-                          {allowed('settings_projects') && <th>XLog 수집</th>}
+                          {allowed('settings_projects') && (
+                            <>
+                              <th>XLog 수집</th>
+                              <th>API 요청</th>
+                            </>
+                          )}
                         </tr>
                       </thead>
                       <tbody>
@@ -382,6 +388,15 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                                 >
                                   {i.xlog_enabled ? '사용' : '미사용'} · 설정
                                 </Button>
+                              </td>
+                            )}
+                            {allowed('settings_projects') && (
+                              <td>
+                                <ApiOrigins
+                                  projectId={id}
+                                  instanceId={i.instance_id}
+                                  readOnly={!editProject}
+                                />
                               </td>
                             )}
                           </tr>

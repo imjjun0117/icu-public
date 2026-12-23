@@ -78,7 +78,7 @@ public final class CheckActionsController {
                 db.update(
                         """
             update check_definitions set monitoring_enabled=?,automatic_enabled=?,check_interval_seconds=?
-            where project_id=? and instance_id=? and check_id=? and enabled
+            where project_id=? and instance_id=? and check_id=? and enabled and api_revision=0
             """,
                         settings.monitoringEnabled(),
                         settings.automaticEnabled(),
@@ -104,7 +104,7 @@ public final class CheckActionsController {
                 db.update(
                         """
             update check_definitions set monitoring_enabled=?
-            where project_id=? and instance_id=? and check_id=? and enabled
+            where project_id=? and instance_id=? and check_id=? and enabled and api_revision=0
             """,
                         usage.enabled(),
                         projectId,

@@ -273,7 +273,7 @@ public final class SnapshotPersistence {
                 values(?,?,?,?,?,?,?,?)
                 on conflict(project_id,instance_id,check_id) do update set
                   name=excluded.name,category=excluded.category,direction=excluded.direction,enabled=true,
-                  last_seen_at=excluded.last_seen_at
+                  last_seen_at=excluded.last_seen_at where check_definitions.api_revision=0
                 """,
                     projectId,
                     instanceId,
@@ -288,7 +288,7 @@ public final class SnapshotPersistence {
         db.update(
                 """
             update check_definitions set enabled=false
-            where project_id=? and instance_id=? and last_seen_at is distinct from ?
+            where project_id=? and instance_id=? and api_revision=0 and last_seen_at is distinct from ?
             """,
                 projectId,
                 instanceId,

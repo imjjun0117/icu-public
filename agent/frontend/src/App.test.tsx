@@ -544,7 +544,7 @@ test('API filters and inline detail operate on API results', async () => {
   expect(await screen.findByRole('heading', { name: 'Partner API' })).toBeInTheDocument();
   expect(screen.getByLabelText('프로젝트 선택')).toBeInTheDocument();
   expect(screen.getByLabelText('인스턴스 선택')).toBeInTheDocument();
-  expect(screen.getByLabelText('내외부 필터')).toBeInTheDocument();
+  expect(screen.queryByLabelText('내외부 필터')).not.toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: '점검 결과' })).toBeVisible();
   expect(screen.getByLabelText('API 이름')).toBeInTheDocument();
 });
@@ -850,7 +850,6 @@ test('API filter request keeps scope while the status tab filters local results'
   await selectOption(screen.getByLabelText('프로젝트 선택'), 'Sample A');
   await waitFor(() => expect(screen.getByLabelText('인스턴스 선택')).toBeEnabled());
   await selectOption(screen.getByLabelText('인스턴스 선택'), 'Live Agent');
-  await selectOption(screen.getByLabelText('내외부 필터'), '내부 API');
   fireEvent.click(screen.getByRole('button', { name: /실패/ }));
   fireEvent.change(screen.getByLabelText('API 이름'), { target: { value: 'Partner API' } });
 
@@ -861,7 +860,7 @@ test('API filter request keeps scope while the status tab filters local results'
         return (
           query.get('project') === 'sample-a' &&
           query.get('instance') === 'live-01' &&
-          query.get('direction') === 'INTERNAL' &&
+          !query.has('direction') &&
           query.get('name') === 'Partner API'
         );
       }),

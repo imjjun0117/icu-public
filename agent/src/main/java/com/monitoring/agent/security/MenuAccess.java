@@ -99,6 +99,13 @@ public class MenuAccess {
             return granted(permissions, "xlog", write)
                     || granted(permissions, "settings_projects", write);
         }
+        if (path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/api-origins$")) {
+            return granted(permissions, "settings_projects", write)
+                    || (!write && granted(permissions, "settings_apis", false));
+        }
+        if (path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/api-requests(?:/.*)?$")) {
+            return granted(permissions, "settings_apis", write);
+        }
         String menu = menuFor(path, write);
         if (menu == null) {
             return false;

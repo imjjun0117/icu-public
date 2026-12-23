@@ -69,6 +69,7 @@ export const navigation: NavigationItem[] = [
 export const settingsItems = [
   { to: 'projects', label: '프로젝트 관리' },
   { to: 'instances', label: '인스턴스 관리' },
+  { to: 'apis', label: 'API 관리' },
   { to: 'thresholds', label: '장애 규칙 등록' },
   { to: 'certificates', label: '인증서 대상 관리' },
   { to: 'smtp', label: 'SMTP 설정' },
