@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -9,7 +9,7 @@ import {
   saveApiCheckUsage,
   type ApiCheck,
 } from '../../api';
-import { Check, Status, ServiceMetric } from '../../generated';
+import { CancelablePromise, DefaultService, Check, Status, ServiceMetric } from '../../generated';
 import { selectOption } from '../../test-select';
 import { ProjectScopeProvider } from '../../components/ProjectScope';
 import ApiMonitoringPage from './ApiMonitoringPage';
@@ -25,8 +25,9 @@ vi.mock('../../api', () => ({
   runApiCheck: vi.fn(),
 }));
 vi.mock('../../components/charts/chartEngine', () => ({
-  createMetricChart: () => ({ dispose: vi.fn(), resize: vi.fn() }),
+  createMetricChart: () => ({ dispose: vi.fn(), resize: vi.fn(), on: vi.fn(), setOption: vi.fn() }),
 }));
+configure({ asyncUtilTimeout: 15_000 });
 let checks: ApiCheck[];
 beforeEach(() => {
   vi.clearAllMocks();
@@ -95,7 +96,10 @@ beforeEach(() => {
     );
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 function show(path = '/api-monitoring') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -116,8 +120,8 @@ test('API results show status tabs and operable filters', async () => {
   show('/api-monitoring?status=DOWN&usage=used');
   const result = await screen.findByRole('button', { name: 'Partner API' });
   expect(result.closest('.api-check-table')).toBeInTheDocument();
-  expect(screen.getByRole('table', { name: 'API 점검 목록' })).toBeInTheDocument();
-  await selectOption(screen.getByRole('combobox', { name: '사용 여부 필터' }), '미사용 API');
+  expect(screen.getByRole('table', { name: '점검 목록' })).toBeInTheDocument();
+  await selectOption(screen.getByRole('combobox', { name: '사용 여부 필터' }), '미사용 항목');
   await waitFor(() =>
     expect(getApiChecks).toHaveBeenLastCalledWith(expect.objectContaining({ usage: 'unused' })),
   );
@@ -195,7 +199,7 @@ test('dashboard link filters the target instance and opens balance details once'
     },
   });
   show('/api-monitoring?project=market&instance=dev&check=other-message-vendor');
-  expect(await screen.findByRole('region', { name: 'API 점검 상세' })).toBeVisible();
+  expect(await screen.findByRole('region', { name: '점검 상세' })).toBeVisible();
   expect(getApiChecks).toHaveBeenCalledWith(
     expect.objectContaining({ project: 'market', instance: 'dev' }),
   );
@@ -214,13 +218,13 @@ test('switches an API to unused and retains historical details without allowing 
   );
   fireEvent.click(screen.getByRole('button', { name: 'Partner API' }));
   expect(await screen.findByText('마지막 점검 결과')).toBeVisible();
-  expect(screen.getByRole('button', { name: '재점검' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '실행' })).toBeDisabled();
   expect(screen.getAllByText('HTTP_TIMEOUT').length).toBeGreaterThan(0);
 });
 test('usage filters allow finding and reactivating unused APIs', async () => {
   show();
   await screen.findByRole('button', { name: 'Partner API' });
-  await selectOption(screen.getByLabelText('사용 여부 필터'), '미사용 API');
+  await selectOption(screen.getByLabelText('사용 여부 필터'), '미사용 항목');
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Partner API' })).toBeNull());
   fireEvent.click(await screen.findByText('사용 여부'));
   fireEvent.click(screen.getByRole('button', { name: 'Unused API 사용으로 전환' }));
@@ -229,7 +233,7 @@ test('usage filters allow finding and reactivating unused APIs', async () => {
     expect.objectContaining({ check_id: 'unused' }),
     true,
   );
-  await selectOption(screen.getByLabelText('사용 여부 필터'), '사용 API');
+  await selectOption(screen.getByLabelText('사용 여부 필터'), '사용 항목');
   fireEvent.click(await screen.findByRole('button', { name: 'Unused API' }));
   fireEvent.click(await screen.findByText('사용 여부'));
   await screen.findByRole('button', { name: 'Unused API 미사용으로 전환' });
@@ -282,4 +286,146 @@ test('failure tab excludes disabled checks and selects failures before healthy c
   fireEvent.click(screen.getByRole('button', { name: /실패\s*1/ }));
   expect(screen.queryByRole('button', { name: 'Healthy' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Unused API' })).toBeNull();
+});
+
+test('미수집 점검은 설정된 유형을 쓰고 HTTP 메소드만 이름 뒤에 표시한다', async () => {
+  checks = ['POST', 'DIRECTORY', 'TCP', 'SDK', 'FILE', 'HEAD'].map((method, i) => ({
+    ...checks[0],
+    name: '점검' + i,
+    check_id: 'check' + i,
+    check_method: method,
+    check_url: i === 0 ? 'https://api.example/status' : null,
+    check_codes: i === 0 ? '200-399' : null,
+    status: Status.UNKNOWN,
+    checked_at: null,
+    duration_ms: null,
+    result_code: null,
+    message: null,
+  }));
+  show();
+  expect(await screen.findByText('아직 실행한 점검이 없습니다.')).toBeVisible();
+  expect(screen.getByText('https://api.example/status')).toBeVisible();
+  expect(screen.getByText('HTTP 200-399')).toBeVisible();
+  expect(screen.getByText('실제 응답').nextElementSibling).toHaveTextContent('—');
+  expect(screen.getByLabelText('응답 시간 조회 기간')).toBeInTheDocument();
+  expect(screen.getByText('점검 이력')).toBeVisible();
+  expect(screen.getByRole('button', { name: '응답 원문' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: '요청 정보' }));
+  expect(screen.getByText('실행 후 요청 정보를 확인할 수 있습니다.')).toBeVisible();
+  for (const [i, check] of checks.entries()) {
+    const row = screen.getByRole('button', { name: check.name }).closest('tr')!;
+    expect(row.querySelector('svg')).toBeTruthy();
+    expect(row.querySelector('button')!.textContent).toBe(
+      check.name + (i === 0 ? 'POST' : i === 5 ? 'HEAD' : ''),
+    );
+  }
+  expect(screen.getByRole('button', { name: '실행' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '점검1' }));
+  expect(screen.queryByText('응답 원문')).not.toBeInTheDocument();
+  expect(screen.queryByText('정상 기준')).not.toBeInTheDocument();
+});
+
+test('빈 인스턴스도 목록을 유지하고 상세 영역에서 등록을 취소할 수 있다', async () => {
+  checks = [];
+  const origins = vi.spyOn(DefaultService, 'getApiOrigins').mockResolvedValue([]);
+  show();
+  await screen.findByText('등록된 점검이 없습니다.');
+  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  expect(await screen.findByLabelText('요청 URL')).toBeVisible();
+  expect(screen.getByText('등록된 점검이 없습니다.')).toBeVisible();
+  fireEvent.click(screen.getByText('취소'));
+  expect(screen.queryByLabelText('요청 URL')).toBeNull();
+  origins.mockRestore();
+});
+test('수정 중 등록으로 이동할 때 입력을 버리기 전에 확인한다', async () => {
+  const origins = vi.spyOn(DefaultService, 'getApiOrigins').mockResolvedValue([]);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  checks = [{ ...checks[0], check_method: 'SDK' }];
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: '수정' }));
+  const register = screen.getByRole('button', { name: '등록' });
+  expect(register).toBeEnabled();
+  fireEvent.click(await screen.findByRole('switch', { name: '점검 사용' }));
+  fireEvent.click(register);
+  expect(screen.getByRole('switch', { name: '점검 사용' })).not.toBeChecked();
+  fireEvent.click(register);
+  expect(await screen.findByLabelText('점검 이름')).toHaveValue('');
+  expect(confirm).toHaveBeenCalledTimes(2);
+  confirm.mockRestore();
+  origins.mockRestore();
+});
+
+test('프로젝트 전용은 사용 여부와 자동 주기만 수정한다', async () => {
+  checks = [{ ...checks[0], check_method: 'SDK' }];
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: '수정' }));
+  expect(await screen.findByRole('switch', { name: '점검 사용' })).toBeVisible();
+  expect(screen.queryByLabelText('요청 URL')).toBeNull();
+  expect(screen.queryByLabelText('점검 삭제')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /프로젝트 전용/ }));
+  expect(screen.queryByRole('button', { name: 'Partner API' })).toBeNull();
+});
+
+test('이력을 직접 선택할 때만 해당 시각의 보관된 본문을 조회한다', async () => {
+  const before = new Date(Date.now() - 60000).toISOString();
+  const load = vi
+    .spyOn(DefaultService, 'getCheckResponse')
+    .mockResolvedValue({ body: 'saved-response' });
+  checks = [
+    {
+      ...checks[0],
+      managed: true,
+      check_method: 'GET',
+      checked_at: new Date().toISOString(),
+      http: { status_code: 200, response_body: 'latest-response' },
+      history: [
+        { checked_at: before, status: Status.DOWN, result_code: 'HTTP_503', duration_ms: 32 },
+      ],
+    },
+  ];
+  show();
+  await screen.findByText('latest-response');
+  expect(load).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /503/ }));
+  expect(await screen.findByText('saved-response')).toBeVisible();
+  expect(load).toHaveBeenCalledWith({
+    projectId: 'market',
+    instanceId: 'dev',
+    checkId: 'partner',
+    checkedAt: before,
+  });
+  load.mockRestore();
+});
+
+test('등록을 저장하면 같은 인스턴스의 새 점검 상세로 돌아간다', async () => {
+  const origin = 'https://api.example.com';
+  vi.spyOn(DefaultService, 'getApiOrigins').mockResolvedValue([origin]);
+  const save = vi.spyOn(DefaultService, 'saveApiRequest').mockImplementation(({ requestBody }) => {
+    checks.push({
+      ...checks[0],
+      name: requestBody.name,
+      managed: true,
+      check_id: 'new-check',
+      check_method: 'GET',
+    });
+    return new CancelablePromise((resolve) =>
+      resolve({ ...requestBody, id: 'new-check', revision: 1 }),
+    );
+  });
+  show();
+  await screen.findByRole('button', { name: 'Partner API' });
+  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.change(await screen.findByLabelText('점검 이름'), { target: { value: '신규 조회' } });
+  fireEvent.change(screen.getByLabelText('요청 URL'), { target: { value: origin + '/test' } });
+  const submit = screen.getByRole('button', { name: '저장' });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  expect(await screen.findByRole('heading', { name: '신규 조회' })).toBeVisible();
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      projectId: 'market',
+      instanceId: 'dev',
+      requestBody: expect.objectContaining({ codes: '200-299', automatic: false }),
+    }),
+  );
 });

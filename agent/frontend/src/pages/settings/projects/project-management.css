@@ -566,3 +566,32 @@
     padding-bottom: 10px;
   }
 }
+
+.collector-fields {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ui-border);
+}
+.collector-fields .ant-switch {
+  margin-block: 5px;
+}
+@media (max-width: 420px) {
+  .collector-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.collector-downloads {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.collector-downloads strong {
+  margin-right: auto;
+  font-size: 13px;
+}

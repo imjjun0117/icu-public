@@ -1,5 +1,6 @@
 package com.monitoring.collector;
 
+import com.monitoring.collector.metrics.db.JdbcPool;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -70,6 +71,27 @@ public final class CollectorConfiguration {
             } finally {
                 input.close();
             }
+        }
+    }
+
+    public void pools(MonitorCollectorBuilder builder, ServletContext context) {
+        Object spring = context.getAttribute("org.springframework.web.context.WebApplicationContext.ROOT");
+        int size = 0;
+        for (String key : new java.util.TreeSet<String>(values.stringPropertyNames())) {
+            if (!key.matches("monitor[.]dbpool[.][a-z0-9][a-z0-9._-]{1,63}[.]bean")) continue;
+            if (++size > 32) break;
+            String id = key.substring("monitor.dbpool.".length(), key.length() - 5);
+            String name = get("monitor.dbpool." + id + ".name", id);
+            javax.sql.DataSource pool = null;
+            if (spring != null) {
+                try {
+                    Object bean = spring.getClass().getMethod("getBean", String.class).invoke(spring, get(key, ""));
+                    if (bean instanceof javax.sql.DataSource) pool = (javax.sql.DataSource)bean;
+                } catch (Exception unavailable) {
+                    // 잘못된 Bean 하나 때문에 나머지 자원 수집을 중단하지 않는다.
+                }
+            }
+            builder.dbPool(new JdbcPool(id, name.length() == 0 || name.length() > 120 ? id : name, pool));
         }
     }
 

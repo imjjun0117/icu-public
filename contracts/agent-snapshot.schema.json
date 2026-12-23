@@ -149,6 +149,19 @@
         "system_cpu_ratio": {
           "$ref": "#/$defs/nullableRatio"
         },
+        "memory_basis": {
+          "enum": ["MXBEAN", "MEM_AVAILABLE", "CGROUP_V1", "CGROUP_V2"]
+        },
+        "swap_used_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
+        "swap_total_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
         "physical_memory_used_bytes": {
           "type": [
             "integer",
@@ -182,6 +195,10 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 500
+              },
+              "available_bytes": {
+                "type": ["integer", "null"],
+                "minimum": 0
               },
               "used_bytes": {
                 "type": [
@@ -246,6 +263,8 @@
           "max_wait_ms": {
             "$ref": "#/$defs/nullableCount"
           },
+          "connection_state": {"enum": [null,"DISABLED","PENDING","UP","DOWN","TIMEOUT","UNSUPPORTED"]},
+          "connection_checked_at": {"type": ["string","null"], "maxLength": 40},
           "validation_latency_ms": {
             "$ref": "#/$defs/nullableCount"
           },

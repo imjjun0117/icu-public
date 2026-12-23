@@ -53,12 +53,12 @@ function view(value = check) {
       <ServiceSettingsButton check={value} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: '다른 문자 업체 서비스 표시 설정' }));
+  fireEvent.click(screen.getByRole('button', { name: '다른 문자 업체 종합 현황 표시' }));
 }
 
 test('service editor uses Ant Design Modal and ProForm while preserving conditional mapping', async () => {
   view({ ...check, service_profile: profile });
-  const dialog = screen.getByRole('dialog', { name: '서비스 표시 설정' });
+  const dialog = screen.getByRole('dialog', { name: '종합 현황 표시' });
   expect(dialog.closest('.ant-modal')).toBeInTheDocument();
   expect(dialog.querySelector('.ant-pro-form')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '저장' }));

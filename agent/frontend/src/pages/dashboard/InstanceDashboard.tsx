@@ -11,7 +11,7 @@ import XlogOverview from '../../components/xlog/XlogOverview';
 import { useDashboardResources } from '../../hooks/useDashboardResources';
 import type { DashboardProject, HistoryRollup, ResourceResponse } from '../../generated';
 import { liveWindowMs, type ChartPeriod } from '../../utils/chartPeriod';
-import { formatPercent } from '../../utils/format';
+import { formatDateTime, formatPercent, memoryBasisLabel } from '../../utils/format';
 import { formatTime, safeNumber, safeRatio } from './presentation';
 import DashboardPools from './DashboardPools';
 
@@ -63,7 +63,7 @@ export default function InstanceDashboard({
       tab: 'memory',
       used: latest?.physical_memory_used_bytes,
       total: latest?.physical_memory_total_bytes,
-      label: '전체 RAM',
+      label: memoryBasisLabel(latest?.memory_basis),
       series: series.ram,
     },
     {
@@ -303,14 +303,18 @@ function SampleReadout({
       <time dateTime={date.toISOString()}>
         {longRange && `${date.getMonth() + 1}/${date.getDate()} `}
         {minutes === 1440 ? '일 최대' : formatTime(date.toISOString())}
-        {minutes === 30 && ' · 30분 최대'}
+        {minutes && minutes !== 1440 && ' · 구간 최대'}
       </time>
       {values.map(({ name, samples }) => {
         const sample = samples.get(at);
         return (
           <span key={name}>
             {name} <b>{formatPercent(sample?.value ?? null)}</b>
-            {sample?.peakAt && ' · ' + formatTime(sample.peakAt)}
+            {sample?.peakAt &&
+              ' · ' +
+                (sample.minutes && sample.minutes > 1440
+                  ? formatDateTime(sample.peakAt)
+                  : formatTime(sample.peakAt))}
           </span>
         );
       })}

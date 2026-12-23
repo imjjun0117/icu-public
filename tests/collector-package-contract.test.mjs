@@ -22,6 +22,12 @@ const expectedCollectorSources = [
   'DirectionalMonitorCheck.java',
   'EnvironmentSecretProvider.java',
   'HttpDeclarativeExecutor.java',
+  'metrics/MemoryMetrics.java',
+  'metrics/SystemMetrics.java',
+  'metrics/DiskMetrics.java',
+  'metrics/JvmMetrics.java',
+  'metrics/db/JdbcPool.java',
+  'metrics/db/PoolStatistics.java',
   'MonitorCollectorBuilder.java',
   'MonitorCollectorConfigurer.java',
   'MonitorCheck.java',
@@ -50,9 +56,7 @@ test('collector sources use the com.monitoring.collector path and package', () =
   for (const relativePath of expectedCollectorSources) {
     const sourcePath = join(mainSourceRoot, newPath, relativePath);
     assert.equal(existsSync(sourcePath), true, sourcePath);
-    const expectedPackage = relativePath.startsWith('servlet/')
-      ? `${newPackage}.servlet`
-      : newPackage;
+    const expectedPackage = [newPackage, ...relativePath.split('/').slice(0, -1)].join('.');
     assert.match(readFileSync(sourcePath, 'utf8'),
       new RegExp(`^package ${expectedPackage.replaceAll('.', '\\.')};`), sourcePath);
   }

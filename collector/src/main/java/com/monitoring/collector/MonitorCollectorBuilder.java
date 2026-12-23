@@ -44,6 +44,10 @@ public final class MonitorCollectorBuilder {
 
     // 기존 프로젝트 설정에서 공통 통신·로그·IP 차단 설정만 복사
     public MonitorCollectorBuilder configuration(Properties properties) {
+        for (String key : properties.stringPropertyNames()) {
+            if (key.startsWith("monitor.dbpool.") || key.equals("monitor.file.allowed-roots")
+                    || key.equals("monitor.tcp.allowed-targets")) configuration.put(key, properties.getProperty(key));
+        }
         for (String key :
                 new String[] {
                     "monitor.central.url",

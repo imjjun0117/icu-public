@@ -5,6 +5,8 @@ import java.util.List;
 
 // DB 커넥션 풀 사용량 보관
 public final class DbPoolMetrics {
+    private final String connection_state;
+    private final String connection_checked_at;
     private final String pool_id;
     private final String name;
     private final Integer active;
@@ -37,6 +39,14 @@ public final class DbPoolMetrics {
             Integer waiters,
             Long maxWaitMs,
             Long validationLatencyMs) {
+        this(poolId, name, active, idle, max, minIdle, waiters, maxWaitMs, validationLatencyMs, null, null);
+    }
+
+    public DbPoolMetrics(
+            String poolId, String name, Integer active, Integer idle, Integer max, Integer minIdle,
+            Integer waiters, Long maxWaitMs, Long validationLatencyMs, String state, String checkedAt) {
+        this.connection_state = state;
+        this.connection_checked_at = checkedAt;
         this.pool_id = poolId;
         this.name = name;
         this.active = active;

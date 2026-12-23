@@ -455,6 +455,101 @@ export class DefaultService {
         });
     }
     /**
+     * @returns binary Collector installation or update
+     * @throws ApiError
+     */
+    public static downloadCollector({
+        projectId,
+        instanceId,
+        update = false,
+    }: {
+        projectId: string,
+        instanceId: string,
+        update?: boolean,
+    }): CancelablePromise<Blob> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/instances/{instanceId}/collector-package',
+            path: {
+                'projectId': projectId,
+                'instanceId': instanceId,
+            },
+            query: {
+                'update': update,
+            },
+            errors: {
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+                404: `Unknown instance`,
+                503: `Collector unavailable`,
+            },
+        });
+    }
+    /**
+     * @returns any Retained response or empty object
+     * @throws ApiError
+     */
+    public static getCheckResponse({
+        instanceId,
+        projectId,
+        checkId,
+        checkedAt,
+    }: {
+        instanceId: string,
+        projectId: string,
+        checkId: string,
+        checkedAt: string,
+    }): CancelablePromise<{
+        body?: string;
+        truncated?: boolean;
+    }> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/instances/{instanceId}/api-requests/{checkId}/responses',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+                'checkId': checkId,
+            },
+            query: {
+                'checkedAt': checkedAt,
+            },
+            errors: {
+                400: `Invalid timestamp`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
+     * @returns any Success
+     * @throws ApiError
+     */
+    public static availableChecks({
+        instanceId,
+        projectId,
+    }: {
+        instanceId: string,
+        projectId: string,
+    }): CancelablePromise<Array<{
+        id: string;
+        name: string;
+    }>> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/projects/{projectId}/instances/{instanceId}/api-requests/available',
+            path: {
+                'instanceId': instanceId,
+                'projectId': projectId,
+            },
+            errors: {
+                400: `Invalid request or stale revision`,
+                401: `Authentication failed`,
+                403: `CSRF token missing or access denied`,
+            },
+        });
+    }
+    /**
      * @returns ApiRequestList Success
      * @throws ApiError
      */

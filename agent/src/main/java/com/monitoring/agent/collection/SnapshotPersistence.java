@@ -73,8 +73,9 @@ public final class SnapshotPersistence {
         savePools(projectId, instanceId, snapshot.path("db_pools"), receivedAt, limits);
         saveChecks(projectId, instanceId, snapshot.path("recent_checks"), receivedAt);
         db.update(
-                "update instances set host_name=?,last_seen_at=?,consecutive_failures=0,"
+                "update instances set collector_version=?,collector_checks=?::jsonb,host_name=?,last_seen_at=?,consecutive_failures=0,"
                         + "last_collection_error_code=null,updated_at=now() where project_id=? and instance_id=?",
+                info.path("agent_version").asString(""), info.path("checks").isArray() ? info.path("checks").toString() : "[]",
                 info.path("attributes").path("host_name").asString(""),
                 timestamp(receivedAt),
                 projectId,
@@ -111,7 +112,13 @@ public final class SnapshotPersistence {
               gc_time_ms=excluded.gc_time_ms,
               physical_memory_used_bytes=excluded.physical_memory_used_bytes,
               physical_memory_total_bytes=excluded.physical_memory_total_bytes,
-              extra_json=excluded.extra_json
+              extra_json=excluded.extra_json || jsonb_build_object(
+                'memory_basis_changed_at', case
+                  when coalesce(instance_snapshot_latest.extra_json->>'memory_basis','MXBEAN')
+                    <> coalesce(excluded.extra_json->>'memory_basis','MXBEAN')
+                    then to_jsonb(excluded.central_received_at)
+                  else instance_snapshot_latest.extra_json->'memory_basis_changed_at'
+                end)
             """,
                 projectId,
                 instanceId,
@@ -135,6 +142,9 @@ public final class SnapshotPersistence {
                 nullableLong(system, "physical_memory_total_bytes"),
                 JSON.createObjectNode()
                         .put("java_version", jvm.path("java_version").asString(null))
+                        .put("memory_basis", nullableText(system, "memory_basis"))
+                        .put("swap_used_bytes", nullableLong(system, "swap_used_bytes"))
+                        .put("swap_total_bytes", nullableLong(system, "swap_total_bytes"))
                         .toString());
     }
 
@@ -179,11 +189,15 @@ public final class SnapshotPersistence {
         for (JsonNode disk : disks) {
             Long used = nullableLong(disk, "used_bytes");
             Long total = nullableLong(disk, "total_bytes");
+            Long available = nullableLong(disk, "available_bytes");
+            if (!disk.has("available_bytes") && used != null && total != null && total >= used) {
+                available = total - used;
+            }
             String status = metric(ratio(used, total), limits.get("DISK")).name();
             db.update(
                     """
-                insert into disk_latest(project_id,instance_id,path_id,path_display,used_bytes,total_bytes,status)
-                values(?,?,?,?,?,?,?)
+                insert into disk_latest(project_id,instance_id,path_id,path_display,used_bytes,total_bytes,available_bytes,status)
+                values(?,?,?,?,?,?,?,?)
                 """,
                     projectId,
                     instanceId,
@@ -191,11 +205,12 @@ public final class SnapshotPersistence {
                     disk.path("path_display").asString(),
                     used,
                     total,
+                    available,
                     status);
             db.update(
                     """
-                insert into disk_samples(sampled_at,project_id,instance_id,path_id,used_bytes,total_bytes,status)
-                values(?,?,?,?,?,?,?) on conflict do nothing
+                insert into disk_samples(sampled_at,project_id,instance_id,path_id,used_bytes,total_bytes,available_bytes,status)
+                values(?,?,?,?,?,?,?,?) on conflict do nothing
                 """,
                     timestamp(receivedAt),
                     projectId,
@@ -203,6 +218,7 @@ public final class SnapshotPersistence {
                     disk.path("path_id").asString(),
                     used,
                     total,
+                    available,
                     status);
         }
     }
@@ -226,8 +242,8 @@ public final class SnapshotPersistence {
                     """
                 insert into db_pool_latest(
                   project_id,instance_id,pool_id,name,active,idle,max_size,min_idle,waiters,
-                  max_wait_ms,validation_latency_ms,status)
-                values(?,?,?,?,?,?,?,?,?,?,?,?)
+                  max_wait_ms,validation_latency_ms,status,connection_state,connection_checked_at)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?::timestamptz)
                 """,
                     projectId,
                     instanceId,
@@ -240,7 +256,7 @@ public final class SnapshotPersistence {
                     nullableInt(pool, "waiters"),
                     nullableLong(pool, "max_wait_ms"),
                     nullableLong(pool, "validation_latency_ms"),
-                    status);
+                    status, nullableText(pool, "connection_state"), nullableText(pool, "connection_checked_at"));
             db.update(
                     """
                 insert into db_pool_samples(
@@ -265,6 +281,7 @@ public final class SnapshotPersistence {
 
     private void saveDefinitions(
             String projectId, String instanceId, JsonNode definitions, Instant receivedAt) {
+        // 새 전용 점검은 수동으로 시작하고 기존 사용 여부와 주기는 유지한다.
         for (JsonNode definition : definitions) {
             db.update(
                     """

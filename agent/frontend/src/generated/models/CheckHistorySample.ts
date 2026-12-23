@@ -8,5 +8,6 @@ export type CheckHistorySample = {
     duration_ms: number | null;
     status: Status;
     result_code: string | null;
+    message?: string | null;
 };
 

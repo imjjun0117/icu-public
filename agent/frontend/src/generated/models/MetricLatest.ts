@@ -26,5 +26,9 @@ export type MetricLatest = {
     gc_time_ms?: number | null;
     physical_memory_used_bytes?: number | null;
     physical_memory_total_bytes?: number | null;
+    memory_basis?: string | null;
+    memory_basis_changed_at?: string | null;
+    swap_used_bytes?: number | null;
+    swap_total_bytes?: number | null;
 };
 

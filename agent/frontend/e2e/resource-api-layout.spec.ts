@@ -13,7 +13,7 @@ for (const theme of ['light','dark']) {
     const latest={...history.at(-1),java_version:'21.0.2',central_received_at:new Date(now).toISOString(),non_heap_used_bytes:312*1024**2,thread_live_count:124,thread_peak_count:183,gc_count:41,gc_time_ms:2410,uptime_ms:86400000,pid:4216};
     const disks=[{path_id:'data',path_display:'/data',used_bytes:510*1024**3,total_bytes:1000*1024**3},{path_id:'logs',path_display:'/var/log',used_bytes:82*1024**3,total_bytes:100*1024**3}];
     let writes=0;
-    const checks=Array.from({length:25},(_,i)=>({ project_id:'example',instance_id:'prod',instance_name:'API 서버 01',check_id:'check-'+i,name:`결제 승인 ${i}`,category:'API',direction:'EXTERNAL',status:i%3?'UP':'WARN',duration_ms:i%3?42:1284,checked_at:new Date(now).toISOString(),result_code:'HTTP_503',monitoring_enabled:true,history:[],http:{method:'GET',url:'https://example.com/health',expected:'HTTP 200',status_code:503,response_bytes:45,response_headers:{'Content-Type':'application/json'},response_body:'{"status":"<script>literal</script>"}'}}));
+    const checks=Array.from({length:25},(_,i)=>({ project_id:'example',instance_id:'prod',instance_name:'API 서버 01',check_id:'check-'+i,name:`결제 승인 ${i}`,category:'API',direction:'EXTERNAL',status:i%3?'UP':'DOWN',duration_ms:i%3?42:1284,checked_at:new Date(now).toISOString(),result_code:'HTTP_503',monitoring_enabled:true,history:[],http:{method:'GET',url:'https://example.com/health',expected:'HTTP 200',status_code:503,response_bytes:45,response_headers:{'Content-Type':'application/json'},response_body:'{"status":"<script>literal</script>"}'}}));
     await page.route('**/api/v1/**',async route=>{
       const url=new URL(route.request().url());
       let json: object={items:[],total:0,page:0,size:200};
@@ -95,31 +95,32 @@ for (const theme of ['light','dark']) {
     await page.goto('/projects/example?instance=prod&tab=db');
     await expect(page).toHaveURL(/\/resources\?/);
     await expect(page.locator('.resource-detail-chart')).toBeVisible();
-    await page.getByRole('menu',{name:'주 메뉴',exact:true}).getByRole('link',{name:'API 모니터링',exact:true}).click();
-    const table=page.getByRole('table',{name:'API 점검 목록'});
-    await expect(table.locator('tbody tr')).toHaveCount(20);
+    await page.getByRole('menu',{name:'주 메뉴',exact:true}).getByRole('link',{name:'점검 현황',exact:true}).click();
+    const table=page.getByRole('table',{name:'점검 목록'});
+    await expect(table.locator('tbody tr[aria-selected]')).toHaveCount(20);
     await expect(page.locator('.api-tools .ui-tab[aria-pressed="true"]')).toHaveCSS('background-color', highlight);
     const currentPage = page.locator('.ui-pagination [aria-current="page"]');
     await expect(currentPage).toHaveCSS('background-color', highlight);
-    await expect(table.locator('tbody tr').nth(6)).toBeInViewport({ratio: 0.99});
+    await expect(table.locator('tbody tr[aria-selected]').nth(6)).toBeInViewport({ratio: 0.99});
     await table.getByRole('button',{name:'결제 승인 0',exact:true}).click();
-    const detail=page.getByRole('region',{name:'API 점검 상세',exact:true});
+    const detail=page.getByRole('region',{name:'점검 상세',exact:true});
     await expect(detail).toBeVisible();
     await expect(detail.getByLabel('응답 본문',{exact:true})).toContainText('<script>literal</script>');
     expect(await detail.locator('script').count()).toBe(0);
     await page.screenshot({path:`../../.run/resource-api/api-detail-${theme}.png`,fullPage:true,animations:'disabled'});
     const apiMetrics=await page.evaluate(()=>{const box=(s:string)=>{const r=document.querySelector(s)!.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};return {list:box('.api-list-panel'),detail:box('.api-detail-panel')};});
-    expect(apiMetrics.detail.width).toBeCloseTo(apiMetrics.list.width,1);
-    expect(apiMetrics.detail.y).toBeGreaterThan(apiMetrics.list.y+apiMetrics.list.height);
-    await detail.getByRole('button',{name:'재점검',exact:true}).click();
+    expect(apiMetrics.detail.x).toBeGreaterThanOrEqual(apiMetrics.list.x+apiMetrics.list.width);
+    expect(apiMetrics.detail.y).toBeCloseTo(apiMetrics.list.y,1);
+    await expect(table.locator('.check-label').first()).toHaveText('결제 승인 0GET');
+    await expect(table.locator('.check-type-icon svg').first()).toHaveCSS('width','16px');
+    await detail.getByRole('button',{name:'실행',exact:true}).click();
     await expect.poll(()=>writes).toBe(1);
-    await page.getByRole('navigation',{name:'API 점검 페이지 이동'}).getByRole('button',{name:'2 페이지',exact:true}).click();
-    await expect(table.locator('tbody tr')).toHaveCount(5);
+    await page.getByRole('navigation',{name:'점검 페이지 이동'}).getByRole('button',{name:'2 페이지',exact:true}).click();
+    await expect(table.locator('tbody tr[aria-selected]')).toHaveCount(5);
     await expect(currentPage).toHaveCSS('background-color', highlight);
-    await page.getByRole('navigation',{name:'점검 결과'}).getByRole('button',{name:/경고/}).click();
-    await expect(table.locator('tbody tr')).toHaveCount(9);
-    await expect(currentPage).toHaveText('1');
-    await expect(page.getByRole('button',{name:'다음 페이지',exact:true})).toBeDisabled();
+    await page.getByRole('navigation',{name:'점검 결과'}).getByRole('button',{name:/실패/}).click();
+    await expect(table.locator('tbody tr[aria-selected]')).toHaveCount(9);
+    await expect(page.getByRole('navigation',{name:'점검 페이지 이동'})).toHaveCount(0);
     for(const width of [1920,1024,390]) {
       await page.setViewportSize({width,height:1000});
       await page.goto('/resources?project=example&instance=prod&tab=db');
@@ -127,7 +128,7 @@ for (const theme of ['light','dark']) {
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.screenshot({path:`../../.run/resource-api/resource-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
       await page.goto('/api-monitoring?project=example&instance=prod&check=check-0');
-      await expect(page.getByRole('region',{name:'API 점검 상세',exact:true})).toBeVisible();
+      await expect(page.getByRole('region',{name:'점검 상세',exact:true})).toBeVisible();
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.screenshot({path:`../../.run/resource-api/api-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
     }

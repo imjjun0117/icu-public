@@ -1,3 +1,4 @@
+import { CollectorFields } from './CollectorFields';
 import { Button, Dialog, Input } from '../../../components/ui';
 import { Alert, Drawer, Space } from 'antd';
 import { useState } from 'react';
@@ -24,6 +25,10 @@ function currentDraft(instance: Instance): InstanceUpdate {
     environment: instance.environment,
     agentBaseUrl: instance.agent_base_url ?? '',
     token: '',
+    collectorRuntime: instance.collector_runtime,
+    dbCheckEnabled: instance.db_check_enabled,
+    dbCheckMinutes: instance.db_check_minutes,
+    dbTimeoutSeconds: instance.db_timeout_seconds,
     apiChecksEnabled: instance.api_checks_enabled ?? false,
     pollIntervalSeconds: instance.poll_interval_seconds ?? 5,
     enabled: instance.enabled ?? true,
@@ -39,6 +44,12 @@ export function InstanceDrawer({
   instance: Instance;
   onClose: () => void;
 }) {
+  const download =
+    '/api/v1/projects/' +
+    encodeURIComponent(projectId) +
+    '/instances/' +
+    encodeURIComponent(instance.instance_id) +
+    '/collector-package';
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const { isAdmin, canWrite } = usePermissions();
@@ -246,7 +257,7 @@ export function InstanceDrawer({
               falseLabel="사용 안 함"
               trueLabel="사용"
               falseFirst
-              help="API별 설정은 API 모니터링에서 변경합니다."
+              help="개별 주기는 점검 현황에서 설정합니다."
               onChange={(apiChecksEnabled) => setDraft({ ...draft, apiChecksEnabled })}
             />
           </div>
@@ -262,6 +273,20 @@ export function InstanceDrawer({
               onChange={(enabled) => setDraft({ ...draft, enabled })}
             />
           </div>
+          <CollectorFields
+            value={draft}
+            version={instance.collector_version}
+            onChange={(patch) => setDraft({ ...draft, ...patch })}
+          />
+        </div>
+        <div className="collector-downloads">
+          <strong>Collector</strong>
+          <Button href={download} download disabled={busy || collectionChanged}>
+            신규 설치
+          </Button>
+          <Button href={download + '?update=true'} download disabled={busy || collectionChanged}>
+            업데이트
+          </Button>
         </div>
         <ValidationAlert message={validation} />
         <MutationError failed={save.isError} error={save.error} />

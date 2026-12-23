@@ -78,8 +78,9 @@ class ProjectService {
                     """
             insert into instances(
               project_id,instance_id,display_name,environment,agent_base_url,
-              token_ciphertext,token_iv,api_checks_enabled,poll_interval_seconds,enabled,xlog_enabled)
-            values(?,?,?,?,?,?,?,?,?,?,?)
+              token_ciphertext,token_iv,api_checks_enabled,poll_interval_seconds,enabled,xlog_enabled,
+              collector_runtime,db_check_enabled,db_check_minutes,db_timeout_seconds)
+            values(?,?,?,?,?,?,?,?,?,?,?,coalesce(?,'LEGACY'),coalesce(?,true),coalesce(?,1),coalesce(?,3))
             """,
                     projectId,
                     value.instanceId(),
@@ -91,7 +92,8 @@ class ProjectService {
                     value.apiChecksEnabled(),
                     value.pollIntervalSeconds(),
                     value.enabled(),
-                    Boolean.TRUE.equals(value.xlogEnabled()));
+                    Boolean.TRUE.equals(value.xlogEnabled()), value.collectorRuntime(),
+                    value.dbCheckEnabled(), value.dbCheckMinutes(), value.dbTimeoutSeconds());
         } catch (DataIntegrityViolationException error) {
             if (count("select count(*) from instances where agent_base_url=?", value.agentBaseUrl())
                     > 0) {

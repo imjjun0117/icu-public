@@ -16,6 +16,19 @@ export type Check = {
     check_id: Identifier;
     name: string;
     category: Check.category;
+    managed?: boolean;
+    /**
+     * Configured check type or HTTP method before the first run.
+     */
+    check_method?: string | null;
+    /**
+     * Configured HTTP URL without query parameters.
+     */
+    check_url?: string | null;
+    /**
+     * Configured acceptable HTTP status codes.
+     */
+    check_codes?: string | null;
     /**
      * Central usage preference on this instance. Independent of agent discovery.
      */

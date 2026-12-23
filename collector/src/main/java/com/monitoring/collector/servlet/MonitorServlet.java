@@ -34,6 +34,11 @@ public final class MonitorServlet extends HttpServlet {
     private static final int MAX_CHECK_IDS = 20;
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private final Gson gson = new GsonBuilder().serializeNulls().create();
+    private transient java.util.Map<String,String> settings;
+    public MonitorServlet() {}
+    public MonitorServlet(java.util.Map<String,String> settings) {
+        this.settings = settings;
+    }
     private MonitorRuntime runtime;
     private LogReader logs;
     private CollectorConnection connection;
@@ -48,6 +53,7 @@ public final class MonitorServlet extends HttpServlet {
             CollectorConfiguration configuration =
                     new CollectorConfiguration(
                             getServletContext(), getInitParameter("configLocation"));
+            if (settings != null) configuration.override(settings);
             MonitorCollectorBuilder builder = new MonitorCollectorBuilder();
             ClassLoader loader = Thread.currentThread().getContextClassLoader();
             if (loader == null) {
@@ -62,6 +68,7 @@ public final class MonitorServlet extends HttpServlet {
                 configurer.configure(builder, getServletContext());
             }
             configuration.override(builder.configuration());
+            configuration.pools(builder, getServletContext());
             runtime = builder.build();
             logs =
                     new LogReader(
@@ -80,7 +87,7 @@ public final class MonitorServlet extends HttpServlet {
                     getServletContext().log("Monitor IP blocking requires monitorXlog mapped to /*");
                 }
             }
-            connection = new CollectorConnection(runtime, logs, configuration.websocketUrl(), ipBlocking);
+            connection = new CollectorConnection(runtime, logs, configuration.websocketUrl(), ipBlocking, configuration);
             getServletContext().setAttribute(CollectorConnection.CONTEXT_KEY, connection);
         } catch (Exception error) {
             initializationFailed(error);

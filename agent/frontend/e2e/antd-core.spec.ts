@@ -823,13 +823,14 @@ test('service mapping form uses aligned columns and a mobile stack', async ({ pa
   await login(page);
   await waitForRequests(page);
   await page.goto('/api-monitoring?project=sample-a&instance=local-01');
+  await page.getByRole('button',{name:'수정',exact:true}).click();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page
-      .getByRole('button', { name: /서비스 표시 설정$/ })
+      .getByRole('button', { name: /종합 현황 표시$/ })
       .first()
       .click();
-    const dialog = page.getByRole('dialog', { name: '서비스 표시 설정', exact: true });
+    const dialog = page.getByRole('dialog', { name: '종합 현황 표시', exact: true });
     await expect(dialog.getByLabel('응답 항목 경로', { exact: true }).first()).toHaveAttribute(
       'placeholder',
       '예: $.balance, $.data.remaining',

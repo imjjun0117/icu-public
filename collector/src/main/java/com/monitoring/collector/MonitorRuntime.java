@@ -1,10 +1,10 @@
 package com.monitoring.collector;
 
-import java.lang.management.GarbageCollectorMXBean;
-import java.lang.management.ManagementFactory;
-import java.lang.management.MemoryUsage;
-import java.lang.management.RuntimeMXBean;
-import java.lang.reflect.Method;
+import com.monitoring.collector.metrics.DiskMetrics;
+import com.monitoring.collector.metrics.JvmMetrics;
+import com.monitoring.collector.metrics.SystemMetrics;
+import com.monitoring.collector.metrics.db.JdbcPool;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,7 +57,7 @@ public final class MonitorRuntime {
     // 프로젝트 식별 정보·호스트·수집 기능·점검 목록 반환
     public Map<String, Object> info() {
         Map<String, Object> value = base();
-        value.put("agent_version", "0.1.0");
+        value.put("agent_version", "1.0.1");
         Map<String, Object> attributes = new LinkedHashMap<String, Object>();
         attributes.put("display_name", instanceId);
         attributes.put(
@@ -82,6 +82,7 @@ public final class MonitorRuntime {
             definitions.add(definition);
         }
         value.put("checks", definitions);
+        value.put("manual_checks", Boolean.TRUE);
         return value;
     }
 
@@ -146,7 +147,20 @@ public final class MonitorRuntime {
         return executor.results(jobId, since);
     }
 
+    void configureDb(int seconds, int timeout) {
+        for (DbPoolMetricsProvider pool : dbPools) {
+            if (pool instanceof JdbcPool) {
+                ((JdbcPool) pool).configure(seconds, timeout);
+            }
+        }
+    }
+
     public void shutdown() {
+        for (DbPoolMetricsProvider pool : dbPools) {
+            if (pool instanceof JdbcPool) {
+                ((JdbcPool) pool).close();
+            }
+        }
         executor.shutdown();
     }
 
@@ -230,18 +244,8 @@ public final class MonitorRuntime {
         List<Map<String, Object>> values = new ArrayList<Map<String, Object>>();
         for (MonitorCollectorBuilder.DiskTarget target : disks) {
             try {
-                Map<String, Object> disk = new LinkedHashMap<String, Object>();
-                disk.put("path_id", target.id);
-                disk.put("path_display", target.display);
-                long totalBytes = target.path.getTotalSpace();
-                disk.put(
-                        "used_bytes",
-                        totalBytes <= 0
-                                ? null
-                                : Long.valueOf(totalBytes - target.path.getUsableSpace()));
-                disk.put("total_bytes", totalBytes <= 0 ? null : Long.valueOf(totalBytes));
-                values.add(disk);
-            } catch (RuntimeException error) {
+                values.add(DiskMetrics.collect(target.id, target.display, target.path));
+            } catch (IOException | RuntimeException error) {
                 addError(errors, "DISK_COLLECTION_FAILED");
             }
         }
@@ -251,64 +255,13 @@ public final class MonitorRuntime {
     private SnapshotSources defaultSnapshotSources() {
         return new SnapshotSources() {
             public Map<String, Object> collectJvm() {
-                return collectJvmMetrics();
+                return JvmMetrics.collect();
             }
 
             public Map<String, Object> collectSystem() {
-                return collectSystemMetrics();
+                return SystemMetrics.collect();
             }
         };
-    }
-
-    // JVM 메모리·스레드·GC 지표 조회
-    private Map<String, Object> collectJvmMetrics() {
-        RuntimeMXBean runtime = ManagementFactory.getRuntimeMXBean();
-        MemoryUsage heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
-        MemoryUsage nonHeap = ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage();
-        long gcCount = 0L;
-        long gcTime = 0L;
-        for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
-            if (gc.getCollectionCount() >= 0) {
-                gcCount += gc.getCollectionCount();
-            }
-            if (gc.getCollectionTime() >= 0) {
-                gcTime += gc.getCollectionTime();
-            }
-        }
-        Map<String, Object> value = new LinkedHashMap<String, Object>();
-        value.put("pid", pid(runtime.getName()));
-        value.put("start_time", UtcClock.format(runtime.getStartTime()));
-        value.put("uptime_ms", Long.valueOf(runtime.getUptime()));
-        value.put("java_vendor", System.getProperty("java.vendor"));
-        value.put("java_version", System.getProperty("java.version"));
-        value.put("process_cpu_ratio", osMetric("getProcessCpuLoad"));
-        value.put("heap_used_bytes", Long.valueOf(heap.getUsed()));
-        value.put("heap_max_bytes", heap.getMax() < 0 ? null : Long.valueOf(heap.getMax()));
-        value.put("non_heap_used_bytes", Long.valueOf(nonHeap.getUsed()));
-        value.put(
-                "thread_live_count",
-                Integer.valueOf(ManagementFactory.getThreadMXBean().getThreadCount()));
-        value.put(
-                "thread_peak_count",
-                Integer.valueOf(ManagementFactory.getThreadMXBean().getPeakThreadCount()));
-        value.put("gc_count", Long.valueOf(gcCount));
-        value.put("gc_time_ms", Long.valueOf(gcTime));
-        return value;
-    }
-
-    // 운영체제 CPU 및 물리 메모리 지표 조회
-    private Map<String, Object> collectSystemMetrics() {
-        Long total = osLongMetric("getTotalPhysicalMemorySize");
-        Long free = osLongMetric("getFreePhysicalMemorySize");
-        Map<String, Object> value = new LinkedHashMap<String, Object>();
-        value.put("system_cpu_ratio", osMetric("getSystemCpuLoad"));
-        value.put(
-                "physical_memory_used_bytes",
-                total == null || free == null
-                        ? null
-                        : Long.valueOf(Math.max(0L, total.longValue() - free.longValue())));
-        value.put("physical_memory_total_bytes", total);
-        return value;
     }
 
     // 등록된 DB 풀 지표 수집 및 실패 원인 기록
@@ -361,46 +314,6 @@ public final class MonitorRuntime {
         identity.put("instance_id", instanceId);
         value.put("identity", identity);
         return value;
-    }
-
-    private Object osMetric(String methodName) {
-        Number value = invokeOperatingSystemMetric(methodName);
-        if (value == null || value.doubleValue() < 0.0d) {
-            return null;
-        }
-        return Double.valueOf(Math.min(1.0d, value.doubleValue()));
-    }
-
-    private Long osLongMetric(String methodName) {
-        Number value = invokeOperatingSystemMetric(methodName);
-        return value == null || value.longValue() < 0L ? null : Long.valueOf(value.longValue());
-    }
-
-    // 실행 환경에서 지원하는 운영체제 지표 메서드 호출
-    private Number invokeOperatingSystemMetric(String methodName) {
-        try {
-            Object bean = ManagementFactory.getOperatingSystemMXBean();
-            Class<?> extended = Class.forName("com.sun.management.OperatingSystemMXBean");
-            if (!extended.isInstance(bean)) {
-                return null;
-            }
-            Method method = extended.getMethod(methodName, new Class<?>[0]);
-            return (Number) method.invoke(bean, new Object[0]);
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private Long pid(String runtimeName) {
-        int separator = runtimeName.indexOf('@');
-        if (separator <= 0) {
-            return null;
-        }
-        try {
-            return Long.valueOf(runtimeName.substring(0, separator));
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
     }
 
     // WAS가 실행 중인 호스트명 반환

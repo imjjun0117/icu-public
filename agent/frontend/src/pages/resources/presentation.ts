@@ -1,6 +1,19 @@
 // 수집값을 표시용 지표로 변환하며 미수집을 0과 구분
-import { formatBytes, formatCount, formatDuration, formatPercent } from '../../utils/format';
-import type { ResourceResponse, DbPoolResponse, HistoryRollup, Instance } from '../../generated';
+import {
+  formatBytes,
+  formatCount,
+  formatDateTime,
+  formatDuration,
+  formatPercent,
+  memoryBasisLabel,
+} from '../../utils/format';
+import type {
+  Disk,
+  ResourceResponse,
+  DbPoolResponse,
+  HistoryRollup,
+  Instance,
+} from '../../generated';
 
 export const resourceTabs = {
   summary: '요약',
@@ -37,6 +50,12 @@ export function available(used: unknown, total: unknown) {
     t = number(total);
   return u == null || t == null ? null : Math.max(0, t - u);
 }
+function diskAvailable(disk?: Disk) {
+  return disk?.available_bytes === undefined
+    ? available(disk?.used_bytes, disk?.total_bytes)
+    : number(disk.available_bytes);
+}
+
 export function time(value?: string | null) {
   return value && Number.isFinite(Date.parse(value))
     ? new Date(value).toLocaleTimeString('ko-KR', {
@@ -78,6 +97,14 @@ export function resourcePresentation(
   poolId: string,
 ) {
   const latest = data?.latest ?? {};
+  const memoryBasis = memoryBasisLabel(latest.memory_basis);
+  const limited = latest.memory_basis === 'CGROUP_V1' || latest.memory_basis === 'CGROUP_V2';
+  const remaining = limited
+    ? '한도까지 남은 용량'
+    : latest.memory_basis === 'MEM_AVAILABLE'
+      ? '가용 메모리'
+      : '여유 메모리';
+  const swapRatio = ratio(latest.swap_used_bytes, latest.swap_total_bytes);
   const disk = data?.disks.find((d) => d.path_id === diskId) ?? data?.disks[0];
   const pool = pools?.items.find((p) => p.pool_id === poolId) ?? pools?.items[0];
   const history = [...(data?.history ?? [])]
@@ -96,11 +123,23 @@ export function resourcePresentation(
       ...p,
       value: p.rollup ? p.rollup.stats.disk_ratio.avg : ratio(p.used_bytes, p.total_bytes),
     }));
-  const summary = (key: string, values: (number | null)[]) =>
-    statistics(
+  const summary = (key: string, values: (number | null)[], current: number | null) => {
+    const [, min, max, avg] = statistics(
       values,
       history.map((p) => p.rollup?.stats[key]),
     );
+    return [current, min, max, avg];
+  };
+  const connectionLabels: Record<string, string> = {
+    UP: '정상',
+    DOWN: '연결 실패',
+    TIMEOUT: '시간 초과',
+    DISABLED: '확인 꺼짐',
+    PENDING: '확인 중',
+    UNSUPPORTED: '미지원',
+  };
+  const connection = (state?: string | null) =>
+    pools?.stale ? '수집 지연' : (connectionLabels[state ?? ''] ?? '—');
   const poolHistory = (pools?.history ?? []).filter((p) => p.pool_id === pool?.pool_id);
   const metrics = {
     cpu: number(latest.system_cpu_ratio),
@@ -139,6 +178,7 @@ export function resourcePresentation(
           ...summary(
             'system_cpu_ratio',
             history.map((p) => p.cpu),
+            metrics.cpu,
           ).map((v) => display(v, 'ratio')),
         ],
         [
@@ -146,41 +186,52 @@ export function resourcePresentation(
           ...summary(
             'process_cpu_ratio',
             history.map((p) => number(p.process_cpu_ratio)),
+            number(latest.process_cpu_ratio),
           ).map((v) => display(v, 'ratio')),
         ],
       ],
       tableTitle: '조회 구간 통계',
     },
     memory: {
-      title: '물리 메모리 사용률 추이',
+      title: limited ? '메모리 한도 대비 사용률 추이' : '물리 메모리 사용률 추이',
       metrics: [
-        ['사용률', display(metrics.memory, 'ratio'), '물리 메모리 기준'],
+        ['사용률', display(metrics.memory, 'ratio'), memoryBasis],
         [
           '사용 중',
           display(latest.physical_memory_used_bytes, 'bytes'),
-          `전체 ${display(latest.physical_memory_total_bytes, 'bytes')}`,
+          `${limited ? '한도' : '전체'} ${display(latest.physical_memory_total_bytes, 'bytes')}`,
         ],
         [
-          '가용 메모리',
+          remaining,
           display(
             available(latest.physical_memory_used_bytes, latest.physical_memory_total_bytes),
             'bytes',
           ),
-          '전체 − 사용 중',
+          latest.memory_basis === 'MEM_AVAILABLE' ? '캐시 회수 가능분 포함' : '전체 − 사용 중',
         ],
       ],
       facts: [
-        ['전체 메모리', display(latest.physical_memory_total_bytes, 'bytes')],
-        ['사용 중', display(latest.physical_memory_used_bytes, 'bytes')],
         [
-          '가용 메모리',
+          limited ? '메모리 한도' : '전체 메모리',
+          display(latest.physical_memory_total_bytes, 'bytes'),
+        ],
+        ['RAM 사용 중', display(latest.physical_memory_used_bytes, 'bytes')],
+        [
+          remaining,
           display(
             available(latest.physical_memory_used_bytes, latest.physical_memory_total_bytes),
             'bytes',
           ),
         ],
-        ['최근 사용률', display(metrics.memory, 'ratio')],
-        ...context.slice(-2),
+        ['SWAP 사용률', latest.swap_total_bytes === 0 ? '미사용' : display(swapRatio, 'ratio')],
+        [
+          'SWAP 사용 / 전체',
+          swapRatio == null ? '—' : bytePair(latest.swap_used_bytes, latest.swap_total_bytes),
+        ],
+        ...(latest.memory_basis_changed_at
+          ? [['RAM 기준 변경', formatDateTime(latest.memory_basis_changed_at)]]
+          : []),
+        context.at(-1)!,
       ],
       headers: ['구분', '최근', '최소', '최대', '평균'],
       rows: [
@@ -189,6 +240,7 @@ export function resourcePresentation(
           ...summary(
             'memory_ratio',
             history.map((p) => p.memory),
+            metrics.memory,
           ).map((v) => display(v, 'ratio')),
         ],
         [
@@ -196,6 +248,7 @@ export function resourcePresentation(
           ...summary(
             'physical_memory_used_bytes',
             history.map((p) => number(p.physical_memory_used_bytes)),
+            number(latest.physical_memory_used_bytes),
           ).map((v) => display(v, 'bytes')),
         ],
       ],
@@ -246,17 +299,13 @@ export function resourcePresentation(
       metrics: [
         ['선택 경로', disk?.path_display ?? '—', '경로별로 사용량을 확인합니다'],
         ['사용률', display(metrics.disk, 'ratio'), bytePair(disk?.used_bytes, disk?.total_bytes)],
-        [
-          '가용 용량',
-          display(available(disk?.used_bytes, disk?.total_bytes), 'bytes'),
-          '선택한 볼륨 기준',
-        ],
+        ['가용 용량', display(diskAvailable(disk), 'bytes'), '앱 계정이 쓸 수 있는 공간'],
       ],
       facts: [
         ['선택 경로', disk?.path_display ?? '—'],
         ['전체 용량', display(disk?.total_bytes, 'bytes')],
         ['사용 중', display(disk?.used_bytes, 'bytes')],
-        ['가용 용량', display(available(disk?.used_bytes, disk?.total_bytes), 'bytes')],
+        ['가용 용량', display(diskAvailable(disk), 'bytes')],
         ['최근 사용률', display(metrics.disk, 'ratio')],
         context.at(-1)!,
       ],
@@ -265,7 +314,7 @@ export function resourcePresentation(
         d.path_display,
         display(d.used_bytes, 'bytes'),
         display(d.total_bytes, 'bytes'),
-        display(available(d.used_bytes, d.total_bytes), 'bytes'),
+        display(diskAvailable(d), 'bytes'),
         display(ratio(d.used_bytes, d.total_bytes), 'ratio'),
       ]),
       tableTitle: '경로별 사용량',
@@ -283,15 +332,27 @@ export function resourcePresentation(
       ],
       facts: [
         ['선택한 풀', pool?.name ?? '—'],
+        ['연결 상태', connection(pool?.connection_state)],
+        [
+          '최근 확인',
+          pool?.connection_checked_at ? formatDateTime(pool.connection_checked_at) : '—',
+        ],
+        [
+          '연결 확인 시간',
+          pool?.validation_latency_ms == null
+            ? '—'
+            : formatCount(pool.validation_latency_ms) + ' ms',
+        ],
         ['최대 연결', display(pool?.max_size)],
         ['사용 중', display(pool?.active)],
         ['유휴 연결', display(pool?.idle)],
         ['연결 대기', display(pool?.waiters)],
         ['최대 대기', pool?.max_wait_ms == null ? '—' : `${display(pool.max_wait_ms)} ms`],
       ],
-      headers: ['연결 풀', '사용 중', '유휴', '최대', '연결 대기'],
+      headers: ['연결 풀', '연결 상태', '사용 중', '유휴', '최대', '연결 대기'],
       rows: (pools?.items ?? []).map((p) => [
         p.name,
+        connection(p.connection_state),
         display(p.active),
         display(p.idle),
         display(p.max_size),
@@ -300,5 +361,16 @@ export function resourcePresentation(
       tableTitle: '연결 풀별 현재 상태',
     },
   };
-  return { latest, disk, pool, history, diskHistory, poolHistory, metrics, definitions, context };
+  return {
+    latest,
+    memoryBasis,
+    disk,
+    pool,
+    history,
+    diskHistory,
+    poolHistory,
+    metrics,
+    definitions,
+    context,
+  };
 }

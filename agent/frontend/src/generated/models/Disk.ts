@@ -10,6 +10,7 @@ export type Disk = {
     path_id: Identifier;
     path_display: string;
     used_bytes: number | null;
+    available_bytes?: number | null;
     total_bytes: number | null;
     status: Status;
 };

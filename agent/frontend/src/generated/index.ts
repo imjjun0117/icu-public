@@ -8,6 +8,7 @@ export { OpenAPI } from './core/OpenAPI';
 export type { OpenAPIConfig } from './core/OpenAPI';
 
 export { ActionStatus } from './models/ActionStatus';
+export type { ApiAssertion } from './models/ApiAssertion';
 export type { ApiOrigins } from './models/ApiOrigins';
 export type { ApiPair } from './models/ApiPair';
 export type { ApiRequestConfig } from './models/ApiRequestConfig';
@@ -39,7 +40,7 @@ export type { DbPoolResponse } from './models/DbPoolResponse';
 export type { Disk } from './models/Disk';
 export type { DiskMetricSample } from './models/DiskMetricSample';
 export type { Error } from './models/Error';
-export { HistoryRollup } from './models/HistoryRollup';
+export type { HistoryRollup } from './models/HistoryRollup';
 export { HttpCheckDetails } from './models/HttpCheckDetails';
 export type { HttpEvidenceHeaders } from './models/HttpEvidenceHeaders';
 export type { Identifier } from './models/Identifier';

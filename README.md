@@ -9,7 +9,7 @@ ICU는 여러 Java 웹 서비스의 상태를 한곳에서 확인하는 대시�
 - **서버 자원** — CPU, 메모리, JVM 힙, 디스크 사용량과 DB 연결 풀 추이
 - **XLog** — HTTP 요청별 응답시간과 오류 코드, 경로·IP 검색
 - **실시간 로그** — 서버 로그에 새로 쌓이는 내용 조회
-- **[API 관리](docs/api-checks.md)** — 인스턴스별 요청 등록, 인증 설정, 응답 본문 검증과 주기 점검
+- **[점검 현황](docs/api-checks.md)** — 인스턴스별 요청 등록, 인증 설정, 응답 본문 검증과 주기 점검
 - **인증서 관리** — TLS 연결 상태와 인증서 만료일 확인
 - **장애 관리** — 관리자 규칙에 따른 장애 자동 등록, 조치 내용과 오탐 사유 기록
 
@@ -22,7 +22,7 @@ ICU는 여러 Java 웹 서비스의 상태를 한곳에서 확인하는 대시�
 | [![자원 사용률과 DB 연결 풀](docs/screenshots/resources.png)](docs/screenshots/resources.png) | [![장애 목록과 발생 당시 CPU 사용률](docs/screenshots/incidents.png)](docs/screenshots/incidents.png) |
 | **XLog** | **실시간 로그** |
 | [![HTTP 요청별 응답시간 분포와 요청 목록](docs/screenshots/xlog.png)](docs/screenshots/xlog.png) | [![주문 API의 실시간 로그](docs/screenshots/logs.png)](docs/screenshots/logs.png) |
-| **API 모니터링** | **인증서 관리** |
+| **점검 현황** | **인증서 관리** |
 | [![API별 점검 결과와 응답 본문](docs/screenshots/api-monitoring.png)](docs/screenshots/api-monitoring.png) | [![호스트별 인증서 만료일과 검증 결과](docs/screenshots/certificates.png)](docs/screenshots/certificates.png) |
 
 [화면 크기별 로그인과 종합 현황 보기](docs/dashboard-redesign-spec.md)

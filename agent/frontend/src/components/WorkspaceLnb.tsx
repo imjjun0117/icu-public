@@ -52,7 +52,7 @@ export const navigation: NavigationItem[] = [
   { label: '종합 현황', to: '/', icon: <AppstoreOutlined /> },
   { label: '장애 관리', to: '/incidents', icon: <AlertOutlined /> },
   { label: '자원 현황', to: '/resources', icon: <DatabaseOutlined /> },
-  { label: 'API 모니터링', to: '/api-monitoring', icon: <ApiOutlined /> },
+  { label: '점검 현황', to: '/api-monitoring', icon: <ApiOutlined /> },
   { label: 'XLog', to: '/xlog', icon: <DotChartOutlined /> },
   { label: '실시간 로그', to: '/logs', icon: <FileTextOutlined /> },
   { label: '인증서 관리', to: '/certificates', icon: <SafetyCertificateOutlined /> },
@@ -69,7 +69,6 @@ export const navigation: NavigationItem[] = [
 export const settingsItems = [
   { to: 'projects', label: '프로젝트 관리' },
   { to: 'instances', label: '인스턴스 관리' },
-  { to: 'apis', label: 'API 관리' },
   { to: 'thresholds', label: '장애 규칙 등록' },
   { to: 'certificates', label: '인증서 대상 관리' },
   { to: 'smtp', label: 'SMTP 설정' },

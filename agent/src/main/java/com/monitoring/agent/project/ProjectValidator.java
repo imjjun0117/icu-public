@@ -80,6 +80,7 @@ final class ProjectValidator {
         environment(value.environment());
         createToken(value.token());
         poll(value.pollIntervalSeconds());
+        collector(value.collectorRuntime(), value.dbCheckMinutes(), value.dbTimeoutSeconds());
         if (value.apiChecksEnabled() == null || value.enabled() == null) {
             throw new IllegalArgumentException("INSTANCE_INVALID");
         }
@@ -103,7 +104,16 @@ final class ProjectValidator {
         environment(value.environment());
         replacementToken(value.token());
         poll(value.pollIntervalSeconds());
+        collector(value.collectorRuntime(), value.dbCheckMinutes(), value.dbTimeoutSeconds());
         validateAgentUrl(value.agentBaseUrl());
+    }
+
+    private static void collector(String runtime, Integer minutes, Integer timeout) {
+        if ((runtime != null && !runtime.matches("LEGACY|BOOT2|BOOT3"))
+                || (minutes != null && (minutes < 1 || minutes > 1440))
+                || (timeout != null && (timeout < 1 || timeout > 30))) {
+            throw new IllegalArgumentException("INSTANCE_INVALID");
+        }
     }
 
     static void validateAgentUrl(String value) {

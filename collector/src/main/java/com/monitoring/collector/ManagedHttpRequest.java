@@ -117,8 +117,13 @@ final class ManagedHttpRequest {
             if ("JSON".equals(kind)) {
                 JsonElement value = new JsonParser().parse(body);
                 for (String part : parts) {
-                    value = value.isJsonArray() ? value.getAsJsonArray().get(Integer.parseInt(part))
-                            : value.getAsJsonObject().get(part);
+                    if (value.isJsonArray()) {
+                        value = "length".equals(part) && !spec.has("tokenRequest")
+                                ? new com.google.gson.JsonPrimitive(value.getAsJsonArray().size())
+                                : value.getAsJsonArray().get(Integer.parseInt(part));
+                    } else {
+                        value = value.getAsJsonObject().get(part);
+                    }
                 }
                 return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
             }
@@ -148,6 +153,7 @@ final class ManagedHttpRequest {
         if ("EXCLUDES".equals(kind)) return "false".equals(actual);
         String op = text(spec,"operator");
         String expected = text(spec,"expected");
+        if ("EXISTS".equals(op)) return "JSON".equals(kind);
         if ("=".equals(op)) return expected.equals(actual);
         try {
             int cmp = new BigDecimal(actual).compareTo(new BigDecimal(expected));

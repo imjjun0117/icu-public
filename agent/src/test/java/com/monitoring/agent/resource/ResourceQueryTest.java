@@ -45,9 +45,10 @@ class ResourceQueryTest {
                         .filter(i -> sqls.get(i).contains("from disk_samples"))
                         .findFirst()
                         .orElseThrow();
-        assertTrue(sqls.get(disk).contains("distinct on (path_id,"));
+        assertTrue(sqls.get(disk).contains("path_id as subject_id"));
+        assertTrue(sqls.get(disk).contains("partition by subject_id,bucket"));
         assertFalse(sqls.get(disk).contains("limit ?"));
-        assertEquals(Duration.ofDays(365).toSeconds(), arguments.get(disk)[3]);
+        assertEquals(Duration.ofDays(365).toSeconds(), arguments.get(disk)[2]);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new ResourceQuery(db).resources("test", "dev", "365d", 20001));

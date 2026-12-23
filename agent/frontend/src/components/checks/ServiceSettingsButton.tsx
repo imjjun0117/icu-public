@@ -122,13 +122,13 @@ export default function ServiceSettingsButton({ check }: { check: ApiCheck }) {
   return (
     <>
       {canWrite && (
-        <Button onClick={edit} aria-label={`${check.name} 서비스 표시 설정`}>
-          서비스 표시 설정
+        <Button onClick={edit} aria-label={`${check.name} 종합 현황 표시`}>
+          종합 현황 표시
         </Button>
       )}
       <Modal
         open={open}
-        title="서비스 표시 설정"
+        title="종합 현황 표시"
         centered
         data-density="compact"
         rootClassName="api-settings-dialog"
@@ -179,8 +179,8 @@ export default function ServiceSettingsButton({ check }: { check: ApiCheck }) {
                   disabled={save.isPending}
                   onChange={(value) => setDraft({ ...draft, dashboard: value === 'true' })}
                   options={[
-                    { value: 'true', label: '종합 현황 및 API 모니터링' },
-                    { value: 'false', label: 'API 모니터링만' },
+                    { value: 'true', label: '종합 현황 및 점검 현황' },
+                    { value: 'false', label: '점검 현황만' },
                   ]}
                 />
               </Form.Item>

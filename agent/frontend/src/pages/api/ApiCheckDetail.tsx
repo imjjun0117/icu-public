@@ -1,16 +1,14 @@
-import { TabButton, Button } from '../../components/ui';
+import { TabButton, Button, Select } from '../../components/ui';
 import { Alert, Typography } from 'antd';
 import { useState } from 'react';
 import { formatDateTime } from '../../utils/format';
 import { scheduleLabel } from '../../utils/checkPresentation';
-import { Link } from 'react-router-dom';
-import CheckSettingsButton from '../../components/checks/CheckSettingsButton';
+import { useQuery } from '@tanstack/react-query';
+import { DefaultService } from '../../generated';
 import type { ApiCheck } from '../../api';
 import { usePermissions } from '../../components/PermissionContext';
 import MetricChart from '../../components/charts/MetricChart';
 import ServiceInfoCard from '../../components/checks/ServiceInfoCard';
-import ServiceSettingsButton from '../../components/checks/ServiceSettingsButton';
-
 import { checkName, checkOutcome } from '../../utils/checkPresentation';
 export { checkName, checkOutcome };
 
@@ -39,7 +37,7 @@ const descriptions: Record<string, string> = {
     '기존 DB의 채널 ID와 API 키로 YouTube 채널 정보와 영상·구독자·조회수를 읽습니다. 비공개 구독자 수와 남은 API 할당량은 확인되지 않은 값으로 유지합니다.',
 };
 
-export function CheckStatus({ check }: { check: ApiCheck }) {
+export function CheckStatus({ check }: { check: Pick<ApiCheck, 'status' | 'monitoring_enabled'> }) {
   const inactive = check.monitoring_enabled === false;
   return (
     <span className="api-status" data-state={inactive ? 'OFF' : check.status}>
@@ -56,6 +54,7 @@ export default function ApiCheckDetail({
   running,
   waiting,
   timedOut,
+  onEdit,
   toggleUsage,
   savingUsage,
 }: {
@@ -64,65 +63,79 @@ export default function ApiCheckDetail({
   running: boolean;
   waiting: boolean;
   timedOut: boolean;
+  onEdit?: () => void;
   toggleUsage?: () => void;
   savingUsage?: boolean;
 }) {
-  const { canWrite, isAdmin, menus } = usePermissions();
-  const managed = /^icu-[0-9a-f-]{36}$/.test(check.check_id);
-  const editApi = isAdmin || menus?.some((m) => m.menuId === 'settings_apis' && m.canRead);
+  const { canWrite } = usePermissions();
+  const managed = check.managed ?? /^icu-[0-9a-f-]{36}$/.test(check.check_id);
   const { http } = check;
+  const isHttp = !!http || ['GET', 'POST', 'HEAD'].includes(check.check_method ?? '');
   const name = checkName(check);
   const [request, setRequest] = useState(false);
   const inactive = check.monitoring_enabled === false;
-  const history = check.history ?? [];
+  const [hours, setHours] = useState(24);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const samples = check.history ?? [];
+  const end = Math.max(Date.now(), ...samples.map((h) => Date.parse(h.checked_at) || 0));
+  const from = end - hours * 3600000;
+  const history = samples.filter((h) => Date.parse(h.checked_at) >= from);
   const hasHistory = history.some((sample) => sample.duration_ms != null);
-  const end = Math.max(Date.now(), ...history.map((h) => Date.parse(h.checked_at) || 0));
+  const selected = history.find((h) => h.checked_at === selectedTime);
+  const previous =
+    selected && Date.parse(selected.checked_at) !== Date.parse(check.checked_at ?? '')
+      ? selected
+      : undefined;
+  const empty =
+    !check.checked_at &&
+    !http &&
+    !check.details &&
+    !check.result_code &&
+    !check.message &&
+    !samples.length &&
+    check.duration_ms == null;
   const body = request ? http?.request_body : http?.response_body;
-  const [expected, ...conditions] = (http?.expected || '미수집').split(' · ');
+  const [expected, ...conditions] = (
+    http?.expected || (check.check_codes ? 'HTTP ' + check.check_codes : '—')
+  ).split(' · ');
   const result =
     http?.status_code != null
       ? 'HTTP ' + http.status_code
-      : check.result_code || check.message || '미수집';
+      : check.result_code || check.message || '—';
   return (
-    <section className="ui-surface api-detail-panel" aria-label="API 점검 상세">
+    <section className="api-detail-panel" aria-label="점검 상세">
       <div className="api-actions">
         <h2>{name}</h2>
+        {['nice', 'sms-provider', 'push-fcm'].includes(check.check_id) && <small>연결 확인</small>}
         <CheckStatus check={check} />
-        <span className="api-server">{check.instance_name ?? check.instance_id}</span>
+
         {canWrite && (
           <div className="api-buttons">
-            <ServiceSettingsButton check={check} />
-            {managed ? (
-              editApi && (
-                <Link
-                  to={
-                    '/settings/apis?' +
-                    new URLSearchParams({
-                      project: check.project_id,
-                      instance: check.instance_id,
-                      check: check.check_id,
-                    })
-                  }
-                >
-                  API 설정
-                </Link>
-              )
-            ) : (
-              <CheckSettingsButton check={check} />
-            )}
+            {onEdit && <Button onClick={onEdit}>수정</Button>}
             <Button
               intent="primary"
               loading={running}
               disabled={inactive || waiting || savingUsage}
               onClick={run}
             >
-              재점검
+              실행
             </Button>
           </div>
         )}
       </div>
+      {(isHttp || empty) && (
+        <div className="api-url">
+          {isHttp && (
+            <>
+              <b>{http?.method || check.check_method}</b>
+              <code>{http?.url || check.check_url || '주소 미수집'}</code>
+            </>
+          )}
+          <span>{scheduleLabel(check)}</span>
+        </div>
+      )}
       {inactive && (
-        <Alert type="info" title="미사용 API · 점검 중지" description="마지막 점검 결과" />
+        <Alert type="info" title="미사용 항목 · 점검 중지" description="마지막 점검 결과" />
       )}
       {waiting && <Alert type="info" title="테스트 결과를 기다리고 있습니다." />}
       {timedOut && (
@@ -131,125 +144,257 @@ export default function ApiCheckDetail({
           title="아직 새 결과가 도착하지 않았습니다. 결과는 수집되는 대로 표시됩니다."
         />
       )}
-      <div className="api-split">
-        <div className="api-chart">
-          <dl>
-            <div>
-              <dt>{http ? '정상 기준' : '점검 방식'}</dt>
-              <dd className={!http || expected.length > 14 ? 'long-value' : ''}>
-                {http ? expected : scheduleLabel(check)}
-              </dd>
-            </div>
-            <div>
-              <dt>{http ? '실제 응답' : '결과 코드'}</dt>
-              <dd
-                className={
-                  (check.status === 'DOWN' ? 'api-error ' : '') +
-                  (result.length > 14 ? 'long-value' : '')
-                }
-              >
-                {result}
-              </dd>
-            </div>
-            <div>
-              <dt>응답 시간</dt>
-              <dd>
-                {check.duration_ms == null ? (
-                  '미수집'
-                ) : (
-                  <>
-                    {check.duration_ms.toLocaleString('ko-KR')} <small>ms</small>
-                  </>
-                )}
-              </dd>
-            </div>
-          </dl>
-          {conditions.length > 0 && <p className="api-conditions">{conditions.join(' · ')}</p>}
-          {hasHistory ? (
-            <>
-              <div className="api-caption">
-                <h3>응답 시간</h3>
-                <small>최근 24시간</small>
-                <small>ms</small>
-              </div>
-              <MetricChart
-                title="최근 24시간 점검 응답 시간"
-                points={history}
-                xKey="checked_at"
-                yKey="duration_ms"
-                unit="ms"
-                className="api-plot"
-                reference={{ from: end - 86400000, to: end, limit: null, intervals: [] }}
-              />
-            </>
-          ) : (
-            <div className="api-no-history">
-              <h3>마지막 점검</h3>
-              <time>{check.checked_at ? formatDateTime(check.checked_at) : '실행 기록 없음'}</time>
-              <p>{checkOutcome(check)}</p>
-              <small>최근 24시간 응답 시간 기록이 없습니다.</small>
-            </div>
-          )}
+      {empty && !isHttp ? (
+        <div className="api-no-history">
+          {inactive ? '저장된 점검 결과가 없습니다.' : '아직 실행한 점검이 없습니다.'}
         </div>
-        <div className="api-evidence">
-          {http ? (
-            <>
-              <div className="api-tabs">
-                <TabButton aria-pressed={!request} onClick={() => setRequest(false)}>
-                  응답 원문
-                </TabButton>
-                <TabButton aria-pressed={request} onClick={() => setRequest(true)}>
-                  요청 정보
-                </TabButton>
-                {body && (
-                  <Typography.Text
-                    className="api-copy"
-                    aria-label={request ? '요청 본문 복사' : '응답 본문 복사'}
-                    copyable={{ text: body, tooltips: ['복사', '복사됨'] }}
-                  >
-                    복사
-                  </Typography.Text>
-                )}
+      ) : (
+        <div className="api-split">
+          <div className="api-chart">
+            <dl>
+              <div>
+                <dt>{isHttp ? '정상 기준' : '점검 방식'}</dt>
+                <dd className={!isHttp || expected.length > 14 ? 'long-value' : ''}>
+                  {isHttp ? expected : scheduleLabel(check)}
+                </dd>
               </div>
-              <div className="api-url">
-                <b>{http.method}</b>
-                <code>{http.url || '주소 미수집'}</code>
+              <div>
+                <dt>{isHttp ? '실제 응답' : '결과 코드'}</dt>
+                <dd
+                  className={
+                    (check.status === 'DOWN' ? 'api-error ' : '') +
+                    (result.length > 14 ? 'long-value' : '')
+                  }
+                >
+                  {result}
+                </dd>
               </div>
-              {request ? (
-                <>
-                  <JsonBlock title="주소에 붙인 입력값" value={http.request_query} />
-                  <JsonBlock title="요청 헤더" value={http.request_headers} />
-                  <BodyBlock
-                    title="요청 본문"
-                    body={http.request_body}
-                    truncated={http.request_body_truncated}
-                    empty="요청 본문 없음"
+              <div>
+                <dt>응답 시간</dt>
+                <dd>
+                  {check.duration_ms == null ? (
+                    '—'
+                  ) : (
+                    <>
+                      {check.duration_ms.toLocaleString('ko-KR')} <small>ms</small>
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>마지막 점검</dt>
+                <dd className="long-value">
+                  {check.checked_at ? formatDateTime(check.checked_at, false) : '—'}
+                </dd>
+              </div>
+            </dl>
+            {conditions.length > 0 && <p className="api-conditions">{conditions.join(' · ')}</p>}
+            {(isHttp || samples.length > 0) && (
+              <>
+                <div className="api-caption">
+                  <h3>응답 시간</h3>
+                  <small>ms</small>
+                  {history.length === 100 && <small>최근 100건</small>}
+                  {history.some((h) => h.status === 'DOWN' && h.duration_ms != null) && (
+                    <span className="api-status" data-state="DOWN">
+                      실패
+                    </span>
+                  )}
+                  <Select
+                    aria-label="응답 시간 조회 기간"
+                    value={hours}
+                    options={[1, 6, 24, 168].map((value) => ({
+                      value,
+                      label: value === 168 ? '최근 7일' : '최근 ' + value + '시간',
+                    }))}
+                    onChange={(value) => {
+                      setHours(value);
+                      setSelectedTime(null);
+                    }}
                   />
-                </>
+                </div>
+                {hasHistory ? (
+                  <MetricChart
+                    title={'최근 ' + hours + '시간 점검 응답 시간'}
+                    points={history}
+                    xKey="checked_at"
+                    yKey="duration_ms"
+                    unit="ms"
+                    className="api-plot"
+                    reference={{
+                      from,
+                      to: end,
+                      limit: null,
+                      intervals: [],
+                      at: selected ? Date.parse(selected.checked_at) : undefined,
+                      failures: history
+                        .filter((h) => h.status === 'DOWN' && h.duration_ms != null)
+                        .map((h) => Date.parse(h.checked_at)),
+                    }}
+                  />
+                ) : (
+                  <p className="api-note api-plot-empty">
+                    {empty
+                      ? '아직 실행한 점검이 없습니다.'
+                      : '이 기간에 기록된 응답 시간이 없습니다.'}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <div className="api-bottom">
+            {(isHttp || history.length > 0) && (
+              <div className="api-history">
+                <h3>점검 이력</h3>
+                <div className="api-records">
+                  <div className="api-record">
+                    <span>점검 시각</span>
+                    <span>결과</span>
+                    <span>결과 코드</span>
+                    <span>응답 시간</span>
+                  </div>
+                  {!history.length && <p className="api-note">점검 이력이 없습니다.</p>}
+                  {history.map((h) => (
+                    <button
+                      type="button"
+                      className="api-record"
+                      key={h.checked_at}
+                      title={formatDateTime(h.checked_at)}
+                      aria-pressed={
+                        selected
+                          ? selected === h
+                          : Date.parse(h.checked_at) === Date.parse(check.checked_at ?? '')
+                      }
+                      onClick={() => {
+                        setSelectedTime(h.checked_at);
+                        setRequest(false);
+                      }}
+                    >
+                      <time dateTime={h.checked_at}>
+                        {new Date(h.checked_at).toLocaleTimeString('ko-KR', {
+                          hour12: false,
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </time>
+                      <CheckStatus check={h} />
+                      <span title={h.result_code ?? undefined}>
+                        {h.result_code?.replace(/^HTTP_(\d{3})$/, '$1') || '—'}
+                      </span>
+                      <span>
+                        {h.duration_ms == null
+                          ? '—'
+                          : h.duration_ms.toLocaleString('ko-KR') + ' ms'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="api-evidence">
+              {previous ? (
+                <div>
+                  <div className="api-caption">
+                    <h3>{formatDateTime(previous.checked_at)}</h3>
+                    <Button intent="text" onClick={() => setSelectedTime(null)}>
+                      최신 결과
+                    </Button>
+                  </div>
+                  <CheckStatus check={previous} /> {previous.result_code}
+                  {previous.message && previous.message !== previous.result_code && (
+                    <p>{previous.message}</p>
+                  )}
+                  {managed && isHttp ? (
+                    <HistoricalBody check={check} time={previous.checked_at} />
+                  ) : (
+                    http && (
+                      <p className="api-note">
+                        요청과 응답 원문은 최신 점검에서만 확인할 수 있습니다.
+                      </p>
+                    )
+                  )}
+                </div>
               ) : (
                 <>
-                  {http.status_code == null && <p>응답 코드를 받지 못함</p>}
-                  <BodyBlock
-                    title="응답 본문"
-                    body={http.response_body}
-                    truncated={http.response_body_truncated}
-                    empty={
-                      http.status_code == null
-                        ? '수신한 응답 본문이 없습니다.'
-                        : '응답 본문이 비어 있거나 수신을 완료하지 못했습니다.'
-                    }
-                  />
+                  {isHttp ? (
+                    <>
+                      <div className="api-tabs">
+                        <TabButton aria-pressed={!request} onClick={() => setRequest(false)}>
+                          응답 원문
+                        </TabButton>
+                        <TabButton aria-pressed={request} onClick={() => setRequest(true)}>
+                          요청 정보
+                        </TabButton>
+                        {body && (
+                          <Typography.Text
+                            className="api-copy"
+                            aria-label={request ? '요청 본문 복사' : '응답 본문 복사'}
+                            copyable={{ text: body, tooltips: ['복사', '복사됨'] }}
+                          >
+                            복사
+                          </Typography.Text>
+                        )}
+                      </div>
+                      {!http ? (
+                        <p className="api-detail-note">
+                          {empty
+                            ? '실행 후 ' +
+                              (request ? '요청 정보를' : '응답 원문을') +
+                              ' 확인할 수 있습니다.'
+                            : '이 실행에는 요청·응답 상세가 수집되지 않았습니다.'}
+                        </p>
+                      ) : request ? (
+                        <>
+                          <JsonBlock title="주소에 붙인 입력값" value={http.request_query} />
+                          <JsonBlock title="요청 헤더" value={http.request_headers} />
+                          <BodyBlock
+                            title="요청 본문"
+                            body={http.request_body}
+                            truncated={http.request_body_truncated}
+                            empty="요청 본문 없음"
+                          />
+                        </>
+                      ) : (
+                        <>
+                          {http.status_code == null && <p>응답 코드를 받지 못함</p>}
+                          <BodyBlock
+                            title="응답 본문"
+                            body={http.response_body}
+                            truncated={http.response_body_truncated}
+                            empty={
+                              http.status_code == null
+                                ? '수신한 응답 본문이 없습니다.'
+                                : managed && http.response_body == null
+                                  ? '저장된 응답 본문이 없습니다. 수정의 고급 설정에서 보관 방식을 확인하세요.'
+                                  : '응답 본문이 비어 있거나 수신을 완료하지 못했습니다.'
+                            }
+                          />
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    !check.details && (
+                      <p>
+                        {check.category === 'INTERNAL'
+                          ? check.message || '아직 점검 결과가 없습니다.'
+                          : '이 실행에는 요청·응답 상세가 수집되지 않았습니다.'}
+                      </p>
+                    )
+                  )}
+                  {check.details && (
+                    <BodyBlock
+                      title="SDK 조회 결과"
+                      body={JSON.stringify(check.details)}
+                      empty="미수집"
+                    />
+                  )}
                 </>
               )}
-            </>
-          ) : (
-            !check.details && <p>이 실행에는 요청·응답 상세가 수집되지 않았습니다.</p>
-          )}
-          {check.details && (
-            <BodyBlock title="SDK 조회 결과" body={JSON.stringify(check.details)} empty="미수집" />
-          )}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
       <ServiceInfoCard check={check} showServer={false} />
       <div className="api-more">
         <details>
@@ -259,14 +404,14 @@ export default function ApiCheckDetail({
               descriptions[check.check_id] ||
               '설정한 요청의 응답과 정상 판정 기준을 확인합니다.'}
           </p>
-          {hasHistory && <p>{checkOutcome(check)}</p>}
+          {!empty && <p>{checkOutcome(check)}</p>}
           <p>
             {scheduleLabel(check)} ·{' '}
             {check.checked_at ? formatDateTime(check.checked_at) : '실행 기록 없음'}
           </p>
           <p>1,000 ms = 1초입니다. 선은 점검 결과를 연결하며 실시간 연속 측정값은 아닙니다.</p>
         </details>
-        {http && (
+        {http && !previous && (
           <details>
             <summary>요청·응답 상세 정보</summary>
             <p>
@@ -349,5 +494,29 @@ function BodyBlock({
         <p className="api-detail-note">{empty}</p>
       )}
     </div>
+  );
+}
+
+function HistoricalBody({ check, time }: { check: ApiCheck; time: string }) {
+  const scope = {
+    projectId: check.project_id,
+    instanceId: check.instance_id,
+    checkId: check.check_id,
+    checkedAt: time,
+  };
+  const response = useQuery({
+    queryKey: ['check-response', scope],
+    queryFn: () => DefaultService.getCheckResponse(scope),
+    gcTime: 0,
+  });
+  if (response.isPending) return <p role="status">응답을 불러오는 중입니다.</p>;
+  if (response.isError) return <p role="alert">응답 본문을 불러오지 못했습니다.</p>;
+  return (
+    <BodyBlock
+      title="응답 본문"
+      body={response.data.body ?? null}
+      truncated={!!response.data.truncated}
+      empty="보관된 응답 본문이 없습니다."
+    />
   );
 }

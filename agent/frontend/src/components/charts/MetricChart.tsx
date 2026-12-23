@@ -103,6 +103,7 @@ export default function MetricChart({
     limit: number | null;
     intervals: [number, number][];
     at?: number;
+    failures?: number[];
   };
   dense?: boolean;
   comparison?: {
@@ -187,6 +188,26 @@ export default function MetricChart({
             : liveWindow
               ? item.entries.at(-1)
               : undefined;
+        const failures = new Set(reference?.failures);
+        const failedPoints = reference?.failures?.length
+          ? item.entries
+              .filter((p) => p.timestamp != null && failures.has(p.timestamp) && p.value != null)
+              .map((p) => ({
+                name: '점검 실패',
+                coord: [p.timestamp!, p.value!],
+                symbolSize: p === marker ? 10 : 7,
+                itemStyle: { color: theme === 'dark' ? '#ffad8b' : '#ad421c' },
+              }))
+          : [];
+        const marked =
+          marker?.timestamp != null && marker.value != null && !failures.has(marker.timestamp)
+            ? [
+                {
+                  name: reference ? '발생 시점' : '최신 값',
+                  coord: [marker.timestamp, marker.value],
+                },
+              ]
+            : [];
         // 수집 공백 사이에 한 점만 남으면 선으로 표시할 수 없다.
         const isolated =
           reference?.at != null &&
@@ -229,7 +250,7 @@ export default function MetricChart({
             },
           }),
           markPoint:
-            presentation === 'line' && marker?.timestamp != null && marker.value != null
+            presentation === 'line' && (marked.length || failedPoints.length)
               ? {
                   symbol: dense ? style.symbol : 'circle',
                   symbolSize: dense && !reference ? 5 : 8,
@@ -242,12 +263,7 @@ export default function MetricChart({
                     shadowBlur: 0,
                     shadowColor: style.color,
                   },
-                  data: [
-                    {
-                      name: reference ? '발생 시점' : '최신 값',
-                      coord: [marker.timestamp, marker.value],
-                    },
-                  ],
+                  data: [...marked, ...failedPoints],
                 }
               : undefined,
           emphasis: { focus: 'series' as const, scale: 1.5 },

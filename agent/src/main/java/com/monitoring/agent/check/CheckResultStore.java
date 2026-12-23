@@ -143,6 +143,23 @@ final class CheckResultStore {
                   central_received_at=excluded.central_received_at,check_status=excluded.check_status
                 """,
                             arguments);
+                    if (evidence != null && evidence.contains("\"response_body\"")) {
+                        boolean failed = "DOWN".equals(checkStatus);
+                        String conflict = failed ? "on conflict do nothing" : """
+                            on conflict (project_id,instance_id,check_id) where not failed
+                            do update set checked_at=excluded.checked_at,body=excluded.body,truncated=excluded.truncated
+                            where check_response_bodies.checked_at < excluded.checked_at
+                            """;
+                        db.update("""
+                            insert into check_response_bodies(project_id,instance_id,check_id,checked_at,failed,body,truncated)
+                            select d.project_id,d.instance_id,d.check_id,?,?,
+                                   h->>'response_body',coalesce((h->>'response_body_truncated')::boolean,false)
+                            from check_definitions d cross join lateral (select ?::jsonb->'http' h) payload
+                            where d.project_id=? and d.instance_id=? and d.check_id=? and d.enabled
+                              and d.api_request->>'store' in ('FAILED','ALWAYS') and h->>'response_body' is not null
+                              and (d.api_request->>'store'='ALWAYS' or ?)
+                            """ + conflict, checked, failed, evidence, projectId, instanceId, checkId, failed);
+                    }
                 });
     }
 }

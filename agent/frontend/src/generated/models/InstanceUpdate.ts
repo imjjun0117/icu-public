@@ -16,6 +16,10 @@ export type InstanceUpdate = {
      */
     token?: string | null;
     apiChecksEnabled: boolean;
+    collectorRuntime?: string;
+    dbCheckEnabled?: boolean;
+    dbCheckMinutes?: number;
+    dbTimeoutSeconds?: number;
     pollIntervalSeconds: number;
     enabled: boolean;
 };

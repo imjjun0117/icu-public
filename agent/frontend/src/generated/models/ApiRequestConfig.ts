@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { ApiAssertion } from './ApiAssertion';
 import type { ApiPair } from './ApiPair';
 export type ApiRequestConfig = {
     id: string;
@@ -16,6 +17,8 @@ export type ApiRequestConfig = {
     auth: string;
     authKey: string;
     code: number;
+    codes?: string | null;
+    assertions?: Array<ApiAssertion>;
     kind: string;
     path: string;
     operator: string;

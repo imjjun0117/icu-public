@@ -332,6 +332,9 @@ public final class CollectorTransportHub extends TextWebSocketHandler
                                     "xlog_enabled", config.get("xlog_enabled"),
                                     "xlog_exclusions", json.readTree(config.getOrDefault("xlog_exclusions", "[]").toString()),
                                     "xlog_keep_errors", config.getOrDefault("xlog_keep_errors", false),
+                                    "db_interval", Boolean.TRUE.equals(config.get("db_check_enabled"))
+                                            ? ((Number)config.get("db_check_minutes")).intValue()*60 : 0,
+                                    "db_timeout", config.getOrDefault("db_timeout_seconds", 3),
                                     "interval_seconds", config.get("poll_interval_seconds"))));
             current.ipBlocking = result.path("ip_blocking").asBoolean(false);
             current.managedApi = result.path("managed_api").asBoolean(false);

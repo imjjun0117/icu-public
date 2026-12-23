@@ -38,7 +38,7 @@ function show(check: ApiCheck) {
 }
 test('inline details show the actual URL and request tab', () => {
   show({ ...base, http: { url: 'https://nice.example/' } });
-  expect(screen.getByRole('region', { name: 'API 점검 상세' })).toBeVisible();
+  expect(screen.getByRole('region', { name: '점검 상세' })).toBeVisible();
   expect(screen.getByRole('button', { name: '응답 원문' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByText('https://nice.example/')).toBeInTheDocument();
 });
@@ -49,9 +49,25 @@ test('explains the check scope and timings without inventing legacy HTTP details
   expect(screen.getByText('15')).toBeVisible();
   expect(screen.getByText(/요청·응답 상세가 수집되지 않았습니다/)).toBeVisible();
   expect(screen.queryByText('HTTP 200')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '재점검' }));
+  fireEvent.click(screen.getByRole('button', { name: '실행' }));
   expect(run).toHaveBeenCalledOnce();
   expect(screen.queryByText(/도달성/)).not.toBeInTheDocument();
+});
+test('요청 실패로 HTTP 상세가 없어도 응답 시간과 요청 탭을 유지한다', () => {
+  show({
+    ...base,
+    check_method: 'HEAD',
+    check_url: 'https://nice.example/',
+    check_codes: '200',
+    status: Status.DOWN,
+    result_code: 'REQUEST_TIMEOUT',
+    message: 'REQUEST_TIMEOUT',
+  });
+  expect(screen.getByText('HTTP 200')).toBeVisible();
+  expect(screen.getByText('실제 응답').nextElementSibling).toHaveTextContent('REQUEST_TIMEOUT');
+  expect(screen.getByText('점검 이력')).toBeVisible();
+  expect(screen.getByRole('button', { name: '응답 원문' })).toBeVisible();
+  expect(screen.getByText(/요청·응답 상세가 수집되지 않았습니다/)).toBeVisible();
 });
 test('shows actual HTTP request and response and renders HTML as inert text', () => {
   show({
@@ -162,10 +178,10 @@ test('unused API keeps its last result and blocks manual execution', () => {
     status: Status.DOWN,
     result_code: 'HTTP_TIMEOUT',
   });
-  expect(screen.getByText('미사용 API · 점검 중지')).toBeVisible();
+  expect(screen.getByText('미사용 항목 · 점검 중지')).toBeVisible();
   expect(screen.getByText('마지막 점검 결과')).toBeVisible();
-  expect(screen.getByRole('button', { name: '재점검' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: '재점검' }));
+  expect(screen.getByRole('button', { name: '실행' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '실행' }));
   expect(run).not.toHaveBeenCalled();
 });
 
@@ -207,4 +223,29 @@ test('SNS keeps provider authentication errors and masked request values visible
   expect(screen.getByText(/Invalid OAuth access token/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '요청 정보' }));
   expect(screen.getByLabelText('주소에 붙인 입력값')).toHaveTextContent('***');
+});
+
+test('과거 이력을 선택할 때 최신 응답 원문을 표시하지 않는다', () => {
+  const now = new Date().toISOString(),
+    before = new Date(Date.now() - 300000).toISOString();
+  show({
+    ...base,
+    checked_at: now,
+    http: { status_code: 200, response_body: 'latest-only' },
+    history: [
+      { checked_at: now, duration_ms: 15, result_code: 'HTTP_200', status: Status.UP },
+      {
+        checked_at: before,
+        duration_ms: 522,
+        result_code: 'HTTP_503',
+        status: Status.DOWN,
+        message: '점검 실패 원인',
+      },
+    ],
+  });
+  fireEvent.click(screen.getByRole('button', { name: /503/ }));
+  expect(screen.queryByText('latest-only')).toBeNull();
+  expect(screen.getByText('점검 실패 원인')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '최신 결과' }));
+  expect(screen.getByText('latest-only')).toBeVisible();
 });

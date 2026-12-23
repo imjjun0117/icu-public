@@ -1,3 +1,4 @@
+import { CollectorFields } from './CollectorFields';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Input, Switch } from '../../../components/ui';
@@ -127,7 +128,7 @@ export function InstanceRegistration({
         falseLabel="사용 안 함"
         trueLabel="사용"
         falseFirst
-        help="이 인스턴스의 API 자동 실행을 허용합니다. 각 API의 사용 여부와 주기는 API 모니터링에서 설정합니다."
+        help="이 인스턴스의 API 자동 실행을 허용합니다. 개별 주기는 점검 현황에서 설정합니다."
         onChange={(apiChecksEnabled) => setValue({ ...value, apiChecksEnabled })}
       />
       <BooleanSelect
@@ -147,6 +148,7 @@ export function InstanceRegistration({
           onChange={(xlogEnabled) => setValue({ ...value, xlogEnabled })}
         />
       </LabeledField>
+      <CollectorFields value={value} onChange={(patch) => setValue({ ...value, ...patch })} />
       <p className="monitor-form-note">
         {projectId}에 등록합니다. 토큰은 저장 후 다시 표시하지 않습니다.
       </p>

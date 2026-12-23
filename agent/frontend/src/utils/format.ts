@@ -50,6 +50,21 @@ export function formatCount(value: unknown): string {
   return typeof value === 'number' && Number.isFinite(value) ? readable(value, 0) : '미지원';
 }
 
+export function memoryBasisLabel(basis?: string | null): string {
+  switch (basis) {
+    case 'MEM_AVAILABLE':
+      return '호스트 · MemAvailable';
+    case 'CGROUP_V1':
+      return 'cgroup v1 메모리 한도';
+    case 'CGROUP_V2':
+      return 'cgroup v2 메모리 한도';
+    case 'MXBEAN':
+      return 'JVM 운영체제 지표';
+    default:
+      return '물리 메모리 기준';
+  }
+}
+
 export function formatPercent(value: unknown): string {
   return typeof value === 'number' && Number.isFinite(value)
     ? `${readable(value * 100, 1)}%`

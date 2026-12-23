@@ -66,7 +66,9 @@ public final class InstanceActionsController {
                         """
                     update instances set
                       display_name=?,environment=?,agent_base_url=?,api_checks_enabled=?,
-                      poll_interval_seconds=?,enabled=?,updated_at=now()
+                      poll_interval_seconds=?,enabled=?,updated_at=now(),
+                  collector_runtime=coalesce(?,collector_runtime),db_check_enabled=coalesce(?,db_check_enabled),
+                  db_check_minutes=coalesce(?,db_check_minutes),db_timeout_seconds=coalesce(?,db_timeout_seconds)
                     where project_id=? and instance_id=?
                     """,
                         value.displayName(),
@@ -75,6 +77,7 @@ public final class InstanceActionsController {
                         value.apiChecksEnabled(),
                         interval,
                         value.enabled(),
+                        value.collectorRuntime(), value.dbCheckEnabled(), value.dbCheckMinutes(), value.dbTimeoutSeconds(),
                         projectId,
                         instanceId);
                 applyTransport(projectId, instanceId, value.enabled());
@@ -85,7 +88,9 @@ public final class InstanceActionsController {
                     """
                 update instances set
                   display_name=?,environment=?,agent_base_url=?,token_ciphertext=?,token_iv=?,
-                  api_checks_enabled=?,poll_interval_seconds=?,enabled=?,updated_at=now()
+                  api_checks_enabled=?,poll_interval_seconds=?,enabled=?,updated_at=now(),
+                  collector_runtime=coalesce(?,collector_runtime),db_check_enabled=coalesce(?,db_check_enabled),
+                  db_check_minutes=coalesce(?,db_check_minutes),db_timeout_seconds=coalesce(?,db_timeout_seconds)
                 where project_id=? and instance_id=?
                 """,
                     value.displayName(),
@@ -96,6 +101,7 @@ public final class InstanceActionsController {
                     value.apiChecksEnabled(),
                     interval,
                     value.enabled(),
+                    value.collectorRuntime(), value.dbCheckEnabled(), value.dbCheckMinutes(), value.dbTimeoutSeconds(),
                     projectId,
                     instanceId);
             if (transport != null) {
@@ -164,5 +170,9 @@ public final class InstanceActionsController {
             String token,
             Boolean apiChecksEnabled,
             Integer pollIntervalSeconds,
-            Boolean enabled) {}
+            Boolean enabled,
+            String collectorRuntime,
+            Boolean dbCheckEnabled,
+            Integer dbCheckMinutes,
+            Integer dbTimeoutSeconds) {}
 }

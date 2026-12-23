@@ -18,6 +18,7 @@ type HeaderProps = {
   scopeLabel?: string;
   scope?: 'instance' | 'project' | 'none';
   actions?: ReactNode;
+  beforeScopeChange?: () => boolean;
 };
 
 export function DashboardFrame({
@@ -38,6 +39,7 @@ function DashboardHeader({
   scopeLabel = '조회 대상',
   scope = 'instance',
   actions,
+  beforeScopeChange,
 }: HeaderProps) {
   const { project } = useProjectScope();
   const [params, setParams] = useSearchParams();
@@ -69,6 +71,7 @@ function DashboardHeader({
             htmlFor="dashboard-project-select"
           >
             <ProjectSelector
+              beforeChange={beforeScopeChange}
               id="dashboard-project-select"
               ariaLabel={
                 screens.lg || scope === 'project' ? '프로젝트 선택' : '대시보드 프로젝트 필터'
@@ -82,6 +85,8 @@ function DashboardHeader({
               error={instances.isError}
               instance={instance}
               onChange={(value) => {
+                if (instance && value !== instance && beforeScopeChange && !beforeScopeChange())
+                  return;
                 params.set('project', project);
                 if (value) params.set('instance', value);
                 else params.delete('instance');

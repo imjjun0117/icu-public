@@ -25,7 +25,7 @@ public class MenuAccess {
                             ,case
                                 when m.target_id is not null
                                     and not coalesce(target.enabled and source.can_read, false) then false
-                                when r.base_role = 'OPERATOR' then p.can_read
+                                when r.base_role = 'OPERATOR' or m.menu_id='api' then p.can_read
                                 else p.can_write
                             end as can_write
                         from app_menus m
@@ -82,6 +82,11 @@ public class MenuAccess {
                 .toList();
     }
 
+    static boolean checkManagement(String path) {
+        return path.startsWith("/api/v1/api-checks/")
+                || path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/api-requests(?:/.*)?$");
+    }
+
     public boolean allowed(String path, String role, boolean write) {
         if ("ADMIN".equals(role) || path.startsWith("/api/v1/session/")) {
             return true;
@@ -99,12 +104,15 @@ public class MenuAccess {
             return granted(permissions, "xlog", write)
                     || granted(permissions, "settings_projects", write);
         }
+        if (path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/collector-package$")) {
+            return !write && granted(permissions, "settings_projects", false);
+        }
         if (path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/api-origins$")) {
             return granted(permissions, "settings_projects", write)
-                    || (!write && granted(permissions, "settings_apis", false));
+                    || (!write && granted(permissions, "api", false));
         }
-        if (path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/api-requests(?:/.*)?$")) {
-            return granted(permissions, "settings_apis", write);
+        if (checkManagement(path)) {
+            return granted(permissions, "api", false);
         }
         String menu = menuFor(path, write);
         if (menu == null) {

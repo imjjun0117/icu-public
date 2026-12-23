@@ -336,7 +336,7 @@ test('renders nine top-level navigation choices including security notices', asy
     '종합 현황',
     '장애 관리',
     '자원 현황',
-    'API 모니터링',
+    '점검 현황',
     '인증서 관리',
     '보안공지',
     '설정',
@@ -379,12 +379,12 @@ test('보안공지는 프로젝트와 무관하게 검색하고 상세에서 목
 
 test('official ProLayout navigation keeps scoped links and the current route', async () => {
   app('/api-monitoring?project=sample-a');
-  await screen.findByRole('heading', { name: 'API 모니터링' });
+  await screen.findByRole('heading', { name: '점검 현황' });
   const layout = document.querySelector('.ant-pro-layout');
   expect(layout).toBeInTheDocument();
   expect(layout?.querySelector('.ant-pro-sider')).toBeInTheDocument();
   expect(layout?.querySelectorAll('.ant-pro-sider .workspace-navigation-icon')).toHaveLength(9);
-  expect(screen.getByRole('link', { name: 'API 모니터링' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: '점검 현황' })).toHaveAttribute(
     'href',
     '/api-monitoring?project=sample-a',
   );
@@ -406,7 +406,7 @@ test('settings navigation expands on click and becomes inaccessible when collaps
 
 test('shell exposes ICU brand without filler and keeps skip navigation and active location', async () => {
   app('/api-monitoring');
-  await screen.findByRole('heading', { name: 'API 모니터링' });
+  await screen.findByRole('heading', { name: '점검 현황' });
   expect(screen.getByRole('link', { name: '본문으로 건너뛰기' })).toHaveAttribute(
     'href',
     '#main-content',
@@ -416,10 +416,7 @@ test('shell exposes ICU brand without filler and keeps skip navigation and activ
   expect(brand.querySelector('img')).toHaveAttribute('src', '/assets/icu-wordmark.svg');
   expect(brand.querySelector('img')).toHaveAttribute('alt', '');
   expect(screen.getByText('운영 모니터링')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'API 모니터링' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  expect(screen.getByRole('link', { name: '점검 현황' })).toHaveAttribute('aria-current', 'page');
   expect(document.getElementById('main-content')).toBeInTheDocument();
   expect(
     screen.queryByText('외부·내부 API 점검 결과를 조회하고 재점검합니다.'),
@@ -448,9 +445,31 @@ test('mobile brand keeps a single link and the full ICU wordmark', async () => {
   expect(logo).toHaveAttribute('src', '/assets/icu-wordmark.svg');
 });
 
+test('점검 메뉴가 허용된 조회자도 기존 관리 주소에서 점검을 등록할 수 있다', async () => {
+  const fetchApi = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith('/session/me')
+      ? Promise.resolve(
+          response({
+            username: 'reader',
+            role: 'VIEWER',
+            project_ids: ['sample-a'],
+            menus: [
+              { menuId: 'api', canRead: true, canWrite: false, enabled: true, label: '점검 현황' },
+            ],
+          }),
+        )
+      : fetchApi(input, init),
+  );
+  app('/settings/apis?project=sample-a&instance=live-01');
+  expect(await screen.findByRole('heading', { name: '점검 현황' })).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('button', { name: '등록' })).toBeEnabled());
+  expect(screen.queryByRole('link', { name: '점검 관리' })).toBeNull();
+});
+
 test('API heading and project controls share one header', async () => {
   app('/api-monitoring');
-  const heading = await screen.findByRole('heading', { name: 'API 모니터링' });
+  const heading = await screen.findByRole('heading', { name: '점검 현황' });
   expect(heading.tagName).toBe('H1');
   expect(heading.closest('.dashboard-top')).toContainElement(
     screen.getByLabelText('인스턴스 선택'),
@@ -546,7 +565,7 @@ test('API filters and inline detail operate on API results', async () => {
   expect(screen.getByLabelText('인스턴스 선택')).toBeInTheDocument();
   expect(screen.queryByLabelText('내외부 필터')).not.toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: '점검 결과' })).toBeVisible();
-  expect(screen.getByLabelText('API 이름')).toBeInTheDocument();
+  expect(screen.getByLabelText('점검 이름 검색')).toBeInTheDocument();
 });
 
 test('API filters and name search are available in the toolbar', async () => {
@@ -555,7 +574,7 @@ test('API filters and name search are available in the toolbar', async () => {
   expect(screen.getByLabelText('사용 여부 필터')).toBeVisible();
   expect(screen.getByLabelText('프로젝트 선택')).toBeEnabled();
   expect(screen.getByLabelText('인스턴스 선택')).toBeEnabled();
-  expect(screen.getByLabelText('API 이름')).toBeVisible();
+  expect(screen.getByLabelText('점검 이름 검색')).toBeVisible();
 });
 
 test('certificate filters and existing certificate settings rows keep visible associated labels', async () => {
@@ -631,9 +650,7 @@ test('settings polish uses labeled selects, boolean payloads, and compact action
   );
   const api = screen.getByLabelText('인스턴스 live-01 API 자동 점검');
   const status = screen.getByLabelText('인스턴스 live-01 사용 여부');
-  expect(screen.getAllByText('API별 설정은 API 모니터링에서 변경합니다.').length).toBeGreaterThan(
-    0,
-  );
+  expect(screen.getAllByText('개별 주기는 점검 현황에서 설정합니다.').length).toBeGreaterThan(0);
   expect(api).toHaveAttribute('role', 'combobox');
   expect(status).toHaveAttribute('role', 'combobox');
   await selectOption(api, '사용 안 함');
@@ -851,7 +868,7 @@ test('API filter request keeps scope while the status tab filters local results'
   await waitFor(() => expect(screen.getByLabelText('인스턴스 선택')).toBeEnabled());
   await selectOption(screen.getByLabelText('인스턴스 선택'), 'Live Agent');
   fireEvent.click(screen.getByRole('button', { name: /실패/ }));
-  fireEvent.change(screen.getByLabelText('API 이름'), { target: { value: 'Partner API' } });
+  fireEvent.change(screen.getByLabelText('점검 이름 검색'), { target: { value: 'Partner API' } });
 
   await waitFor(() =>
     expect(

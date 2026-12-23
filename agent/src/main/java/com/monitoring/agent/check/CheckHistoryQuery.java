@@ -36,20 +36,15 @@ final class CheckHistoryQuery {
         List<Map<String, Object>> rows =
                 db.queryForList(
                         """
-            with ranked as (
-              select s.project_id,s.instance_id,s.check_id,s.checked_at,s.duration_ms,
-                s.status,s.result_code,
-                row_number() over (
-                  partition by s.project_id,s.instance_id,s.check_id
-                  order by s.checked_at desc
-                ) history_rank
-              from check_result_samples s
-              where s.checked_at>=now()-interval '24 hours'
-                and (s.project_id,s.instance_id,s.check_id) in (%s)
-            )
-            select project_id,instance_id,check_id,checked_at,duration_ms,status,result_code
-            from ranked where history_rank<=100
-            order by project_id,instance_id,check_id,checked_at desc
+            select s.project_id,s.instance_id,s.check_id,s.checked_at,s.duration_ms,coalesce(s.check_status,s.status) status,s.result_code,s.message
+            from (values %s) as k(project_id,instance_id,check_id)
+            cross join lateral (
+              select * from check_result_samples r
+              where (r.project_id,r.instance_id,r.check_id)=(k.project_id,k.instance_id,k.check_id)
+                and r.checked_at>=now()-interval '7 days'
+              order by r.checked_at desc limit 100
+            ) s
+            order by s.project_id,s.instance_id,s.check_id,s.checked_at desc
             """
                                 .formatted(placeholders),
                         arguments.toArray());

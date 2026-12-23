@@ -384,7 +384,7 @@ test('all five real API filters, INTERNAL/EXTERNAL UI, and bounded rerun polling
       response.url().endsWith('/api/v1/api-checks/sample-a/local-01/sample-api/run'),
   );
   const startedAt = Date.now();
-  await page.getByRole('button', { name: '재점검' }).click();
+  await page.getByRole('button', { name: '실행' }).click();
   const accepted = await rerunResponse;
   expect(accepted.status()).toBe(202);
   await expect(page.getByText('테스트 결과를 기다리고 있습니다.')).toBeVisible();

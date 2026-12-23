@@ -79,11 +79,13 @@ export function isIncidentInbox(pathname: string, search: string) {
 }
 
 export function ProjectSelector({
+  beforeChange,
   id = 'global-project-select',
   ariaLabel = '프로젝트 선택',
 }: {
   id?: string;
   ariaLabel?: string;
+  beforeChange?: () => boolean;
 }) {
   const screens = Grid.useBreakpoint();
   const { project, select } = useProjectScope();
@@ -107,7 +109,9 @@ export function ProjectSelector({
         searchLabel="프로젝트명·ID 검색"
         value={project || undefined}
         placeholder={query.isError ? '프로젝트 조회 실패' : '프로젝트 선택'}
-        onChange={(value) => select(value)}
+        onChange={(value) => {
+          if (!beforeChange || beforeChange()) select(value);
+        }}
         disabled={!items.length}
         options={items.map((item) => ({
           value: item.project_id,

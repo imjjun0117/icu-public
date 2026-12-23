@@ -221,7 +221,7 @@ export default function ResourcesPage() {
                   p.latest.physical_memory_used_bytes,
                   p.latest.physical_memory_total_bytes,
                   'bytes',
-                  '전체 RAM',
+                  p.memoryBasis,
                 )}
               />
               <MetricChart

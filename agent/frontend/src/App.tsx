@@ -4,7 +4,7 @@ import { Alert, App as AntApp, theme as antTheme } from 'antd';
 import UiProvider from './components/ui/UiProvider';
 import WorkspaceLnb from './components/WorkspaceLnb';
 import { PageLoading } from './components/ui';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { DashboardFrame } from './components/DashboardFrame';
 import { usePermissions } from './components/PermissionContext';
 import './app.css';
@@ -117,6 +117,7 @@ function MonitoringRoutes() {
         path="/projects/:projectId/instances/:instanceId"
         element={<InstanceDetailPage key={pathname} />}
       />
+      <Route path="/settings/apis" element={<Navigate replace to={'/api-monitoring' + search} />} />
       <Route path="/api-monitoring" element={<ApiMonitoringPage />} />
       <Route path="/certificates" element={<CertificatesPage />} />
       <Route path="/notices/:noticeId?" element={<NoticesPage key={username} />} />

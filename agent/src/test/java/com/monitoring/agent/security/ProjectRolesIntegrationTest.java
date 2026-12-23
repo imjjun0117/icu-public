@@ -552,6 +552,10 @@ class ProjectRolesIntegrationTest {
                 .andExpect(jsonPath("$[0].secret").doesNotExist());
         mvc.perform(get("/api/v1/projects/rbac-b/instances/dev/api-requests").with(user("operator")))
                 .andExpect(status().isForbidden());
+        mvc.perform(put(base+"api-requests").with(user("viewer")).with(csrf())
+                        .contentType("application/json").content(request.replace("API\"","Second\"")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.secret").doesNotExist());
+        db.update("update role_menu_permissions set can_read=false where role='TEST_READER' and menu_id='api'");
         mvc.perform(post(base+"api-requests/test").with(user("viewer")).with(csrf())
                         .contentType("application/json").content(request))
                 .andExpect(status().isForbidden());
@@ -1043,10 +1047,11 @@ class ProjectRolesIntegrationTest {
     }
 
     @Test
-    void viewerAndUnassignedOperatorWritesAreDeniedAndAuthorizedChangesHaveBeforeAndAfter()
+    void missingMenuAndUnassignedOperatorWritesAreDeniedAndAuthorizedChangesHaveBeforeAndAfter()
             throws Exception {
         String body =
                 "{\"monitoringEnabled\":false,\"automaticEnabled\":false,\"checkIntervalSeconds\":600}";
+        db.update("update role_menu_permissions set can_read=false where role='TEST_READER' and menu_id='api'");
         mvc.perform(
                         put("/api/v1/api-checks/rbac-a/dev/api/settings")
                                 .with(user("viewer").roles("ADMIN"))

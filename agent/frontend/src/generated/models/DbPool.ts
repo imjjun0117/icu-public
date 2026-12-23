@@ -16,6 +16,8 @@ export type DbPool = {
     waiters: number | null;
     max_wait_ms: number | null;
     validation_latency_ms: number | null;
+    connection_state?: string | null;
+    connection_checked_at?: string | null;
     status: Status;
 };
 

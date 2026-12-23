@@ -58,6 +58,7 @@ public final class CollectorConnection {
     private volatile ScheduledExecutorService timer;
     private volatile ThreadPoolExecutor commands;
     private volatile ThreadPoolExecutor apiCalls;
+    private final CollectorConfiguration localConfig;
     private boolean destroyed;
     private long connectedAt;
     private volatile long lastReceived;
@@ -72,6 +73,12 @@ public final class CollectorConnection {
     }
 
     public CollectorConnection(MonitorRuntime runtime, LogReader logs, String url, boolean ipBlocking) {
+        this(runtime, logs, url, ipBlocking, null);
+    }
+
+    public CollectorConnection(MonitorRuntime runtime, LogReader logs, String url, boolean ipBlocking,
+            CollectorConfiguration localConfig) {
+        this.localConfig = localConfig;
         this.runtime = runtime;
         this.logs = logs;
         this.url = url;
@@ -294,6 +301,10 @@ public final class CollectorConnection {
                             Math.max(
                                     5,
                                     Math.min(715827882, body.get("interval_seconds").getAsInt()));
+                    int dbInterval = body.has("db_interval") ? body.get("db_interval").getAsInt() : 0;
+                    int dbTimeout = body.has("db_timeout") ? body.get("db_timeout").getAsInt() : 3;
+                    runtime.configureDb(dbInterval <= 0 ? 0 : Math.max(60, Math.min(86400, dbInterval)),
+                            Math.max(1, Math.min(30, dbTimeout)));
                     if (!xlogEnabled) {
                         clearXlogs();
                     }
@@ -333,7 +344,8 @@ public final class CollectorConnection {
                     apiCalls.execute(new Runnable() {
                         public void run() {
                             if (socket != connection) return;
-                            reply(requestId, ManagedHttpRequest.run(spec), connection);
+                            reply(requestId, spec.has("local_type") ? LocalCheck.run(spec, localConfig)
+                                    : ManagedHttpRequest.run(spec), connection);
                         }
                     });
                 } catch (java.util.concurrent.RejectedExecutionException busy) {

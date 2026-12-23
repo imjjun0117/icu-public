@@ -103,5 +103,9 @@ public final class ProjectController {
             Boolean apiChecksEnabled,
             Integer pollIntervalSeconds,
             Boolean enabled,
-            Boolean xlogEnabled) {}
+            Boolean xlogEnabled,
+            String collectorRuntime,
+            Boolean dbCheckEnabled,
+            Integer dbCheckMinutes,
+            Integer dbTimeoutSeconds) {}
 }

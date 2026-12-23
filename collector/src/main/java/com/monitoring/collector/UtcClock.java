@@ -6,14 +6,14 @@ import java.util.Date;
 import java.util.TimeZone;
 
 // UTC 기준 현재 시각 반환
-final class UtcClock {
+public final class UtcClock {
     private UtcClock() {}
 
-    static String now() {
+    public static String now() {
         return format(System.currentTimeMillis());
     }
 
-    static String format(long epochMillis) {
+    public static String format(long epochMillis) {
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
         format.setTimeZone(TimeZone.getTimeZone("UTC"));
         return format.format(new Date(epochMillis));

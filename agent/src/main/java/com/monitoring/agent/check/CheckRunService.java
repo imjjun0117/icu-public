@@ -166,7 +166,8 @@ public final class CheckRunService implements DisposableBean {
             instance =
                     db.queryForMap(
                             """
-                select i.agent_base_url,i.token_ciphertext,i.token_iv,d.api_request from instances i
+                select i.agent_base_url,i.token_ciphertext,i.token_iv,
+                  case when d.api_request->>'method' <> 'SDK' then d.api_request end api_request from instances i
                 join projects p using(project_id)
                 join check_definitions d using(project_id,instance_id)
                 where i.project_id=? and i.instance_id=? and d.check_id=?

@@ -15,6 +15,11 @@ export type Instance = {
     agent_base_url: string;
     api_checks_enabled: boolean;
     xlog_enabled?: boolean;
+    collector_version?: string | null;
+    collector_runtime?: string;
+    db_check_enabled?: boolean;
+    db_check_minutes?: number;
+    db_timeout_seconds?: number;
     poll_interval_seconds: number;
     enabled: boolean;
     status: Status;

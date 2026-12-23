@@ -159,7 +159,7 @@ final class AccessAuditFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/v1/settings/audit")) {
             return false;
         }
-        if (write && !"OPERATOR".equals(role)) {
+        if (write && !"OPERATOR".equals(role) && !MenuAccess.checkManagement(path)) {
             return false;
         }
         // 장애 ID에 연결된 프로젝트 범위는 IncidentQuery에서 읽기·변경 모두 검증

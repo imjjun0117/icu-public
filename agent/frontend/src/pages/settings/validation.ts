@@ -54,6 +54,14 @@ export function validateInstance(
   value: InstanceWrite | InstanceUpdate,
   tokenRequired: boolean,
 ): string | undefined {
+  const { dbCheckMinutes: minutes = 1, dbTimeoutSeconds: seconds = 3 } = value;
+  if (
+    value.dbCheckEnabled !== false &&
+    (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440)
+  )
+    return 'DB 확인 주기는 1~1440분으로 입력하세요.';
+  if (value.dbCheckEnabled !== false && (!Number.isInteger(seconds) || seconds < 1 || seconds > 30))
+    return 'DB 제한 시간은 1~30초로 입력하세요.';
   if (!identifier(value.instanceId)) {
     return '인스턴스 ID 형식이 올바르지 않습니다.';
   }

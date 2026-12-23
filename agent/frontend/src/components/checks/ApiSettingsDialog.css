@@ -63,6 +63,26 @@
   .service-note {
     font-size: 12px;
   }
+  .api-origin-list {
+    .settings-context strong {
+      color: var(--ink);
+    }
+    .settings-context span {
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+    }
+    textarea.ant-input {
+      padding: 9px 12px;
+      line-height: 24px;
+    }
+    .service-note {
+      margin: 8px 0 0;
+    }
+    .ant-alert {
+      margin-top: 10px;
+    }
+  }
   .service-field {
     padding: 10px 14px 12px;
     border: 1px solid var(--line);

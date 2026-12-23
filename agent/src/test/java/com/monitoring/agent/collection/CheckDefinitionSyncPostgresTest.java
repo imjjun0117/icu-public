@@ -213,6 +213,30 @@ class CheckDefinitionSyncPostgresTest {
                         "select evidence_json::text from check_results_latest", String.class));
     }
 
+    @Test
+    void newCollectorRegistersChecksWithoutStartingAutomaticRuns() {
+        collect("existing");
+        var json = new ObjectMapper();
+        var info=json.createObjectNode().put("manual_checks",true).put("agent_version","1.0.0");
+        var checks=info.putArray("checks");
+        for (String id : new String[]{"existing","new-check"}) {
+            checks.addObject().put("check_id",id).put("name",id).put("category","INTERNAL");
+        }
+        Instant now=Instant.now();
+        var snapshot=json.createObjectNode().put("observed_at", now.toString()).put("partial",true);
+        snapshot.putObject("jvm");
+        snapshot.putObject("system").putArray("disks");
+        snapshot.putArray("recent_checks");
+        snapshot.putArray("db_pools").addObject().put("pool_id","main").put("name","DB")
+                .put("active",1).put("max",10).put("connection_state","UP").put("connection_checked_at",now.toString());
+        persistence.save("market","dev",info,snapshot,now);
+        assertTrue(enabled("existing"));
+        assertTrue(enabled("new-check"));
+        assertEquals(0,db.queryForObject("select count(*) from check_definitions where automatic_enabled",Integer.class));
+        assertEquals(2,db.queryForObject("select jsonb_array_length(collector_checks) from instances",Integer.class));
+        assertEquals("UP",db.queryForObject("select connection_state from db_pool_latest",String.class));
+    }
+
     private void collect(String... ids) {
         var json = new ObjectMapper();
         var info = json.createObjectNode();

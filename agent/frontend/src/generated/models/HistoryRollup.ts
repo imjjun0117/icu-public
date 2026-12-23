@@ -3,7 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export type HistoryRollup = {
-    minutes: HistoryRollup.minutes;
+    minutes: number;
     samples: number;
     stats: Record<string, {
         avg: number | null;
@@ -14,10 +14,4 @@ export type HistoryRollup = {
         sum: number | null;
     }>;
 };
-export namespace HistoryRollup {
-    export enum minutes {
-        '_30' = 30,
-        '_1440' = 1440,
-    }
-}
 

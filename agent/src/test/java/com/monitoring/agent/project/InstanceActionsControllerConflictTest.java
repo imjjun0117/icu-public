@@ -25,6 +25,7 @@ class InstanceActionsControllerConflictTest {
                         eq(false),
                         eq(15),
                         eq(true),
+                        eq(null), eq(null), eq(null), eq(null),
                         eq("sample-a"),
                         eq("local-01")))
                 .thenThrow(new DataIntegrityViolationException("secret unique constraint details"));
@@ -40,7 +41,7 @@ class InstanceActionsControllerConflictTest {
                         null,
                         false,
                         15,
-                        true);
+                        true, null, null, null, null);
 
         ProjectConflictException error =
                 assertThrows(

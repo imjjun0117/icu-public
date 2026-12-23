@@ -16,6 +16,10 @@ export type InstanceWrite = {
      */
     token: string;
     apiChecksEnabled: boolean;
+    collectorRuntime?: string;
+    dbCheckEnabled?: boolean;
+    dbCheckMinutes?: number;
+    dbTimeoutSeconds?: number;
     pollIntervalSeconds: number;
     enabled: boolean;
     xlogEnabled?: boolean;

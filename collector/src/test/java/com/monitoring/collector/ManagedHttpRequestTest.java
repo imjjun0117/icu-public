@@ -14,6 +14,35 @@ import org.junit.Test;
 
 public class ManagedHttpRequestTest {
     @Test
+    public void distinguishesEmptyListsFromMissingData() {
+        JsonObject spec = new JsonObject();
+        spec.addProperty("kind", "JSON");
+        spec.addProperty("path", "$.data.length");
+        spec.addProperty("operator", ">=");
+        spec.addProperty("expected", "0");
+        String empty = ManagedHttpRequest.extract(spec, "{\"data\":[]}");
+        assertEquals("0", empty);
+        assertTrue(ManagedHttpRequest.matches(spec, empty));
+        assertNull(ManagedHttpRequest.extract(spec, "{\"error\":{}}"));
+        assertNull(ManagedHttpRequest.extract(spec, "{\"data\":null}"));
+        assertEquals("1", ManagedHttpRequest.extract(spec, "{\"data\":[{\"id\":12}]}"));
+        assertEquals("8", ManagedHttpRequest.extract(spec, "{\"data\":{\"length\":8}}"));
+        spec.addProperty("path", "$.items.0.id");
+        assertEquals("test", ManagedHttpRequest.extract(spec, "{\"items\":[{\"id\":\"test\"}]}"));
+    }
+
+    @Test
+    public void requiresTheJsonFieldToExist() {
+        JsonObject spec = new JsonObject();
+        spec.addProperty("kind","JSON");
+        spec.addProperty("path","$.grade");
+        spec.addProperty("operator","EXISTS");
+        spec.addProperty("expected","");
+        assertTrue(ManagedHttpRequest.matches(spec,ManagedHttpRequest.extract(spec,"{\"grade\":0}")));
+        assertFalse(ManagedHttpRequest.matches(spec,ManagedHttpRequest.extract(spec,"{}")));
+    }
+
+    @Test
     public void checksTheBodyWithoutFollowingRedirects() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         final AtomicInteger hits = new AtomicInteger();

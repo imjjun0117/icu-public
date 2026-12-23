@@ -389,7 +389,7 @@ class MigrationStartupIntegrationTest {
     @Test
     void allOpenApiOperationsMatchRuntimeStatusContentAndRequiredFields() throws Exception {
         RuntimeOpenApiContract contract = RuntimeOpenApiContract.load(json);
-        assertEquals(77, contract.operationCount());
+        assertEquals(85, contract.operationCount());
         contract.assertControllerRouteCoverage(handlerMapping);
         MockMvc mvc =
                 MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();
@@ -1456,7 +1456,7 @@ class MigrationStartupIntegrationTest {
                 }
                 documented.add(operation.get("_runtimeMethod") + " " + path);
             }
-            assertEquals(75, runtime.size(), "unexpected controller route count");
+            assertEquals(83, runtime.size(), "unexpected controller route count");
             assertEquals(documented, runtime, "controller routes and OpenAPI paths differ");
         }
 

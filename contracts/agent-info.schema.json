@@ -17,6 +17,7 @@
       "type": "string",
       "pattern": "^1\\.[0-9]+$"
     },
+    "manual_checks": { "type": "boolean" },
     "agent_version": {
       "type": "string"
     },

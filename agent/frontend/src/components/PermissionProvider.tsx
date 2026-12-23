@@ -45,7 +45,10 @@ export default function PermissionProvider({ children }: { children: ReactNode }
         isAdmin: role === 'ADMIN',
         canWrite:
           role === 'ADMIN' ||
-          (role === 'OPERATOR' && Boolean(menus?.find((menu) => menu.menuId === menuId)?.canWrite)),
+          (menuId === 'api'
+            ? Boolean(menus?.find((menu) => menu.menuId === 'api')?.canRead)
+            : role === 'OPERATOR' &&
+              Boolean(menus?.find((menu) => menu.menuId === menuId)?.canWrite)),
         menus,
       }}
     >
@@ -64,9 +67,10 @@ export function menuForPath(path: string) {
   if (path.startsWith('/logs')) {
     return 'logs';
   }
+  if (path === '/settings/apis') return 'api';
   if (path.startsWith('/settings')) {
     const section = path.split('/')[2];
-    return ['projects', 'instances', 'apis', 'thresholds', 'certificates', 'smtp'].includes(section)
+    return ['projects', 'instances', 'thresholds', 'certificates', 'smtp'].includes(section)
       ? `settings_${section}`
       : 'settings';
   }

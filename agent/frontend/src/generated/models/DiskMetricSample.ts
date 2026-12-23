@@ -12,6 +12,7 @@ export type DiskMetricSample = {
     instance_id: Identifier;
     path_id: Identifier;
     used_bytes: number | null;
+    available_bytes?: number | null;
     total_bytes: number | null;
     status: Status;
 };

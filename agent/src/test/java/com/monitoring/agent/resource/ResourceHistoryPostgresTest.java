@@ -1,5 +1,7 @@
 package com.monitoring.agent.resource;
 
+import com.monitoring.agent.collection.SnapshotPersistence;
+import com.monitoring.agent.metric.ThresholdResolver;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -8,13 +10,19 @@ import java.util.Map;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 @Testcontainers
 class ResourceHistoryPostgresTest {
@@ -27,6 +35,56 @@ class ResourceHistoryPostgresTest {
                     .withStartupTimeout(Duration.ofSeconds(60));
     private JdbcTemplate db;
     private Instant first;
+
+    @Test
+    void recordsMemoryBasisChangeWithoutRewritingHistoryOrCountingSwapAsRam() {
+        var beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("db", db);
+        beans.registerSingleton("transaction",
+                new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource())));
+        beans.registerSingleton("thresholds", new ThresholdResolver(db));
+        var persistence = beans.createBean(SnapshotPersistence.class);
+        var json = new ObjectMapper();
+        var info = json.readTree("{\"checks\":[]}");
+        var snapshot = json.createObjectNode();
+        snapshot.put("observed_at", first.toString());
+        snapshot.putObject("jvm").put("heap_used_bytes", 10).put("heap_max_bytes", 100);
+        snapshot.putArray("collection_errors");
+        var system = snapshot.putObject("system");
+        system.put("system_cpu_ratio", 0.1)
+                .put("physical_memory_total_bytes", 31996L << 20)
+                .put("physical_memory_used_bytes", 31725L << 20);
+        var disk = system.putArray("disks").addObject().put("path_id","vol").put("path_display","app")
+                .put("total_bytes",1000).put("used_bytes",300);
+        var query = new ResourceQuery(db);
+        persistence.save("sample", "prod", info, snapshot, first.plusSeconds(35));
+        var legacy = (Map<?, ?>) query.resources("sample", "prod", "15m", 100).get("latest");
+        assertEquals("DOWN", legacy.get("status"));
+        assertNull(legacy.get("swap_used_bytes"));
+
+        assertEquals(700L, db.queryForObject("select available_bytes from disk_latest", Long.class));
+        disk.put("used_bytes",250).put("available_bytes",700);
+        system.put("memory_basis", "MEM_AVAILABLE")
+                .put("physical_memory_used_bytes", 20145L << 20)
+                .put("swap_used_bytes", 4189L << 20)
+                .put("swap_total_bytes", 4194L << 20);
+        persistence.save("sample", "prod", info, snapshot, first.plusSeconds(40));
+        persistence.save("sample", "prod", info, snapshot, first.plusSeconds(45));
+        var latest = (Map<?, ?>) query.resources("sample", "prod", "15m", 100).get("latest");
+        assertEquals("UP", latest.get("status"));
+        assertEquals(250L, db.queryForObject("select used_bytes from disk_latest", Long.class));
+        assertEquals(700L, db.queryForObject("select available_bytes from disk_latest", Long.class));
+        assertEquals(3, db.queryForObject("select count(*) from disk_samples where path_id='vol' and available_bytes=700", Integer.class));
+        assertEquals("MEM_AVAILABLE", latest.get("memory_basis"));
+        assertEquals(first.plusSeconds(40), Instant.parse((String) latest.get("memory_basis_changed_at")));
+        assertEquals(4189L << 20, latest.get("swap_used_bytes"));
+        assertEquals(4194L << 20, latest.get("swap_total_bytes"));
+        assertEquals(List.of(31725L << 20, 20145L << 20, 20145L << 20),
+                db.queryForList("""
+                        select physical_memory_used_bytes from instance_metric_samples
+                        where physical_memory_used_bytes is not null order by sampled_at
+                        """, Long.class));
+    }
 
     @BeforeEach
     void seed() {
@@ -130,7 +188,7 @@ class ResourceHistoryPostgresTest {
         db.update("""
                 insert into resource_rollups(project_id,instance_id,source_table,subject_id,sampled_at,minutes,sample_count,stats)
                 values ('sample','prod','instance_metric_samples','',now()-interval '12 days',30,3,
-                        '{"system_cpu_ratio":{"avg":0.42,"max":0.99}}'),
+                        '{"system_cpu_ratio":{"avg":0.42,"max":0.99,"min":0.1,"sum":1.26,"count":3}}'),
                        ('sample','prod','db_pool_samples','main',now()-interval '12 days',30,5,
                         '{"active":{"avg":2.4},"pool_ratio":{"avg":0.24}}'),
                        ('sample','prod','disk_samples','data',now()-interval '45 days',1440,6,
@@ -139,19 +197,48 @@ class ResourceHistoryPostgresTest {
         var query = new ResourceQuery(db);
         var month = query.resources("sample", "prod", "30d", 20000);
         var history = (List<Map<String, Object>>) month.get("history");
-        assertEquals(1, history.stream().filter(row -> row.containsKey("rollup")).count());
-        var summary = history.stream().filter(row -> row.containsKey("rollup")).findFirst().orElseThrow();
+        assertEquals(2, history.size());
+        var summary = history.get(0);
+        assertEquals(3, ((JsonNode) summary.get("rollup")).get("samples").asInt());
+        var merged = (List<Map<String, Object>>) query.resources("sample", "prod", "30d", 1).get("history");
+        assertEquals(1, merged.size());
+        JsonNode rollup = (JsonNode) merged.get(0).get("rollup");
+        assertEquals(6, rollup.get("samples").asInt());
+        assertEquals(6, rollup.at("/stats/system_cpu_ratio/count").asInt());
+        assertEquals(2.41 / 6, rollup.at("/stats/system_cpu_ratio/avg").asDouble(), 1e-9);
+        assertEquals(.99, rollup.at("/stats/system_cpu_ratio/max").asDouble());
         assertEquals(.42, ((Number) summary.get("system_cpu_ratio")).doubleValue());
-        assertEquals(.99, ((tools.jackson.databind.JsonNode) summary.get("rollup"))
+        assertEquals(.99, ((JsonNode) summary.get("rollup"))
                 .at("/stats/system_cpu_ratio/max").asDouble());
         assertEquals(0, ((List<Map<String, Object>>) month.get("disk_history")).stream()
-                .filter(row -> row.containsKey("rollup")).count());
+                .filter(row -> ((Timestamp) row.get("sampled_at")).toInstant().isBefore(first)).count());
         var year = query.resources("sample", "prod", "365d", 20000);
         assertEquals(1, ((List<Map<String, Object>>) year.get("disk_history")).stream()
-                .filter(row -> row.containsKey("rollup") && "data".equals(row.get("path_id"))).count());
+                .filter(row -> ((Timestamp) row.get("sampled_at")).toInstant().isBefore(first) && "data".equals(row.get("path_id"))).count());
         var pools = (List<Map<String, Object>>) query.pools("sample", "prod", "30d", 20000).get("history");
-        assertEquals(1, pools.stream().filter(row -> row.containsKey("rollup")
+        assertEquals(1, pools.stream().filter(row -> ((Timestamp) row.get("sampled_at")).toInstant().isBefore(first)
                 && "main".equals(row.get("pool_id"))).count());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void chartRetainsEachPeakTimeAndUsesPerSampleRatios() {
+        db.update("""
+                update instance_metric_samples set physical_memory_total_bytes=case when sampled_at=? then 100 else 200 end,
+                   physical_memory_used_bytes=80 where project_id='sample'
+                """, Timestamp.from(first));
+        var query = new ResourceQuery(db);
+        var rows = (List<Map<String, Object>>) query.resources("sample", "prod", "7d", 1).get("history");
+        var stats = ((JsonNode) rows.get(0).get("rollup")).get("stats");
+        assertEquals(.95, stats.at("/system_cpu_ratio/max").asDouble());
+        assertEquals(first.plusSeconds(15), Instant.parse(stats.at("/system_cpu_ratio/max_at").asString()));
+        assertEquals(first, Instant.parse(stats.at("/memory_ratio/max_at").asString()));
+        assertEquals(1.6 / 3, stats.at("/memory_ratio/avg").asDouble(), 1e-9);
+        assertEquals(0, stats.at("/process_cpu_ratio/count").asInt());
+        assertNull(rows.get(0).get("process_cpu_ratio"));
+        var pools = (List<Map<String, Object>>) query.pools("sample", "prod", "7d", 1).get("history");
+        assertEquals(2, pools.size());
+        assertEquals(.2, ((JsonNode) pools.get(0).get("rollup")).at("/stats/pool_ratio/max").asDouble());
     }
 
     @Test

@@ -83,7 +83,7 @@ final class CheckQuery {
                 db.queryForList(
                         """
             select d.check_id,d.name,d.category,d.direction,d.project_id,d.instance_id,
-              d.monitoring_enabled,d.automatic_enabled,coalesce(d.check_interval_seconds,300) check_interval_seconds,
+              d.api_revision>0 managed,d.monitoring_enabled,d.automatic_enabled,coalesce(d.check_interval_seconds,300) check_interval_seconds,
               (i.enabled and p.enabled) automatic_allowed,
               coalesce(r.status,'UNKNOWN') status,r.duration_ms,r.result_code,r.message,
               r.checked_at,r.evidence_json::text evidence_json,d.service_profile_json::text service_profile_json
@@ -127,7 +127,7 @@ final class CheckQuery {
         List<Object> arguments = new ArrayList<>();
         StringBuilder where =
                 new StringBuilder(
-                        " where d.category='API' and d.enabled and "
+                        " where (d.category='API' or d.api_revision>0 or (left(i.collector_version,2)='1.' and i.collector_checks @> jsonb_build_array(jsonb_build_object('check_id',d.check_id)))) and d.enabled and "
                                 + ProjectAccess.sql("d.project_id"));
         addFilter(where, arguments, "d.project_id", project);
         addFilter(where, arguments, "d.instance_id", instance);
@@ -137,7 +137,7 @@ final class CheckQuery {
             arguments.add(monitoringEnabled);
         }
         if (status != null) {
-            where.append(" and coalesce(r.status,'UNKNOWN')=?");
+            where.append(" and coalesce(last_sample.check_status,r.status,'UNKNOWN')=?");
             arguments.add(status);
         }
         if (name != null && !name.isBlank()) {
@@ -148,6 +148,7 @@ final class CheckQuery {
                 """
             from check_definitions d
             left join check_results_latest r using(project_id,instance_id,check_id)
+            left join check_result_samples last_sample using(project_id,instance_id,check_id,checked_at)
             join projects p using(project_id)
             join instances i using(project_id,instance_id)
             """
@@ -159,11 +160,16 @@ final class CheckQuery {
                 db.queryForList(
                         """
             select d.project_id,d.instance_id,p.display_name project_name,
-              i.display_name instance_name,d.check_id,d.name,d.category,d.direction,d.monitoring_enabled,
+              i.display_name instance_name,d.check_id,d.name,d.category,d.direction,d.api_revision>0 managed,d.monitoring_enabled,
+              coalesce(d.api_request->>'method',case when left(i.collector_version,2)='1.' and d.api_revision=0 then 'SDK' end) check_method,
+              case when d.api_request->>'method' in ('GET','POST','HEAD')
+                   then split_part(d.api_request->>'url','?',1) end check_url,
+              case when d.api_request->>'method' in ('GET','POST','HEAD')
+                   then coalesce(d.api_request->>'codes',d.api_request->>'code') end check_codes,
               d.automatic_enabled,coalesce(d.check_interval_seconds,
                 case when d.direction='EXTERNAL' then %d else 300 end) check_interval_seconds,
-              (i.enabled and p.enabled and i.api_checks_enabled) automatic_allowed,
-              coalesce(r.status,'UNKNOWN') status,r.duration_ms,r.result_code,r.message,
+              (i.enabled and p.enabled and (d.category <> 'API' or i.api_checks_enabled)) automatic_allowed,
+              coalesce(last_sample.check_status,r.status,'UNKNOWN') status,r.duration_ms,r.result_code,r.message,
               r.checked_at,r.evidence_json::text evidence_json,d.service_profile_json::text service_profile_json
             """
                                         .formatted(externalIntervalSeconds)

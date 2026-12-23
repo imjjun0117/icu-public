@@ -56,6 +56,40 @@ class CheckEvidencePostgresTest {
     }
 
     @Test
+    void configuredMethodIsAvailableBeforeFirstRunWithoutRequestConfig() {
+        db.update("""
+                update check_definitions set api_request=
+                  '{"method":"POST","url":"https://api.example/status?key=hidden","codes":"200-399","code":200}'::jsonb
+                where check_id='api-test'
+                """);
+        var row =
+                new CheckQuery(db, new CheckHistoryQuery(db))
+                        .apiChecks(0, 20, "checked_at,desc", "market", "dev", null, null, null)
+                        .items()
+                        .getFirst();
+        assertEquals("POST", row.get("check_method"));
+        assertEquals("https://api.example/status", row.get("check_url"));
+        assertEquals("200-399", row.get("check_codes"));
+        assertFalse(row.containsKey("http"));
+        assertFalse(row.containsKey("api_request"));
+        assertFalse(row.toString().contains("hidden"));
+    }
+
+    @Test
+    void keepsOnlyLatestSuccessAndDistinctFailures() {
+        db.update("update check_definitions set api_request='{\"store\":\"ALWAYS\"}'::jsonb");
+        var now = java.time.Instant.now();
+        for (int age : new int[]{3, 2, 2, 1, 4, 0}) {
+            var result = json.createObjectNode().put("status", age % 2 == 0 ? "DOWN" : "UP")
+                    .put("checked_at", now.minusSeconds(age * 86400L).toString());
+            result.putObject("http").put("response_body", "body" + age);
+            store.save("market", "dev", "api-test", result);
+        }
+        assertEquals(java.util.List.of("body0","body1","body2","body4"),
+                db.queryForList("select body from check_response_bodies order by checked_at desc", String.class));
+    }
+
+    @Test
     void evidenceRoundTripsAndOlderResponsesCannotReplaceIt() {
         String time = java.time.Instant.now().toString();
         var result =
@@ -83,6 +117,7 @@ class CheckEvidencePostgresTest {
                 1200,
                 ((tools.jackson.databind.JsonNode) row.get("details")).path("balance").asInt());
         assertFalse(row.containsKey("evidence_json"));
+        assertEquals("HTTP_STATUS_MISMATCH", json.valueToTree(row.get("history")).get(0).get("message").asString());
         result.put("checked_at", "2020-01-01T00:00:00Z");
         result.remove("http");
         result.remove("details");
