@@ -16,24 +16,19 @@ export { appendLogText } from './logEntries';
 export default function LogPanel({
   projectId,
   instanceId,
-  onInstanceChange,
+  instanceInHeader = false,
 }: {
   projectId: string;
   instanceId: string;
-  onInstanceChange?: (instance: string) => void;
+  instanceInHeader?: boolean;
 }) {
   const { canWrite, username } = usePermissions();
-  const recentKey = JSON.stringify(['recent-logs', username, projectId]);
-  const [recent, setRecent] = useState<{ instance: string; id: number }[]>(() => {
+  const selectionKey = JSON.stringify(['log-selection', username, projectId, instanceId]);
+  const [lastId] = useState(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem(recentKey) ?? '[]');
-      return Array.isArray(saved)
-        ? saved
-            .filter((item) => typeof item?.instance === 'string' && Number.isSafeInteger(item.id))
-            .slice(0, 3)
-        : [];
+      return Number(sessionStorage.getItem(selectionKey));
     } catch {
-      return [];
+      return undefined;
     }
   });
   const cache = useQueryClient();
@@ -50,12 +45,10 @@ export default function LogPanel({
   const [managing, setManaging] = useState(false);
   const [editing, setEditing] = useState<LogSource | 'new'>();
   const sources = query.data ?? [];
-  const recentSources = recent.flatMap((item) =>
-    item.instance === instanceId ? sources.filter((s) => s.enabled && s.log_id === item.id) : [],
-  );
   const source =
     selected == null
-      ? (recentSources[0] ?? sources.find((log) => log.enabled))
+      ? (sources.find((log) => log.enabled && log.log_id === lastId) ??
+        sources.find((log) => log.enabled))
       : sources.find((log) => log.log_id === selected && log.enabled);
   const instances = cache.getQueryData<{
     items: Array<{ instance_id: string; display_name: string }>;
@@ -93,38 +86,14 @@ export default function LogPanel({
         setTerminal={setTerminal}
         source={source}
         onRead={(id) => {
-          const items = [
-            { instance: instanceId, id },
-            ...recent.filter((item) => item.instance !== instanceId || item.id !== id),
-          ].slice(0, 3);
-          setRecent(items);
           try {
-            sessionStorage.setItem(recentKey, JSON.stringify(items));
+            sessionStorage.setItem(selectionKey, String(id));
           } catch {
             /* 저장소가 차단된 경우 화면에서만 유지 */
           }
         }}
-        recent={
-          ready
-            ? recentSources.map((log) => (
-                <Button
-                  key={log.log_id}
-                  aria-pressed={log === source}
-                  intent={log === source ? 'soft' : 'secondary'}
-                  onClick={() => setSelected(log.log_id)}
-                >
-                  {log.name}
-                </Button>
-              ))
-            : onInstanceChange &&
-              [...new Set(recent.map((item) => item.instance))].map((id) => (
-                <Button key={id} onClick={() => onInstanceChange(id)}>
-                  {instances?.items.find((item) => item.instance_id === id)?.display_name ?? id}
-                </Button>
-              ))
-        }
       >
-        {!onInstanceChange && (
+        {!instanceInHeader && (
           <div className="live-log-fixed-instance">
             <span>인스턴스</span>
             <strong>{instanceName}</strong>

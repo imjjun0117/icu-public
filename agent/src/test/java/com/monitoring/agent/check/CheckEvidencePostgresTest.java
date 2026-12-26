@@ -5,6 +5,8 @@ import java.time.Duration;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -73,6 +75,26 @@ class CheckEvidencePostgresTest {
         assertFalse(row.containsKey("http"));
         assertFalse(row.containsKey("api_request"));
         assertFalse(row.toString().contains("hidden"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"API_CHECK_ERROR", "TIMEOUT", "CONFIGURATION_MISSING"})
+    void firstUnsuccessfulRunMovesFromUncollectedToFailed(String code) {
+        var query = new CheckQuery(db, new CheckHistoryQuery(db));
+        assertEquals(1, query.apiChecks(0, 20, "checked_at,desc", "market", "dev", null, "UNKNOWN", null)
+                .items().size());
+        switch (code) {
+            case "API_CHECK_ERROR" -> store.failed("market", "dev", "api-test");
+            case "TIMEOUT" -> store.timeout("market", "dev", "api-test");
+            default -> store.save("market", "dev", "api-test", json.createObjectNode()
+                    .put("status", "UNKNOWN").put("result_code", code)
+                    .put("checked_at", java.time.Instant.now().toString()));
+        }
+        var row = query.apiChecks(0, 20, "checked_at,desc", "market", "dev", null, "DOWN", null)
+                .items().getFirst();
+        assertEquals(code, row.get("result_code"));
+        assertEquals("DOWN", db.queryForObject("select status from check_results_latest", String.class));
+        assertEquals("DOWN", db.queryForObject("select check_status from check_result_samples", String.class));
     }
 
     @Test

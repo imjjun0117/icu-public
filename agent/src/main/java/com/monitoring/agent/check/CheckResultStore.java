@@ -29,7 +29,12 @@ final class CheckResultStore {
                 result.path("duration_ms").isNumber()
                         ? result.path("duration_ms").longValue()
                         : null;
-        String status = result.path("status").asString();
+        // 미수집은 실행 이력이 없는 경우에만 표시한다.
+        String checkStatus = result.path("status").asString();
+        if ("UNKNOWN".equals(checkStatus)) {
+            checkStatus = "DOWN";
+        }
+        String status = checkStatus;
         if (!"DOWN".equals(status) && duration != null) {
             ThresholdResolver.Limits limits =
                     thresholds.resolve(projectId, instanceId).get("API_LATENCY_MS");
@@ -54,33 +59,19 @@ final class CheckResultStore {
                         : null,
                 result.path("message").asString(""),
                 Instant.parse(result.path("checked_at").asString()),
-                CheckEvidence.encode(result), result.path("status").asString());
+                CheckEvidence.encode(result), checkStatus);
     }
 
     void timeout(String projectId, String instanceId, String checkId) {
-        save(
-                projectId,
-                instanceId,
-                checkId,
-                "UNKNOWN",
-                null,
-                "TIMEOUT",
-                "TIMEOUT",
-                Instant.now(),
-                null, "UNKNOWN");
+        saveFailure(projectId, instanceId, checkId, "TIMEOUT");
     }
 
     void failed(String projectId, String instanceId, String checkId) {
-        save(
-                projectId,
-                instanceId,
-                checkId,
-                "UNKNOWN",
-                null,
-                "API_CHECK_ERROR",
-                "API_CHECK_ERROR",
-                Instant.now(),
-                null, "UNKNOWN");
+        saveFailure(projectId, instanceId, checkId, "API_CHECK_ERROR");
+    }
+
+    private void saveFailure(String projectId, String instanceId, String checkId, String code) {
+        save(projectId, instanceId, checkId, "DOWN", null, code, code, Instant.now(), null, "DOWN");
     }
 
     private void save(

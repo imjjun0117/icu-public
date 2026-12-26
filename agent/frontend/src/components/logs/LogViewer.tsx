@@ -40,7 +40,6 @@ export default function LogViewer({
   source,
   instanceName,
   children,
-  recent,
   onRead,
   terminal,
   setTerminal,
@@ -50,7 +49,6 @@ export default function LogViewer({
   source?: LogSource;
   instanceName: string;
   children: ReactNode;
-  recent: ReactNode[] | undefined;
   onRead: (id: number) => void;
   terminal: boolean;
   setTerminal: (value: boolean) => void;
@@ -768,9 +766,6 @@ export default function LogViewer({
                   ? '최근 로그와 이후 추가되는 내용을 표시합니다.'
                   : '인스턴스와 사용 중인 로그 파일을 선택하세요.'}
               </p>
-              {!lastRead && !playing && !!recent?.length && (
-                <div className="log-recent">최근 조회{recent}</div>
-              )}
             </div>
           )}
           {!autoScroll && unread > 0 && (

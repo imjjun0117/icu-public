@@ -50,6 +50,20 @@ function view() {
     </QueryClientProvider>,
   );
 }
+test('returning to the viewer keeps the file selected without recent shortcuts or autoplay', async () => {
+  const first = view();
+  await waitFor(() => expect(screen.getByRole('button', { name: '조회 시작' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '조회 시작' }));
+  await waitFor(() => expect(screen.getByLabelText('로그 원문')).toHaveTextContent('raw token'));
+  first.unmount();
+  vi.mocked(getLogs).mockResolvedValue([{ ...source, log_id: 2, name: 'Other' }, source]);
+  view();
+  await screen.findByText('로그 조회를 시작하세요');
+  expect(screen.getByText('WAS · catalina.out')).toBeInTheDocument();
+  expect(screen.queryByText('최근 조회')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'WAS' })).not.toBeInTheDocument();
+  expect(readLog).toHaveBeenCalledTimes(1);
+});
 test('log management opens shared settings without starting a read', async () => {
   view();
   await waitFor(() => expect(screen.getByRole('button', { name: '조회 시작' })).toBeEnabled());

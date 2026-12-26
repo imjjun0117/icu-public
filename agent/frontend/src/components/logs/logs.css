@@ -42,8 +42,7 @@
 .live-log-viewer-actions,
 .log-mode,
 .log-filters,
-.log-detail-heading,
-.log-recent {
+.log-detail-heading {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -545,11 +544,6 @@
 .live-log-viewer .log-no-match button:not(.ant-btn) {
   color: var(--ui-brand);
   text-decoration: underline;
-}
-.log-recent {
-  margin-top: 16px;
-  justify-content: center;
-  font-size: 12px;
 }
 .log-detail {
   box-sizing: border-box;
