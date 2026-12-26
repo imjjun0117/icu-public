@@ -1,12 +1,14 @@
 # JAR 빌드와 적용
 
+Collector 2.0.0부터 중앙 서버와 바이너리로 통신합니다. 두 버전을 섞으면 수집이 중단되므로 같은 점검 시간에 양쪽을 업데이트하세요. 1.0.1을 사용하던 Spring Legacy 웹앱은 설정 파일과 프로젝트별 점검 클래스를 유지하고 기존 JAR만 교체한 뒤 WAS를 재시작합니다. 되돌릴 때도 중앙 서버와 JAR을 함께 복구하세요.
+
 **설정 → 프로젝트 관리 → 인스턴스 수정**에서 실행 환경을 저장한 후 **신규 설치** 또는 **업데이트**를 선택합니다. 한 인스턴스에는 Collector JAR를 하나만 둡니다.
 
 | 환경 | JAR | 최초 설정 |
 |---|---|---|
-| Spring Legacy (Servlet 3.0 이상) | `collector-javax-1.0.1.jar` | `monitor.properties`와 `web.xml` 병합 |
-| Spring Boot 2.x | `collector-javax-1.0.1.jar` | `application.yml` 병합 |
-| Spring Boot 3.x 이상 | `collector-jakarta-1.0.1.jar` | `application.yml` 병합 |
+| Spring Legacy (Servlet 3.0 이상) | `collector-javax-2.0.0.jar` | `monitor.properties`와 `web.xml` 병합 |
+| Spring Boot 2.x | `collector-javax-2.0.0.jar` | `application.yml` 병합 |
+| Spring Boot 3.x 이상 | `collector-jakarta-2.0.0.jar` | `application.yml` 병합 |
 
 Boot는 Servlet 기반 앱에서 `monitor.enabled=true`일 때 등록됩니다. 등록 토큰은 ZIP에 포함되지 않습니다. Boot에서는 `ICU_COLLECTOR_TOKEN` 환경 변수로 지정합니다. 기존 `web.xml` 등록과 Boot 자동 등록은 함께 사용하지 않습니다.
 

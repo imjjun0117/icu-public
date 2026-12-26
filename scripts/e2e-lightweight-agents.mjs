@@ -1,3 +1,4 @@
+import { decodeCommand, encodeFrame } from './e2e-collector-wire.mjs';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
@@ -57,7 +58,8 @@ for (const agent of agents) {
     const socket = new WebSocket(`ws://127.0.0.1:${centerPort}/collector/connect`, {
       headers: { 'X-Monitor-Ticket': ticket, 'X-Monitor-Token': token },
     });
-    const send = (value) => socket.send(JSON.stringify(value));
+    socket.binaryType = 'arraybuffer';
+    const send = (value) => socket.send(encodeFrame(value));
     const publish = () => send({
       type: 'snapshot', info: info(agent), snapshot: snapshot(agent, startedAt, [...latest.values()]),
     });
@@ -66,7 +68,7 @@ for (const agent of agents) {
       if (socket.readyState === WebSocket.OPEN) send({ type: 'heartbeat' });
     }, 20_000);
     socket.addEventListener('message', ({ data }) => {
-      const { id, endpoint, body } = JSON.parse(data);
+      const { id, endpoint, body } = decodeCommand(data);
       let result;
       switch (endpoint) {
         case 'configure':
@@ -167,7 +169,7 @@ function snapshot(agent, startedAt, recentChecks) {
       start_time: new Date(startedAt).toISOString(),
       uptime_ms: Date.now() - startedAt,
       java_vendor: 'E2E lightweight Collector',
-      java_version: 'protocol-v1',
+      java_version: 'protocol-v2',
       process_cpu_ratio: 0.1,
       heap_used_bytes: unsupported ? null : 32_000_000,
       heap_max_bytes: unsupported ? null : 128_000_000,

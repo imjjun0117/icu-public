@@ -18,7 +18,7 @@ class CollectorPackageTest {
         var controller=new CollectorPackageController(db,dir.toString());
         for(String runtime:List.of("LEGACY","BOOT2","BOOT3")){
             when(db.queryForList(anyString(),eq(String.class),eq("market"),eq("dev"))).thenReturn(List.of(runtime));
-            String jar="collector-"+(runtime.equals("BOOT3")?"jakarta":"javax")+"-1.0.1.jar";
+            String jar="collector-"+(runtime.equals("BOOT3")?"jakarta":"javax")+"-2.0.0.jar";
             Files.writeString(dir.resolve(jar),"test");
             for(boolean update:List.of(false,true)) {
                 var entries=new HashMap<String,String>();

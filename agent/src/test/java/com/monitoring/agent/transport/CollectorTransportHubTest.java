@@ -18,7 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.BinaryMessage;
+import com.monitoring.wire.CollectorWire;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
@@ -101,13 +102,12 @@ class CollectorTransportHubTest {
             doAnswer(
                             invocation -> {
                                 var command =
-                                        json.readTree(
-                                                ((TextMessage) invocation.getArgument(0))
-                                                        .getPayload());
-                                hub.handleTextMessage(
+                                        json.valueToTree(CollectorWire.decode(
+                                                ((BinaryMessage) invocation.getArgument(0)).getPayload().array()));
+                                hub.handleBinaryMessage(
                                         session,
-                                        new TextMessage(
-                                                json.writeValueAsString(
+                                        new BinaryMessage(
+                                                CollectorWire.encode(
                                                         Map.of(
                                                                 "type",
                                                                 "result",
@@ -125,15 +125,15 @@ class CollectorTransportHubTest {
             assertEquals(
                     "OK",
                     json.readTree(hub.request(base, "info", null, null)).path("code").asString());
-            hub.handleTextMessage(session, new TextMessage("{\"type\":\"xlog\",\"items\":[]}"));
+            hub.handleBinaryMessage(session, new BinaryMessage(CollectorWire.batch(List.of(), 0)));
             Thread.sleep(100);
             verify(session, never()).close(CloseStatus.SERVER_ERROR);
             verify(db, never())
                     .update(contains("insert into collector_events"), any(), any(), any(), any());
             config.put("xlog_enabled", true);
             for (int i = 0; i < 20; i++) {
-                hub.handleTextMessage(session,
-                        new TextMessage("{\"type\":\"xlog\",\"items\":[],\"dropped\":3}"));
+                hub.handleBinaryMessage(session,
+                        new BinaryMessage(CollectorWire.batch(List.of(), 3)));
             }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
             while (!Long.valueOf(60).equals(hub.status("sample-a", "prod").get("dropped"))
@@ -165,6 +165,52 @@ class CollectorTransportHubTest {
         } finally {
             hub.destroy();
             collector.stop(0);
+        }
+    }
+
+    @Test
+    void reusesValidatedMetadataOnlyOnTheSameConnection() throws Exception {
+        var db = mock(JdbcTemplate.class);
+        var snapshots = mock(SnapshotPersistence.class);
+        var json = new ObjectMapper();
+        var hub = new CollectorTransportHub(db, mock(TokenCipher.class), json, snapshots,
+                mock(TransactionTemplate.class), "", "", "");
+        when(db.queryForList(contains("from instances i"), eq("sample-a"), eq("local-01")))
+                .thenReturn(List.of(Map.of("transport_mode", "WSS", "xlog_enabled", false,
+                        "poll_interval_seconds", 5)));
+        var session = mock(WebSocketSession.class);
+        when(session.getAttributes()).thenReturn(Map.of("instance", "sample-a/local-01"));
+        when(session.getId()).thenReturn("first");
+        when(session.isOpen()).thenReturn(true);
+        doAnswer(call -> {
+            var command = CollectorWire.decode(((BinaryMessage) call.getArgument(0)).getPayload().array());
+            hub.handleBinaryMessage(session, new BinaryMessage(CollectorWire.encode(
+                    Map.of("type", "result", "id", command.get("id"), "body", Map.of()))));
+            return null;
+        }).when(session).sendMessage(any());
+        try {
+            hub.afterConnectionEstablished(session);
+            var metrics = json.readValue(java.nio.file.Files.readAllBytes(
+                    java.nio.file.Path.of("../fixtures/agent-snapshot.json")), Map.class);
+            var info = Map.of("schema_version", "1.0", "agent_version", "2.0.0",
+                    "observed_at", metrics.get("observed_at"), "identity", metrics.remove("identity"),
+                    "attributes", Map.of("display_name", "Sample", "environment", "test",
+                            "host_name", "localhost", "context_path", ""),
+                    "capabilities", List.of("JVM"), "checks", List.of());
+            var first = CollectorWire.encode(Map.of("type", "snapshot", "info", info, "snapshot", metrics));
+            var update = CollectorWire.encode(Map.of("type", "snapshot", "snapshot", metrics));
+            hub.handleBinaryMessage(session, new BinaryMessage(first));
+            hub.handleBinaryMessage(session, new BinaryMessage(update));
+            verify(snapshots, timeout(4000).times(2)).save(eq("sample-a"), eq("local-01"),
+                    eq(json.valueToTree(info)), argThat(v -> "sample-a".equals(
+                            v.path("identity").path("project_id").asString())), any());
+            hub.afterConnectionClosed(session, CloseStatus.NORMAL);
+            when(session.getId()).thenReturn("second");
+            hub.afterConnectionEstablished(session);
+            hub.handleBinaryMessage(session, new BinaryMessage(update));
+            verify(session).close(CloseStatus.BAD_DATA);
+        } finally {
+            hub.destroy();
         }
     }
 
@@ -210,10 +256,10 @@ class CollectorTransportHubTest {
                 .thenReturn(List.of(Map.of("ip_block_revision", 1L, "ips", "[\"203.0.113.7\"]")));
         var delivered = new LinkedBlockingQueue<String>();
         doAnswer(invocation -> {
-            var request = json.readTree(((TextMessage) invocation.getArgument(0)).getPayload());
+            var request = json.valueToTree(CollectorWire.decode(((BinaryMessage) invocation.getArgument(0)).getPayload().array()));
             Map<String, ?> response = "configure".equals(request.path("endpoint").asString())
                     ? Map.of("ip_blocking", true, "xlog_filtering", true) : Map.of("applied", true);
-            hub.handleTextMessage(session, new TextMessage(json.writeValueAsString(
+            hub.handleBinaryMessage(session, new BinaryMessage(CollectorWire.encode(
                     Map.of("type", "result", "id", request.path("id").asString(), "body", response))));
             if ("ip-blocks".equals(request.path("endpoint").asString())) {
                 delivered.add(request.path("body").path("ips").get(0).asString());

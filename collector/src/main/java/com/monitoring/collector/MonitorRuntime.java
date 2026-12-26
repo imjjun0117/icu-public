@@ -57,7 +57,7 @@ public final class MonitorRuntime {
     // 프로젝트 식별 정보·호스트·수집 기능·점검 목록 반환
     public Map<String, Object> info() {
         Map<String, Object> value = base();
-        value.put("agent_version", "1.0.1");
+        value.put("agent_version", "2.0.0");
         Map<String, Object> attributes = new LinkedHashMap<String, Object>();
         attributes.put("display_name", instanceId);
         attributes.put(

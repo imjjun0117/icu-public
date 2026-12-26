@@ -1,10 +1,9 @@
 package com.monitoring.collector.servlet;
 
 import com.monitoring.collector.CollectorConnection;
+import com.monitoring.wire.CollectorWire;
 
 import java.io.IOException;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.servlet.AsyncEvent;
@@ -66,19 +65,9 @@ public final class XlogFilter implements Filter {
                         if (connection.excludeXlog(path, code)) {
                             return;
                         }
-                        Map<String, Object> value = new LinkedHashMap<String, Object>();
-                        value.put("started_at", Long.valueOf(startedAt));
-                        value.put(
-                                "duration_ms",
-                                Long.valueOf(
-                                        Math.max(0, System.nanoTime() - startedNanos) / 1000000L));
-                        value.put("method", method);
-                        value.put("path", recordedPath);
-                        if (clientIp != null && clientIp.length() > 0) {
-                            value.put("client_ip", clientIp);
-                        }
-                        value.put("status", Integer.valueOf(code));
-                        connection.record(generation, value);
+                        long duration = Math.max(0, System.nanoTime() - startedNanos) / 1000000L;
+                        connection.record(generation, CollectorWire.xlog(
+                                startedAt, duration, method, recordedPath, clientIp, code));
                     }
                 };
         boolean returned = false;

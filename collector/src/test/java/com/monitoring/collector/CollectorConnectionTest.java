@@ -1,9 +1,10 @@
 package com.monitoring.collector;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.Gson;
+import com.monitoring.wire.CollectorWire;
+import java.nio.ByteBuffer;
 import java.net.InetSocketAddress;
-import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -18,12 +19,12 @@ import static org.junit.Assert.*;
 public class CollectorConnectionTest {
     private static final String TOKEN = "01234567890123456789012345678901";
     private static final String TICKET = TOKEN + TOKEN;
-    private static final int XLOG_RECORD_COUNT = 2000;
-    private static final int XLOG_QUEUE_LIMIT = 500;
+    private static final int XLOG_RECORD_COUNT = 2600;
+    private static final int XLOG_QUEUE_LIMIT = 2000;
     private static final int XLOG_BATCH_LIMIT = 50;
     private static final long MESSAGE_TIMEOUT_MS = 5000;
-    // 500건 전송에 기존 1초 고정 방식은 약 10초가 걸린다.
-    private static final long XLOG_DRAIN_TIMEOUT_MS = 6500;
+    // 100ms마다 한 묶음씩만 전송하면 2,000건에 4초 이상이 걸린다.
+    private static final long XLOG_DRAIN_TIMEOUT_MS = 3000;
 
     @Test
     public void explicitStartConnectsOnceAndDisconnectStopsXlogWithoutRetry() throws Exception {
@@ -45,7 +46,7 @@ public class CollectorConnectionTest {
             assertEquals(TOKEN, server.token);
             assertEquals(TICKET, server.ticket);
             String configureId = "00000000-0000-0000-0000-000000000001";
-            server.connection.send(
+            server.send(
                     "{\"id\":\""
                             + configureId
                             + "\",\"endpoint\":\"configure\","
@@ -71,11 +72,13 @@ public class CollectorConnectionTest {
             long generation = collector.xlogGeneration();
             // 폐기 없는 첫 전송을 먼저 수신해 생산·전송 스레드의 실행 순서 차이 재현
             collector.record(
-                    generation, Collections.<String, Object>singletonMap("path", "/sample"));
+                    generation, CollectorWire.xlog(1L, 0, "GET", "/sample", null, 200));
             assertTrue(server.firstXlog.await(MESSAGE_TIMEOUT_MS, TimeUnit.MILLISECONDS));
-            for (int i = 1; i < XLOG_RECORD_COUNT; i++) {
-                collector.record(
-                        generation, Collections.<String, Object>singletonMap("path", "/sample/" + i));
+            synchronized (collector) {
+                for (int i = 1; i < XLOG_RECORD_COUNT; i++) {
+                    collector.record(
+                            generation, CollectorWire.xlog(1L, 0, "GET", "/sample/" + i, null, 200));
+                }
             }
             assertTrue(
                     ((Number) collector.status().get("queue_size")).intValue() <= XLOG_QUEUE_LIMIT);
@@ -101,7 +104,7 @@ public class CollectorConnectionTest {
                 dropped += xlog.get("dropped").getAsLong();
             }
             assertEquals(XLOG_RECORD_COUNT, received + dropped);
-            assertTrue(received >= XLOG_QUEUE_LIMIT + 1);
+            assertEquals(XLOG_QUEUE_LIMIT + 1, received);
             assertTrue(dropped > 0);
             assertEquals(0, collector.status().get("queue_size"));
             server.connection.close();
@@ -114,6 +117,33 @@ public class CollectorConnectionTest {
             Thread.sleep(1200);
             assertEquals(1, server.opens.get());
             assertEquals("CLOSED", collector.status().get("state"));
+        } finally {
+            collector.destroy();
+            runtime.shutdown();
+            server.stop(1000);
+        }
+    }
+
+    @Test
+    public void metadataIsSentOncePerConnectionAndWhenChanged() throws Exception {
+        Server server = new Server();
+        server.start();
+        MonitorRuntime runtime = new MonitorCollectorBuilder().identity("sample-a", "prod").token(TOKEN).build();
+        CollectorConnection collector = new CollectorConnection(runtime, new LogReader(""),
+                "ws://127.0.0.1:" + awaitPort(server));
+        try {
+            collector.start(TICKET);
+            assertTrue(server.message("snapshot").has("info"));
+            server.send("{\"id\":\"00000000-0000-0000-0000-000000000001\",\"endpoint\":\"configure\","
+                    + "\"body\":{\"xlog_enabled\":false,\"interval_seconds\":5}}");
+            JsonObject next = server.message("snapshot", System.currentTimeMillis() + 8000);
+            assertFalse(next.has("info"));
+            assertFalse(next.getAsJsonObject("snapshot").has("identity"));
+            runtime.configureAttributes("changed", "/new");
+            assertTrue(server.message("snapshot", System.currentTimeMillis() + 8000).has("info"));
+            collector.stop();
+            collector.start(TICKET);
+            assertTrue(server.message("snapshot").has("info"));
         } finally {
             collector.destroy();
             runtime.shutdown();
@@ -138,7 +168,7 @@ public class CollectorConnectionTest {
                 Thread.sleep(10);
             }
             assertEquals("FAILED", collector.status().get("state"));
-            collector.record(collector.xlogGeneration(), Collections.<String, Object>emptyMap());
+            collector.record(collector.xlogGeneration(), new byte[0]);
             assertEquals(0, collector.status().get("queue_size"));
             Thread.sleep(1100);
             assertEquals("FAILED", collector.status().get("state"));
@@ -173,7 +203,7 @@ public class CollectorConnectionTest {
             body.addProperty("path", file.toString());
             body.addProperty("encoding", "UTF-8");
             request.add("body", body);
-            server.connection.send(request.toString());
+            server.send(request.toString());
             JsonObject first =
                     server.result(request.get("id").getAsString()).getAsJsonObject("body");
             assertEquals("first\n", first.get("text").getAsString());
@@ -181,14 +211,14 @@ public class CollectorConnectionTest {
                     file, "second\n".getBytes("UTF-8"), java.nio.file.StandardOpenOption.APPEND);
             request.addProperty("id", "00000000-0000-0000-0000-000000000003");
             body.addProperty("cursor", first.get("cursor").getAsString());
-            server.connection.send(request.toString());
+            server.send(request.toString());
             JsonObject second =
                     server.result(request.get("id").getAsString()).getAsJsonObject("body");
             assertEquals("second\n", second.get("text").getAsString());
             assertFalse(second.get("reset").getAsBoolean());
             request.addProperty("id", "00000000-0000-0000-0000-000000000004");
             body.addProperty("path", root.resolve("../forbidden.log").toString());
-            server.connection.send(request.toString());
+            server.send(request.toString());
             assertEquals(
                     "LOG_PATH_NOT_ALLOWED",
                     server.result(request.get("id").getAsString())
@@ -240,7 +270,7 @@ public class CollectorConnectionTest {
 
     private static JsonObject sendBlocks(Server server, int command, String ips) throws Exception {
         String id = "00000000-0000-0000-0000-00000000000" + command;
-        server.connection.send("{\"id\":\"" + id + "\",\"endpoint\":\"ip-blocks\",\"body\":{\"ips\":" + ips + "}}");
+        server.send("{\"id\":\"" + id + "\",\"endpoint\":\"ip-blocks\",\"body\":{\"ips\":" + ips + "}}");
         return server.result(id).getAsJsonObject("body");
     }
 
@@ -270,7 +300,17 @@ public class CollectorConnectionTest {
         }
 
         public void onMessage(WebSocket socket, String value) {
-            JsonObject message = new JsonParser().parse(value).getAsJsonObject();
+            fail("Unexpected text frame");
+        }
+
+        void send(String command) {
+            connection.send(CollectorWire.encode(new Gson().fromJson(command, Map.class)));
+        }
+
+        public void onMessage(WebSocket socket, ByteBuffer frame) {
+            byte[] bytes = new byte[frame.remaining()];
+            frame.get(bytes);
+            JsonObject message = new Gson().toJsonTree(CollectorWire.decode(bytes)).getAsJsonObject();
             messages.offer(message);
             if ("xlog".equals(message.get("type").getAsString())) {
                 firstXlog.countDown();

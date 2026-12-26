@@ -3,6 +3,7 @@ package com.monitoring.collector.servlet;
 import static org.junit.Assert.*;
 
 import com.monitoring.collector.CollectorConnection;
+import com.monitoring.wire.CollectorWire;
 import com.monitoring.collector.LogReader;
 import com.monitoring.collector.MonitorCollectorBuilder;
 import com.monitoring.collector.MonitorRuntime;
@@ -115,7 +116,7 @@ public class XlogFilterTest {
             listener[0].onComplete(new AsyncEvent(async));
             listener[0].onComplete(new AsyncEvent(async));
             assertEquals(1, queue(connection).size());
-            Map<String, Object> event = queue(connection).poll();
+            Map<String, Object> event = CollectorWire.readXlog(queue(connection).poll());
             assertEquals(202, event.get("status"));
             assertEquals("2001:db8::1", event.get("client_ip"));
         } finally {
@@ -220,7 +221,7 @@ public class XlogFilterTest {
             field("state").set(connection, "CONNECTED");
             field("xlogEnabled").set(connection, true);
             filter.doFilter(request, response, chain);
-            Map<String, Object> event = queue(connection).poll();
+            Map<String, Object> event = CollectorWire.readXlog(queue(connection).poll());
             assertEquals(6, event.size());
             assertEquals("203.0.113.7", event.get("client_ip"));
             assertEquals("/sample", event.get("path"));
@@ -244,14 +245,14 @@ public class XlogFilterTest {
                 listener.requestDestroyed(lifecycle);
                 listener.requestDestroyed(lifecycle);
                 assertEquals(1, queue(connection).size());
-                Map<String, Object> result = queue(connection).poll();
+                Map<String, Object> result = CollectorWire.readXlog(queue(connection).poll());
                 assertEquals(status, result.get("status"));
                 assertEquals("/sample", result.get("path"));
                 assertTrue(attributes.isEmpty());
             }
             field("blockedIps").set(connection, java.util.Collections.singleton("203.0.113.7"));
             filter.doFilter(request, response, chain);
-            assertEquals(403, queue(connection).poll().get("status"));
+            assertEquals(403, CollectorWire.readXlog(queue(connection).poll()).get("status"));
             assertEquals(2, applicationCalls.get());
             field("xlogExclusions").set(connection, java.util.Collections.singletonList(new String[] {"", ""}));
             filter.doFilter(request, response, chain);
@@ -259,7 +260,7 @@ public class XlogFilterTest {
             assertTrue(queue(connection).isEmpty());
             field("xlogKeepErrors").set(connection, true);
             filter.doFilter(request, response, chain);
-            assertEquals(403, queue(connection).poll().get("status"));
+            assertEquals(403, CollectorWire.readXlog(queue(connection).poll()).get("status"));
             connection.stop();
             filter.doFilter(request, response, chain);
             assertEquals(403, finalStatus.get());
@@ -282,9 +283,9 @@ public class XlogFilterTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ArrayBlockingQueue<Map<String, Object>> queue(CollectorConnection connection)
+    private static ArrayBlockingQueue<byte[]> queue(CollectorConnection connection)
             throws Exception {
-        return (ArrayBlockingQueue<Map<String, Object>>) field("xlogs").get(connection);
+        return (ArrayBlockingQueue<byte[]>) field("xlogs").get(connection);
     }
 
     @SuppressWarnings("unchecked")

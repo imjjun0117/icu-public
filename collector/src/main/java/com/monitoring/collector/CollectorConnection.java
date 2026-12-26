@@ -4,7 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.ToNumberPolicy;
+import com.monitoring.wire.CollectorWire;
 import com.neovisionaries.ws.client.WebSocket;
 import com.neovisionaries.ws.client.WebSocketAdapter;
 import com.neovisionaries.ws.client.WebSocketFactory;
@@ -29,8 +30,11 @@ import java.util.concurrent.TimeUnit;
 // 시작 API 요청당 연결 1회만 시도하고 단절 시 수집·전송 중단
 public final class CollectorConnection {
     public static final String CONTEXT_KEY = CollectorConnection.class.getName();
-    private static final int XLOG_BATCH_SIZE = 50;
-    private static final int PUBLISH_TICK_MS = 250;
+    private static final java.lang.reflect.Type FIELDS =
+            new com.google.gson.reflect.TypeToken<Map<String, Object>>() {}.getType();
+    private static final int XLOG_BATCH_SIZE = CollectorWire.MAX_BATCH;
+    private static final int MAX_BATCHES_PER_TICK = 8;
+    private static final int PUBLISH_TICK_MS = 100;
     private static final Pattern IP_LITERAL =
             Pattern.compile("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}|[a-fA-F0-9.]*:[a-fA-F0-9:.]*");
     private final MonitorRuntime runtime;
@@ -38,9 +42,10 @@ public final class CollectorConnection {
     private final String url;
     private final boolean ipBlocking;
     private volatile Set<String> blockedIps = Collections.emptySet();
-    private final Gson json = new GsonBuilder().serializeNulls().create();
-    private final ArrayBlockingQueue<Map<String, Object>> xlogs =
-            new ArrayBlockingQueue<Map<String, Object>>(500);
+    private final Gson json = new GsonBuilder().serializeNulls()
+            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create();
+    private final ArrayBlockingQueue<byte[]> xlogs = new ArrayBlockingQueue<byte[]>(2000);
+    private Map<String, Object> previousInfo;
     private final Map<String, Object> replies =
             Collections.synchronizedMap(
                     new LinkedHashMap<String, Object>() {
@@ -65,7 +70,7 @@ public final class CollectorConnection {
     private volatile long lastWritten;
     private volatile int intervalSeconds = 60;
     private volatile long xlogGeneration;
-    private long nextSnapshot;
+    private volatile long nextSnapshot;
     private long nextPing;
 
     public CollectorConnection(MonitorRuntime runtime, LogReader logs, String url) {
@@ -146,7 +151,8 @@ public final class CollectorConnection {
             }
             final WebSocket candidate =
                     factory.createSocket(url)
-                            .setFrameQueueSize(8)
+                            .setFrameQueueSize(MAX_BATCHES_PER_TICK)
+                            .setMaxPayloadSize(192 * 1024)
                             .addHeader("X-Monitor-Token", runtime.authenticationToken())
                             .addHeader("X-Monitor-Ticket", ticket);
             synchronized (this) {
@@ -171,12 +177,16 @@ public final class CollectorConnection {
                             }
                         }
 
-                        public void onTextMessage(final WebSocket ws, final String text) {
+                        public void onTextMessage(WebSocket ws, String text) {
+                            if (socket == ws) terminate("CLOSED");
+                        }
+
+                        public void onBinaryMessage(final WebSocket ws, final byte[] bytes) {
                             if (socket != ws) {
                                 return;
                             }
                             lastReceived = System.currentTimeMillis();
-                            if (text.length() > 192 * 1024) {
+                            if (bytes.length > 192 * 1024) {
                                 terminate("CLOSED");
                                 return;
                             }
@@ -185,7 +195,7 @@ public final class CollectorConnection {
                                         new Runnable() {
                                             public void run() {
                                                 if (socket == ws) {
-                                                    command(text, ws);
+                                                    command(bytes, ws);
                                                 }
                                             }
                                         });
@@ -224,6 +234,7 @@ public final class CollectorConnection {
                 lastReceived = connectedAt;
                 lastWritten = connectedAt;
                 state = "CONNECTED";
+                previousInfo = null;
                 nextSnapshot = 0;
                 nextPing = 0;
             }
@@ -260,10 +271,10 @@ public final class CollectorConnection {
         }
     }
 
-    private void command(String text, WebSocket expected) {
+    private void command(byte[] bytes, WebSocket expected) {
         String id = "";
         try {
-            JsonObject request = new JsonParser().parse(text).getAsJsonObject();
+            JsonObject request = json.toJsonTree(CollectorWire.decode(bytes)).getAsJsonObject();
             id = request.get("id").getAsString();
             if (!id.matches("[a-f0-9-]{36}")) {
                 throw new IllegalArgumentException("INVALID_COMMAND_ID");
@@ -301,6 +312,8 @@ public final class CollectorConnection {
                             Math.max(
                                     5,
                                     Math.min(715827882, body.get("interval_seconds").getAsInt()));
+                    // 연결 직후 기본 주기로 예약된 수집도 새 주기 안에 실행한다.
+                    nextSnapshot = Math.min(nextSnapshot, System.currentTimeMillis() + intervalSeconds * 1000L);
                     int dbInterval = body.has("db_interval") ? body.get("db_interval").getAsInt() : 0;
                     int dbTimeout = body.has("db_timeout") ? body.get("db_timeout").getAsInt() : 3;
                     runtime.configureDb(dbInterval <= 0 ? 0 : Math.max(60, Math.min(86400, dbInterval)),
@@ -401,8 +414,19 @@ public final class CollectorConnection {
                 nextSnapshot = now + intervalSeconds * 1000L;
                 Map<String, Object> snapshot = new LinkedHashMap<String, Object>();
                 snapshot.put("type", "snapshot");
-                snapshot.put("info", runtime.info());
-                snapshot.put("snapshot", runtime.snapshot());
+                Map<String, Object> info = runtime.info();
+                Object observedAt = info.remove("observed_at");
+                synchronized (this) {
+                    if (socket != expected) return;
+                    if (!info.equals(previousInfo)) {
+                        previousInfo = new LinkedHashMap<String, Object>(info);
+                        info.put("observed_at", observedAt);
+                        snapshot.put("info", info);
+                    }
+                }
+                Map<String, Object> metrics = runtime.snapshot();
+                metrics.remove("identity");
+                snapshot.put("snapshot", metrics);
                 send(snapshot, expected);
             }
             if (xlogEnabled) {
@@ -422,30 +446,24 @@ public final class CollectorConnection {
         }
     }
 
-    // 평소에는 1초 동안 모으고, 한 묶음이 차거나 대기분이 남으면 다음 틱에 전송한다.
+    // 한산할 때는 1초간 모으고, 밀린 묶음은 소켓 전송 큐 크기만큼 연속 처리한다.
     private void publishXlogs(WebSocket expected) {
-        List<Map<String, Object>> batch;
-        long excluded;
-        synchronized (this) {
-            if (socket != expected || !isXlogEnabled() || xlogs.isEmpty()) {
-                return;
+        for (int i = 0; i < MAX_BATCHES_PER_TICK; i++) {
+            List<byte[]> batch;
+            long excluded;
+            synchronized (this) {
+                if (socket != expected || !isXlogEnabled() || xlogs.isEmpty()) return;
+                long now = System.currentTimeMillis();
+                if (xlogs.size() < XLOG_BATCH_SIZE && now < nextXlog) return;
+                batch = new ArrayList<byte[]>(XLOG_BATCH_SIZE);
+                xlogs.drainTo(batch, XLOG_BATCH_SIZE);
+                nextXlog = xlogs.isEmpty() ? now + 1000L : 0;
+                excluded = dropped;
+                dropped = 0;
             }
-            long now = System.currentTimeMillis();
-            if (xlogs.size() < XLOG_BATCH_SIZE && now < nextXlog) {
-                return;
-            }
-            batch = new ArrayList<Map<String, Object>>(XLOG_BATCH_SIZE);
-            xlogs.drainTo(batch, XLOG_BATCH_SIZE);
-            nextXlog = xlogs.isEmpty() ? now + 1000L : 0;
-            excluded = dropped;
-            dropped = 0;
+            // 느린 소켓이 업무 요청의 record()를 막지 않도록 잠금 밖에서 보낸다.
+            expected.sendBinary(CollectorWire.batch(batch, excluded));
         }
-        // 직렬화와 소켓 전송이 업무 요청의 record()를 막지 않도록 잠금 밖에서 처리한다.
-        Map<String, Object> message = new LinkedHashMap<String, Object>();
-        message.put("type", "xlog");
-        message.put("items", batch);
-        message.put("dropped", Long.valueOf(excluded));
-        send(message, expected);
     }
 
     private void clearXlogs() {
@@ -462,15 +480,11 @@ public final class CollectorConnection {
         send(response, expected);
     }
 
-    private void send(Object body, WebSocket expected) {
-        WebSocket current = socket;
-        if (current == expected && current != null && "CONNECTED".equals(state)) {
-            String text = json.toJson(body);
-            if (text.length() > 1024 * 1024) {
-                terminate("CLOSED");
-                return;
-            }
-            current.sendText(text);
+    private void send(Map<String, ?> body, WebSocket expected) {
+        if (socket == expected && expected != null && "CONNECTED".equals(state)) {
+            // 기존 점검 DTO의 필드명과 null 값을 유지하고 문자열 변환은 생략한다.
+            Map<String, Object> fields = json.fromJson(json.toJsonTree(body), FIELDS);
+            expected.sendBinary(CollectorWire.encode(fields));
         }
     }
 
@@ -550,7 +564,7 @@ public final class CollectorConnection {
     }
 
     // 업무 요청에서는 전송을 기다리지 않고 상한 초과 기록 폐기
-    public synchronized void record(long generation, Map<String, Object> record) {
+    public synchronized void record(long generation, byte[] record) {
         if (generation == xlogGeneration && isXlogEnabled() && !xlogs.offer(record)) {
             dropped++;
         }

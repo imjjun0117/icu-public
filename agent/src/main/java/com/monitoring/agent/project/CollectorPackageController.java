@@ -35,7 +35,7 @@ final class CollectorPackageController {
                 + ProjectAccess.sql("i.project_id"), String.class, project, instance);
         if (rows.isEmpty()) return ResponseEntity.notFound().build();
         String runtime = rows.getFirst();
-        String jar = "collector-" + ("BOOT3".equals(runtime) ? "jakarta" : "javax") + "-1.0.1.jar";
+        String jar = "collector-" + ("BOOT3".equals(runtime) ? "jakarta" : "javax") + "-2.0.0.jar";
         if (!Files.isRegularFile(directory.resolve(jar))) return ResponseEntity.status(503).build();
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes)) {
@@ -43,7 +43,7 @@ final class CollectorPackageController {
             Files.copy(directory.resolve(jar), zip);
             if (update) {
                 add(zip, "CHANGELOG.txt", """
-                        1.0.1 · HTTP 점검에서 JSON 배열의 길이 확인 지원
+                        2.0.0 · ICU 2세대 바이너리 통신 전용. 기존 JSON 수집 서버와 호환되지 않습니다.
                         기존 설정과 프로젝트별 Java 점검을 유지하세요.
                         서버를 중지하고 기존 Collector JAR(예: collector-0.1.0-SNAPSHOT.jar)를 백업 후 제거하세요.
                         같은 위치에 새 JAR 하나만 설치하고 재기동하세요. Boot는 의존성을 교체하고 다시 빌드하세요.

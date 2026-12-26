@@ -4,7 +4,8 @@ import com.monitoring.agent.transport.CollectorTransportHub;
 import java.util.Map;
 import java.util.Base64;
 import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.BinaryMessage;
+import com.monitoring.wire.CollectorWire;
 import org.springframework.web.socket.WebSocketSession;
 import static org.mockito.Mockito.*;
 import java.util.List;
@@ -375,8 +376,8 @@ class ProjectRolesIntegrationTest {
         when(session.getAttributes()).thenReturn(Map.of("instance","rbac-a/filter-test"));
         var received = new java.util.concurrent.LinkedBlockingQueue<tools.jackson.databind.JsonNode>();
         doAnswer(call -> {
-            var request = mapper.readTree(((TextMessage) call.getArgument(0)).getPayload());
-            hub.handleMessage(session, new TextMessage(mapper.writeValueAsString(Map.of(
+            var request = mapper.valueToTree(CollectorWire.decode(((BinaryMessage) call.getArgument(0)).getPayload().array()));
+            hub.handleMessage(session, new BinaryMessage(CollectorWire.encode(Map.of(
                     "type","result","id",request.get("id").asString(),
                     "body",Map.of("xlog_filtering",true)))));
             received.add(request.get("body"));

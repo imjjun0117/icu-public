@@ -1,5 +1,6 @@
 package com.monitoring.agent.transport;
 
+import com.monitoring.wire.CollectorWire;
 import com.monitoring.agent.collection.CollectorClient;
 import com.monitoring.agent.collection.CollectorPayloadValidator;
 import com.monitoring.agent.collection.SnapshotPersistence;
@@ -34,18 +35,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
-import org.springframework.web.socket.handler.TextWebSocketHandler;
+import org.springframework.web.socket.handler.BinaryWebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 // 일회용 시작 승인으로 Collector 연결 인증 및 제한된 수신·명령 처리
 @Component
-public final class CollectorTransportHub extends TextWebSocketHandler
+public final class CollectorTransportHub extends BinaryWebSocketHandler
         implements HandshakeInterceptor, DisposableBean {
     private static final Logger log = LoggerFactory.getLogger(CollectorTransportHub.class);
     private final JdbcTemplate db;
@@ -53,6 +54,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
     private final TokenCipher cipher;
     private final ObjectMapper json;
     private final SnapshotPersistence snapshots;
+    private final CollectorPayloadValidator validator = new CollectorPayloadValidator();
     private final CollectorClient http;
     private final Map<String, Permit> permits = new ConcurrentHashMap<>();
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
@@ -416,9 +418,8 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         }
         try {
             current.session.sendMessage(
-                    new TextMessage(
-                            json.writeValueAsString(
-                                    Map.of("id", id, "endpoint", endpoint, "body", payload))));
+                    new BinaryMessage(CollectorWire.encode(Map.of(
+                            "id", id, "endpoint", endpoint, "body", json.convertValue(payload, Object.class)))));
         } catch (Exception failed) {
             current.pending.remove(id);
             throw failed;
@@ -489,7 +490,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             session.close(CloseStatus.POLICY_VIOLATION);
             return;
         }
-        session.setTextMessageSizeLimit(1024 * 1024);
+        session.setBinaryMessageSizeLimit(CollectorWire.MAX_FRAME);
         Connection current =
                 new Connection(new ConcurrentWebSocketSessionDecorator(session, 5000, 1024 * 1024));
         if (connections.size() >= 64) {
@@ -518,7 +519,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
     }
 
     @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message)
+    protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message)
             throws Exception {
         String key = session.getAttributes().get("instance").toString();
         Connection current = connections.get(key);
@@ -527,7 +528,19 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             return;
         }
         current.lastReceived = System.currentTimeMillis();
-        JsonNode value = json.readTree(message.getPayload());
+        JsonNode value;
+        try {
+            if (message.getPayloadLength() > CollectorWire.MAX_FRAME) {
+                session.close(CloseStatus.TOO_BIG_TO_PROCESS);
+                return;
+            }
+            byte[] data = new byte[message.getPayloadLength()];
+            message.getPayload().get(data);
+            value = json.valueToTree(CollectorWire.decode(data));
+        } catch (RuntimeException invalid) {
+            close(current, CloseStatus.BAD_DATA);
+            return;
+        }
         String type = value.path("type").asString();
         if ("heartbeat".equals(type)) {
             return;
@@ -541,19 +554,36 @@ public final class CollectorTransportHub extends TextWebSocketHandler
             return;
         }
         try {
-            writes.execute(() -> persistMessage(key, current, type, value));
-        } catch (RuntimeException full) {
+            // 수신 순서대로 연결별 정보를 확정한 뒤 저장 스레드에 넘긴다.
+            if ("snapshot".equals(type)) {
+                if (value.has("info")) {
+                    String[] parts = key.split("/", 2);
+                    validator.validateInfo(json.writeValueAsBytes(value.path("info")), parts[0], parts[1]);
+                    current.info = value.path("info");
+                }
+                if (current.info == null || !value.path("snapshot").isObject()) {
+                    close(current, CloseStatus.BAD_DATA);
+                    return;
+                }
+                var metrics = (tools.jackson.databind.node.ObjectNode) value.path("snapshot");
+                if (!metrics.has("identity")) metrics.set("identity", current.info.path("identity"));
+            }
+            JsonNode info = current.info;
+            writes.execute(() -> persistMessage(key, current, type, value, info));
+        } catch (java.util.concurrent.RejectedExecutionException full) {
             close(current, CloseStatus.SERVER_ERROR);
+        } catch (RuntimeException invalid) {
+            close(current, CloseStatus.BAD_DATA);
         }
     }
 
-    private void persistMessage(String key, Connection current, String type, JsonNode value) {
+    private void persistMessage(String key, Connection current, String type, JsonNode value, JsonNode info) {
         try {
             String[] parts = key.split("/", 2);
             // 대기열에 들어간 뒤 수집 설정이 바뀌었을 수 있어 저장 시점에 확인한다.
             Map<String, Object> config = config(parts[0], parts[1]);
             switch (type) {
-                case "snapshot" -> saveSnapshot(parts[0], parts[1], value);
+                case "snapshot" -> saveSnapshot(parts[0], parts[1], info, value.path("snapshot"));
                 case "xlog" -> {
                     if (Boolean.TRUE.equals(config.get("xlog_enabled"))) {
                         current.dropped.addAndGet(Math.max(0, value.path("dropped").asLong()));
@@ -573,11 +603,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         }
     }
 
-    private void saveSnapshot(String project, String instance, JsonNode value) {
-        JsonNode info = value.path("info");
-        JsonNode snapshot = value.path("snapshot");
-        var validator = new CollectorPayloadValidator();
-        validator.validateInfo(json.writeValueAsBytes(info), project, instance);
+    private void saveSnapshot(String project, String instance, JsonNode info, JsonNode snapshot) {
         validator.validateSnapshot(json.writeValueAsBytes(snapshot), project, instance);
         snapshots.save(project, instance, info, snapshot, Instant.now());
     }
@@ -806,6 +832,7 @@ public final class CollectorTransportHub extends TextWebSocketHandler
         final Map<String, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
         volatile long lastReceived = System.currentTimeMillis();
         final AtomicLong dropped = new AtomicLong();
+        volatile JsonNode info;
         volatile boolean managedApi;
         volatile String xlogSupport = "UNKNOWN";
         volatile boolean ipBlocking;
