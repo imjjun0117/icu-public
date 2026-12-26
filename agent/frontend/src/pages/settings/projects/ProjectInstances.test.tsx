@@ -34,6 +34,8 @@ vi.mock('../../../api', () => ({
 vi.mock('../../../generated', async (original) => ({
   ...(await original<typeof import('../../../generated')>()),
   DefaultService: {
+    getApiOrigins: vi.fn(),
+    saveApiOrigins: vi.fn(),
     getConnection: vi.fn(),
     getXlogSettings: vi.fn(async () => ({ enabled: false })),
     saveXlogSettings: vi.fn(),
@@ -236,4 +238,42 @@ test('mobile instance cards retain configuration and expose no mutation actions'
   } finally {
     breakpoint.mockRestore();
   }
+});
+
+test('프로젝트 관리에서 선택한 인스턴스의 허용 주소만 변경한다', async () => {
+  const server = 'https://api.example.com';
+  vi.mocked(DefaultService.getApiOrigins).mockResolvedValue([server]);
+  vi.mocked(DefaultService.saveApiOrigins).mockResolvedValue([server, server + ':8443']);
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectSettingsPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Dev 허용 주소' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await dialog.findByText(server);
+  const field = dialog.getByLabelText('추가할 주소');
+  const submit = dialog.getByRole('button', { name: '저장' });
+  expect(submit).toBeDisabled();
+  fireEvent.change(field, { target: { value: server + '/path' } });
+  expect(submit).toBeDisabled();
+  fireEvent.change(field, { target: { value: server + '/' } });
+  expect(dialog.getByText('1행에 중복된 주소가 있습니다.')).toBeVisible();
+  expect(submit).toBeDisabled();
+  fireEvent.click(dialog.getByLabelText(server + ' 삭제'));
+  expect(dialog.getByText(/점검이 차단됩니다/)).toBeVisible();
+  fireEvent.click(dialog.getByLabelText(server + ' 삭제 취소'));
+  fireEvent.change(field, { target: { value: server + ':8443' } });
+  expect(dialog.queryByText(/중복된 주소/)).toBeNull();
+  expect(submit).toBeEnabled();
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(DefaultService.saveApiOrigins).toHaveBeenCalledWith({
+      projectId: 'alpha',
+      instanceId: 'dev',
+      requestBody: [server, server + ':8443'],
+    }),
+  );
 });

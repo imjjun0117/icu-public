@@ -1,5 +1,5 @@
 import { selectOption } from '../../../test-select';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -160,33 +160,6 @@ test('POST 본문 형식과 JSON 응답 경로로 추가한 조건을 테스트�
     assertions: [{ path: '$.status', operator: 'EXISTS' }],
   });
 });
-test('허용 주소는 선택한 인스턴스에 중복 없이 저장한다', async () => {
-  const server = 'https://api.example.com';
-  vi.spyOn(DefaultService, 'getApiOrigins').mockResolvedValue([server]);
-  const save = vi
-    .spyOn(DefaultService, 'saveApiOrigins')
-    .mockResolvedValue([server, server + ':8443']);
-  show();
-  fireEvent.click(screen.getByRole('button', { name: '허용 주소' }));
-  const dialog = within(await screen.findByRole('dialog'));
-  expect(dialog.getByText('개발')).toBeVisible();
-  const field = await dialog.findByDisplayValue(server);
-  const submit = dialog.getByRole('button', { name: '저장' });
-  expect(submit).toBeDisabled();
-  fireEvent.change(field, {
-    target: { value: [server, server + '/', server + ':8443'].join('\n') },
-  });
-  expect(dialog.getByText('2 / 100')).toBeVisible();
-  fireEvent.click(submit);
-  await waitFor(() =>
-    expect(save).toHaveBeenCalledWith({
-      projectId: 'p',
-      instanceId: 'dev',
-      requestBody: [server, server + ':8443'],
-    }),
-  );
-});
-
 test('헤더 추가를 누르면 빈 키로 이동하고 입력한 행을 바로 사용한다', async () => {
   vi.spyOn(DefaultService, 'getApiOrigins').mockResolvedValue([]);
   show();
@@ -230,4 +203,19 @@ test('TCP와 폴더는 유형에 맞는 입력만 표시한다', async () => {
   await selectOption(screen.getByLabelText('점검 종류'), '폴더');
   expect(screen.getByLabelText('전체 경로')).toBeVisible();
   expect(screen.queryByLabelText('요청 URL')).toBeNull();
+});
+test('등록할 주소가 허용되지 않으면 관리자 요청을 안내하고 테스트와 저장을 막는다', async () => {
+  vi.spyOn(DefaultService, 'getApiOrigins').mockResolvedValue([]);
+  show();
+  await waitFor(() => expect(screen.getByLabelText('테스트')).toBeEnabled());
+  expect(screen.queryByRole('button', { name: /허용 주소/ })).toBeNull();
+  const url = screen.getByLabelText('요청 URL');
+  fireEvent.change(url, { target: { value: 'https://api.example.com/path?key=private' } });
+  expect(screen.getByText(/관리자에게 주소 등록을 요청하세요/)).toBeVisible();
+  expect(screen.getByText('https://api.example.com')).toBeVisible();
+  expect(screen.queryByText(/private/)).toBeNull();
+  expect(screen.getByLabelText('테스트')).toBeDisabled();
+  expect(screen.getByText('저장').closest('button')).toBeDisabled();
+  fireEvent.change(url, { target: { value: '' } });
+  expect(screen.queryByText(/관리자에게 주소 등록/)).toBeNull();
 });

@@ -213,22 +213,30 @@
   box-shadow: none;
   font-size: 12px;
 }
-.project-detail table:has(.instance-xlog) :is(td, th):nth-child(1) {
-  width: 19%;
+.project-detail table:has(.instance-xlog) {
+  min-width: 680px;
 }
-.project-detail table:has(.instance-xlog) :is(td, th):nth-child(2) {
-  width: 18%;
+.project-detail table:has(.instance-xlog) :is(td, th):nth-child(-n+2) {
+  width: auto;
+}
+.project-detail table:has(.instance-xlog) :is(td, th):nth-child(3) {
+  width: 106px;
+}
+.project-detail table:has(.instance-xlog) :is(td, th):nth-child(4) {
+  width: 84px;
 }
 .project-detail table:has(.instance-xlog) :is(td, th):nth-child(5) {
-  width: 21%;
+  width: 98px;
   font-size: 11px;
   color: var(--muted);
 }
 .project-detail table:has(.instance-xlog) :is(td, th):nth-last-child(2) {
-  width: 105px;
+  width: 94px;
+  text-align: center;
 }
 .project-detail table:has(.instance-xlog) :is(td, th):last-child {
-  width: 105px;
+  width: 112px;
+  text-align: center;
 }
 .project-management .project-history {
   flex: none;

@@ -64,23 +64,68 @@
     font-size: 12px;
   }
   .api-origin-list {
-    .settings-context strong {
-      color: var(--ink);
+    .settings-context {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--canvas);
+      margin-bottom: 16px;
     }
-    .settings-context span {
-      white-space: nowrap;
+    strong, .origin-entry {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .origin-entry {
+      display: grid;
+      gap: 7px;
+    }
+    .origin-heading {
+      margin: 18px 0 8px;
+    }
+    .origin-heading span, .settings-context span {
+      color: var(--muted);
       font-variant-numeric: tabular-nums;
       font-size: 12px;
+    }
+    .origin-servers {
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      max-height: 220px;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    .origin-servers li {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px 7px 12px;
+      overflow-wrap: anywhere;
+    }
+    .origin-servers li + li {
+      border-top: 1px solid var(--line);
+    }
+    .origin-servers :is(del, .ant-btn) {
+      color: var(--muted);
+    }
+    .origin-servers .ant-btn {
+      flex: none;
     }
     textarea.ant-input {
       padding: 9px 12px;
       line-height: 24px;
+      font-weight: 400;
     }
     .service-note {
       margin: 8px 0 0;
     }
     .ant-alert {
       margin-top: 10px;
+    }
+    .ant-alert-warning {
+      background: color-mix(in srgb, #e9a42d 9%, var(--panel));
+      border-color: color-mix(in srgb, #e9a42d 40%, var(--panel));
     }
   }
   .service-field {

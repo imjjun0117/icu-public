@@ -108,6 +108,19 @@
   .studio-url {
     gap: 0;
   }
+  .studio-origin-warning {
+    margin-top: 10px;
+    padding: 8px 12px;
+    background: color-mix(in srgb, #e9a42d 9%, var(--panel));
+    border-color: color-mix(in srgb, #e9a42d 40%, var(--panel));
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    strong {
+      margin-inline-start: 6px;
+      font-weight: 550;
+      user-select: all;
+    }
+  }
   .studio-url .ant-select.ant-select-outlined[data-method] {
     color: var(--ok);
     &[data-method='POST'] {
@@ -122,7 +135,7 @@
     flex: none;
     font-size: 13px;
   }
-  .studio-url input {
+  .studio-url > input {
     border-radius: 0 5px 5px 0;
     height: 39px;
     margin-left: -1px;
@@ -475,7 +488,7 @@
       margin-left: 6px;
       padding-inline: 10px;
     }
-    .studio-url input {
+    .studio-url > input {
       text-overflow: ellipsis;
     }
     .studio-grid {

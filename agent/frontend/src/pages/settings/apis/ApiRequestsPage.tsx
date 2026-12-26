@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ApiOrigins } from './ApiOrigins';
 import ServiceSettingsButton from '../../../components/checks/ServiceSettingsButton';
 import { checkInterval } from '../../../utils/checkPresentation';
 import { Alert, message } from 'antd';
@@ -23,7 +22,6 @@ import {
   InputNumber,
 } from '../../../components/ui';
 import { Loading, Failure } from '../../../components/QueryState';
-import { usePermissions } from '../../../components/PermissionContext';
 import { httpCriteria, RequestFields, TestResult } from './RequestFields';
 import { checkTypes } from '../../../components/checks/CheckLabel';
 import './api-requests.css';
@@ -58,7 +56,8 @@ const errors: Record<string, string> = {
   ASSERTION_BODY_TRUNCATED: '응답이 32KB를 넘어 추가 조건을 확인할 수 없습니다.',
   TARGET_NOT_ALLOWED: '이 서버에서 허용한 경로나 주소인지 확인하세요.',
   MISSING_VARIABLE: '조회값을 입력하세요.',
-  ORIGIN_NOT_ALLOWED: '이 인스턴스의 허용 주소에 요청할 서버를 추가하세요.',
+  ORIGIN_NOT_ALLOWED:
+    '이 인스턴스에서 허용되지 않은 주소입니다. 관리자에게 주소 등록을 요청하세요.',
   STALE_API: '점검이 이미 등록되었거나 변경됐습니다. 목록을 다시 불러오세요.',
   COLLECTOR_UPDATE_REQUIRED: '이 기능을 지원하는 Collector로 업데이트해 주세요.',
   COLLECTOR_DISCONNECTED: '인스턴스의 수집 연결을 확인하세요.',
@@ -182,12 +181,12 @@ function Editor({
   const [warning, warn] = useState('');
   const [error, fail] = useState('');
   const client = useQueryClient();
-  const { isAdmin, menus } = usePermissions();
   const origins = useQuery({
     queryKey: ['api-origins', scope.projectId, scope.instanceId],
     queryFn: () => DefaultService.getApiOrigins(scope),
     enabled: !sdk && !local,
   });
+  const blocked = !sdk && !local && !!origin && origins.isSuccess && !origins.data.includes(origin);
   const test = useMutation({
     mutationFn: (value: Config) => DefaultService.testApiRequest({ ...scope, requestBody: value }),
     onError: (e) => fail(errorText(e)),
@@ -279,13 +278,13 @@ function Editor({
       return fail(errors.MISSING_VARIABLE);
     }
     if (!origin) return fail('http:// 또는 https://로 시작하는 URL을 입력하세요.');
-    if (!origins.data?.includes(origin)) return fail(errors.ORIGIN_NOT_ALLOWED);
+    if (!origins.data || origins.isError || blocked) return;
     if (
       d.tokenRequest &&
       !origins.data.some((origin) => d.tokenRequest?.url.startsWith(origin + '/'))
     ) {
       setTab(1);
-      return fail('허용 주소에 등록한 토큰 발급 URL을 입력하세요.');
+      return fail('토큰 발급 주소가 허용되지 않았습니다. 관리자에게 주소 등록을 요청하세요.');
     }
     if (d.method === 'POST' && d.body && !incomplete) {
       const mime =
@@ -323,7 +322,6 @@ function Editor({
     if (run) test.mutate(d);
     else save.mutate(false);
   }
-  const permitted = isAdmin || menus?.some((m) => m.menuId === 'settings_projects' && m.canWrite);
   return (
     <section className="studio-editor" data-sdk={sdk}>
       <div className="studio-row studio-heading">
@@ -368,9 +366,6 @@ function Editor({
             <EditOutlined />
           </button>
         )}
-        {!local && !sdk && permitted && (
-          <ApiOrigins {...scope} instanceName={instanceName} readOnly={false} />
-        )}
         {check?.category === 'API' && d.id && <ServiceSettingsButton check={check} />}
         {d.id && !sdk && (
           <>
@@ -388,13 +383,6 @@ function Editor({
           </>
         )}
       </div>
-      {!sdk && !local && origins.data?.length === 0 && (
-        <p className="studio-note">
-          {permitted
-            ? '상단의 허용 주소에서 요청할 서버를 추가하세요.'
-            : '프로젝트 관리 권한이 있는 사용자에게 요청할 서버의 주소 등록을 요청하세요.'}
-        </p>
-      )}
       {!local && !sdk && origins.isError && (
         <Alert type="error" title="허용 주소를 불러오지 못했습니다." />
       )}
@@ -501,6 +489,8 @@ function Editor({
               <Input
                 value={d.url}
                 aria-label="요청 URL"
+                aria-invalid={blocked}
+                aria-describedby={blocked ? 'api-origin-warning' : undefined}
                 placeholder="https://api.example.com/path"
                 onChange={(e) => patch({ url: e.target.value.trim() })}
               />
@@ -508,7 +498,7 @@ function Editor({
                 <Button
                   intent="primary"
                   loading={test.isPending}
-                  disabled={busy || !origins.data}
+                  disabled={busy || !origins.isSuccess || blocked}
                   aria-label="테스트"
                   icon={<PlayCircleOutlined />}
                   onClick={() => submit(true)}
@@ -518,6 +508,19 @@ function Editor({
               }
             </div>
           </fieldset>
+          {blocked && (
+            <Alert
+              id="api-origin-warning"
+              className="studio-origin-warning"
+              type="warning"
+              showIcon
+              title={
+                <>
+                  {errors.ORIGIN_NOT_ALLOWED} {!origin.includes('@') && <strong>{origin}</strong>}
+                </>
+              }
+            />
+          )}
           <div className="studio-tabs">
             {['Params', '인증', 'Headers', 'Body', '응답 검증', '고급 설정'].map((v, i) => (
               <button key={v} aria-pressed={tab === i} onClick={() => setTab(i)}>
@@ -604,7 +607,7 @@ function Editor({
           <Button
             intent="primary"
             loading={save.isPending && !remove}
-            disabled={busy || (!local && !sdk && !origins.data)}
+            disabled={busy || (!local && !sdk && (!origins.isSuccess || blocked))}
             onClick={() => submit(false)}
           >
             저장

@@ -108,8 +108,9 @@ public class MenuAccess {
             return !write && granted(permissions, "settings_projects", false);
         }
         if (path.matches("^/api/v1/projects/[^/]+/instances/[^/]+/api-origins$")) {
-            return granted(permissions, "settings_projects", write)
-                    || (!write && granted(permissions, "api", false));
+            // Collector의 요청 대상 변경은 위에서 통과한 ADMIN만 허용한다.
+            return !write && (granted(permissions, "settings_projects", false)
+                    || granted(permissions, "api", false));
         }
         if (checkManagement(path)) {
             return granted(permissions, "api", false);

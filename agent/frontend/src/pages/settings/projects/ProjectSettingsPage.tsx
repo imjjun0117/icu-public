@@ -394,9 +394,10 @@ export default function ProjectSettingsPage({ readOnly = false }: { readOnly?: b
                               <td>
                                 <ApiOrigins
                                   projectId={id}
+                                  projectName={current.display_name}
                                   instanceId={i.instance_id}
                                   instanceName={i.display_name}
-                                  readOnly={!editProject}
+                                  readOnly={!isAdmin}
                                 />
                               </td>
                             )}
