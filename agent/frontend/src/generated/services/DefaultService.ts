@@ -2017,6 +2017,7 @@ export class DefaultService {
         });
     }
     /**
+     * @returns any Masked HTTP response for this run only, omitted from history
      * @returns ActionStatus Check accepted
      * @throws ApiError
      */
@@ -2024,11 +2025,17 @@ export class DefaultService {
         projectId,
         instanceId,
         checkId,
+        preview,
     }: {
         projectId: Identifier,
         instanceId: Identifier,
         checkId: Identifier,
-    }): CancelablePromise<ActionStatus> {
+        preview?: boolean,
+    }): CancelablePromise<{
+        checked_at: string;
+        response_body: string;
+        response_body_truncated: boolean;
+    } | ActionStatus> {
         return __request(OpenAPI, {
             method: 'POST',
             url: '/api-checks/{projectId}/{instanceId}/{checkId}/run',
@@ -2036,6 +2043,9 @@ export class DefaultService {
                 'projectId': projectId,
                 'instanceId': instanceId,
                 'checkId': checkId,
+            },
+            query: {
+                'preview': preview,
             },
             errors: {
                 400: `Invalid request`,

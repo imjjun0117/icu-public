@@ -1148,7 +1148,20 @@ paths:
       - {$ref: '#/components/parameters/CheckId'}
     post:
       operationId: runApiCheck
+      parameters:
+        - {name: preview, in: query, schema: {type: boolean}}
       responses:
+        '200':
+          description: Masked HTTP response for this run only, omitted from history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checked_at, response_body, response_body_truncated]
+                properties:
+                  checked_at: {type: string, format: date-time}
+                  response_body: {type: string}
+                  response_body_truncated: {type: boolean}
         '202':
           description: Check accepted
           content:

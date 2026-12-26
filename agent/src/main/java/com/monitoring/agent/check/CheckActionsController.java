@@ -2,6 +2,8 @@ package com.monitoring.agent.check;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -10,12 +12,16 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.DeferredResult;
+import tools.jackson.databind.node.ObjectNode;
 
 // 점검 설정 변경 및 수동 실행 요청 처리
 @RestController
 @RequestMapping("/api/v1/api-checks")
 public final class CheckActionsController {
     private static final long RATE_LIMIT_MS = 30_000L;
+    private static final ResponseEntity<Map<String, String>> ACCEPTED =
+            ResponseEntity.accepted().body(Map.of("status", "ACCEPTED"));
     private final Map<String, Long> lastRuns = new ConcurrentHashMap<>();
     private final JdbcTemplate db;
     private final CheckRunService checks;
@@ -121,6 +127,24 @@ public final class CheckActionsController {
             @PathVariable("projectId") String projectId,
             @PathVariable("instanceId") String instanceId,
             @PathVariable("checkId") String checkId) {
+        return submit(projectId, instanceId, checkId, null);
+    }
+
+    @PostMapping(value = "/{projectId}/{instanceId}/{checkId}/run", params = "preview=true")
+    Object runWithPreview(
+            @PathVariable("projectId") String projectId,
+            @PathVariable("instanceId") String instanceId,
+            @PathVariable("checkId") String checkId) {
+        // 서명 인증은 토큰 발급과 본 요청에 각각 최대 35초가 걸릴 수 있다.
+        var response = new DeferredResult<ResponseEntity<?>>(75_000L, ACCEPTED);
+        var submission = submit(projectId, instanceId, checkId, preview ->
+                response.setResult(preview == null || preview.isEmpty() ? ACCEPTED
+                        : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preview)));
+        return submission.getStatusCode().is2xxSuccessful() ? response : submission;
+    }
+
+    private ResponseEntity<Map<String, String>> submit(
+            String projectId, String instanceId, String checkId, Consumer<ObjectNode> onComplete) {
         var known =
                 db.queryForList(
                         """
@@ -153,10 +177,12 @@ public final class CheckActionsController {
             return ResponseEntity.status(429).body(Map.of("code", "RATE_LIMITED"));
         }
         lastRuns.put(key, now);
-        CheckRunService.Submission submission = checks.submit(projectId, instanceId, checkId);
+        CheckRunService.Submission submission = onComplete == null
+                ? checks.submit(projectId, instanceId, checkId)
+                : checks.submit(projectId, instanceId, checkId, false, onComplete);
         if (submission != CheckRunService.Submission.ACCEPTED) {
             return ResponseEntity.status(429).body(Map.of("code", submission.name()));
         }
-        return ResponseEntity.accepted().body(Map.of("status", "ACCEPTED"));
+        return ACCEPTED;
     }
 }

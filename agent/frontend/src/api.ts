@@ -188,8 +188,13 @@ export async function getApiChecks(filters: Record<string, string>): Promise<Che
   return result;
 }
 
-export function runApiCheck(projectId: string, instanceId: string, checkId: string) {
-  return DefaultService.runApiCheck({ projectId, instanceId, checkId });
+export function runApiCheck(
+  projectId: string,
+  instanceId: string,
+  checkId: string,
+  preview?: boolean,
+) {
+  return DefaultService.runApiCheck({ projectId, instanceId, checkId, preview });
 }
 
 export function saveApiCheckUsage(check: ApiCheck, enabled: boolean): Promise<void> {

@@ -3,6 +3,7 @@ package com.monitoring.agent.check;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.monitoring.agent.metric.ThresholdResolver;
 import com.monitoring.agent.security.MenuAccess;
 import com.monitoring.agent.security.TokenCipher;
 import com.monitoring.agent.transport.CollectorTransportHub;
@@ -10,7 +11,12 @@ import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -171,6 +177,33 @@ class ManagedApiPostgresTest {
                 persisted.deepCopy().put("authKey","other-header"))) {
             assertEquals("SECRET_REQUIRED",assertThrows(IllegalArgumentException.class,
                     ()->service.save("market","a",json.treeToValue(change,ApiRequestDefinition.class))).getMessage());
+        }
+
+        var store=new CheckResultStore(db,new TransactionTemplate(new DataSourceTransactionManager(data)),new ThresholdResolver(db));
+        var runs=new CheckRunService(db,mock(TokenCipher.class),store,json,"127.0.0.1/32",1,1,0,1);
+        ReflectionTestUtils.setField(runs,"managed",service);
+        try {
+            var mvc=MockMvcBuilders.standaloneSetup(new CheckActionsController(db,runs)).build();
+            reset(hub);
+            when(hub.runApi(eq("market"),eq("a"),any())).thenReturn(json.createObjectNode()
+                    .put("status_code",200).put("valid",true).put("duration_ms",37)
+                    .put("response_body","report test-token").put("response_body_truncated",true));
+            String checkId=persisted.path("id").asString();
+            var request=mvc.perform(MockMvcRequestBuilders.post("/api/v1/api-checks/market/a/{id}/run",checkId)
+                    .queryParam("preview","true")).andReturn();
+            var response=mvc.perform(MockMvcRequestBuilders.asyncDispatch(request)).andReturn().getResponse();
+            assertEquals(200,response.getStatus());
+            assertEquals("no-store",response.getHeader("Cache-Control"));
+            var preview=json.readTree(response.getContentAsString());
+            assertEquals("report ***",preview.path("response_body").asString());
+            assertTrue(preview.path("response_body_truncated").asBoolean());
+            verify(hub).runApi(eq("market"),eq("a"),any());
+            var latest=db.queryForMap("select checked_at,evidence_json::text evidence from check_results_latest where check_id=?",checkId);
+            assertEquals(java.time.Instant.parse(preview.path("checked_at").asString()),((java.sql.Timestamp)latest.get("checked_at")).toInstant());
+            assertFalse(json.readTree(latest.get("evidence").toString()).path("http").has("response_body"));
+            assertEquals(0,db.queryForObject("select count(*) from check_response_bodies where check_id=?",Integer.class,checkId));
+        } finally {
+            runs.destroy();
         }
 
         var access=new MenuAccess(db);

@@ -351,6 +351,7 @@ export default function ApiMonitoringPage() {
           ) : current ? (
             <SelectedCheck
               onEdit={() => edit(current)}
+              onRun={() => !explicit && choose(current)}
               key={keyOf(current)}
               check={current}
               refresh={query.refetch}
@@ -372,20 +373,40 @@ function SelectedCheck({
   check,
   refresh,
   onEdit,
+  onRun,
 }: {
   onEdit: () => void;
+  onRun: () => void;
   check: ApiCheck;
   refresh: () => Promise<unknown>;
 }) {
   const client = useQueryClient();
   const polling = useManualRerunPolling(check.checked_at, refresh);
+  const [preview, setPreview] =
+    useState<Extract<Awaited<ReturnType<typeof runApiCheck>>, { checked_at: string }>>();
   const rerun = useMutation({
-    mutationFn: () => runApiCheck(check.project_id, check.instance_id, check.check_id),
-    onSuccess: () => {
-      polling.start();
-      void client.invalidateQueries({ queryKey: ['api-checks'] });
+    mutationFn: async () => {
+      const http = check.managed && ['GET', 'POST', 'HEAD'].includes(check.check_method ?? '');
+      const result = await runApiCheck(
+        check.project_id,
+        check.instance_id,
+        check.check_id,
+        http || undefined,
+      );
+      // 본문은 현재 상세 화면에만 두고 공용 캐시에는 넘기지 않는다.
+      if ('checked_at' in result) setPreview(result);
+      else polling.start();
     },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['api-checks'] }),
   });
+  const currentPreview =
+    preview && check.http && Date.parse(preview.checked_at) === Date.parse(check.checked_at ?? '')
+      ? {
+          ...check.http,
+          response_body: preview.response_body,
+          response_body_truncated: preview.response_body_truncated,
+        }
+      : check.http;
   const usage = useMutation({
     mutationFn: () => saveApiCheckUsage(check, check.monitoring_enabled === false),
     onSuccess: async () => {
@@ -404,9 +425,14 @@ function SelectedCheck({
         <Alert type="error" title="사용 여부를 저장하지 못했습니다. 기존 설정을 유지합니다." />
       )}
       <ApiCheckDetail
-        check={check}
+        check={{ ...check, http: currentPreview }}
         onEdit={onEdit}
-        run={() => rerun.mutate()}
+        run={() => {
+          onRun();
+          polling.reset();
+          setPreview(undefined);
+          rerun.mutate();
+        }}
         running={rerun.isPending}
         waiting={polling.isPolling}
         timedOut={polling.didTimeOut}

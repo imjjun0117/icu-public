@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +20,7 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 // 점검 실행 등록 및 중복·대기열 제한
 @Component
@@ -129,16 +131,16 @@ public final class CheckRunService implements DisposableBean {
 
     // 중복 점검 차단 후 실행 대기열 등록
     public Submission submit(String projectId, String instanceId, String checkId) {
-        return submit(projectId, instanceId, checkId, false);
+        return submit(projectId, instanceId, checkId, false, null);
     }
 
     public Submission submitAutomatic(String projectId, String instanceId, String checkId) {
-        return submit(projectId, instanceId, checkId, true);
+        return submit(projectId, instanceId, checkId, true, null);
     }
 
     // 중복 점검 차단 후 실행 대기열 등록
-    private Submission submit(
-            String projectId, String instanceId, String checkId, boolean automatic) {
+    Submission submit(
+            String projectId, String instanceId, String checkId, boolean automatic, Consumer<ObjectNode> onComplete) {
         String key = projectId + "/" + instanceId + "/" + checkId;
         if (!running.add(key)) {
             return Submission.ALREADY_RUNNING;
@@ -146,10 +148,12 @@ public final class CheckRunService implements DisposableBean {
         try {
             executor.execute(
                     () -> {
+                        ObjectNode response = null;
                         try {
-                            execute(projectId, instanceId, checkId, automatic);
+                            response = execute(projectId, instanceId, checkId, automatic);
                         } finally {
                             running.remove(key);
+                            if (onComplete != null) onComplete.accept(response);
                         }
                     });
             return Submission.ACCEPTED;
@@ -160,7 +164,7 @@ public final class CheckRunService implements DisposableBean {
     }
 
     // 대기열에 머무는 사이 사용자가 점검을 중지했을 수 있어 실행 직전에 다시 확인한다.
-    void execute(String projectId, String instanceId, String checkId, boolean automatic) {
+    ObjectNode execute(String projectId, String instanceId, String checkId, boolean automatic) {
         final Map<String, Object> instance;
         try {
             instance =
@@ -182,19 +186,21 @@ public final class CheckRunService implements DisposableBean {
                             instanceId,
                             checkId);
         } catch (EmptyResultDataAccessException deleted) {
-            return;
+            return null;
         }
         try {
             if (instance.get("api_request") != null) {
                 var definition = json.readValue(instance.get("api_request").toString(), ApiRequestDefinition.class);
-                var result = managed.execute(projectId, instanceId, definition, false);
+                var preview = automatic ? null : json.createObjectNode();
+                var result = managed.execute(projectId, instanceId, definition, false, preview);
                 if (Boolean.TRUE.equals(db.queryForObject("""
                         select exists(select 1 from check_definitions where project_id=? and instance_id=?
                             and check_id=? and enabled and api_revision=?)
                         """, Boolean.class, projectId, instanceId, checkId, definition.revision()))) {
                     storeSafely(() -> store.save(projectId, instanceId, checkId, result));
+                    return preview;
                 }
-                return;
+                return null;
             }
             String token =
                     cipher.decrypt(
@@ -211,6 +217,7 @@ public final class CheckRunService implements DisposableBean {
                 storeSafely(() -> store.failed(projectId, instanceId, checkId));
             }
         }
+        return null;
     }
 
     private boolean scopeExists(String projectId, String instanceId, String checkId) {

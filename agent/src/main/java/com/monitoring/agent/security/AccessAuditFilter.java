@@ -15,6 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
+import org.springframework.web.util.WebUtils;
 
 // 요청마다 권한 갱신 및 응답 전 설정 변경 이력 커밋
 final class AccessAuditFilter extends OncePerRequestFilter {
@@ -30,6 +31,11 @@ final class AccessAuditFilter extends OncePerRequestFilter {
     }
 
     @Override
+    protected boolean shouldNotFilterAsyncDispatch() {
+        return false;
+    }
+
+    @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !request.getRequestURI().startsWith("/api/v1/")
                 || request.getRequestURI().startsWith("/api/v1/session/login")
@@ -40,6 +46,13 @@ final class AccessAuditFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        // 권한 검사와 감사는 최초 요청에서 한 번만 하고, 비동기 본문은 작성이 끝난 뒤 전송한다.
+        if (isAsyncDispatch(request)) {
+            chain.doFilter(request, response);
+            var buffered = WebUtils.getNativeResponse(response, ContentCachingResponseWrapper.class);
+            if (buffered != null && !isAsyncStarted(request)) buffered.copyBodyToResponse();
+            return;
+        }
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || auth instanceof AnonymousAuthenticationToken) {
             chain.doFilter(request, response);
@@ -113,13 +126,13 @@ final class AccessAuditFilter extends OncePerRequestFilter {
                             attempt(
                                     auth.getName(),
                                     request,
-                                    buffered.getStatus() == 202 ? "ACCEPTED" : "SUCCESS");
+                                    isAsyncStarted(request) || buffered.getStatus() == 202 ? "ACCEPTED" : "SUCCESS");
                         }
                     });
             if (buffered.getStatus() >= 400) {
                 attempt(auth.getName(), request, "FAILED");
             }
-            buffered.copyBodyToResponse();
+            if (!isAsyncStarted(request)) buffered.copyBodyToResponse();
         } catch (DispatchFailure failure) {
             try {
                 attempt(auth.getName(), request, "FAILED");

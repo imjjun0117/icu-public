@@ -6,6 +6,7 @@ import {
   getApiChecks,
   getInstances,
   getProjects,
+  runApiCheck,
   saveApiCheckUsage,
   type ApiCheck,
 } from '../../api';
@@ -364,6 +365,54 @@ test('프로젝트 전용은 사용 여부와 자동 주기만 수정한다', as
   expect(screen.queryByLabelText('점검 삭제')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /프로젝트 전용/ }));
   expect(screen.queryByRole('button', { name: 'Partner API' })).toBeNull();
+});
+
+test('보관하지 않는 수동 응답은 실행한 상세 화면에서만 표시한다', async () => {
+  const time = new Date().toISOString();
+  checks[0] = { ...checks[0], managed: true, check_method: 'GET', http: { status_code: 200 } };
+  vi.mocked(runApiCheck).mockImplementationOnce(() => {
+    checks[0] = { ...checks[0], checked_at: time, status: Status.UP };
+    return new CancelablePromise((resolve) =>
+      resolve({ checked_at: time, response_body: 'only-this-run', response_body_truncated: true }),
+    );
+  });
+  const client = show();
+  fireEvent.click(await screen.findByRole('button', { name: '요청 정보' }));
+  fireEvent.click(screen.getByRole('button', { name: '실행' }));
+  expect(await screen.findByText('only-this-run')).toBeVisible();
+  expect(screen.getByText(/일부만 표시/)).toBeVisible();
+  expect(runApiCheck).toHaveBeenCalledExactlyOnceWith('market', 'dev', 'partner', true);
+  expect(JSON.stringify(client.getQueriesData({ queryKey: ['api-checks'] }))).not.toContain(
+    'only-this-run',
+  );
+  expect(
+    client
+      .getMutationCache()
+      .getAll()
+      .every((m) => m.state.data == null),
+  ).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Unused API' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Partner API' }));
+  expect(screen.queryByText('only-this-run')).toBeNull();
+  expect(screen.getByText(/저장된 응답 본문이 없습니다/)).toBeVisible();
+});
+
+test('다음 점검 결과에는 이전 수동 실행의 본문을 표시하지 않는다', async () => {
+  const time = new Date().toISOString();
+  checks[0] = { ...checks[0], managed: true, check_method: 'POST', http: { status_code: 200 } };
+  vi.mocked(runApiCheck).mockImplementationOnce(() => {
+    checks[0] = { ...checks[0], checked_at: time };
+    return new CancelablePromise((resolve) =>
+      resolve({ checked_at: time, response_body: 'manual-only', response_body_truncated: false }),
+    );
+  });
+  const client = show();
+  fireEvent.click(await screen.findByRole('button', { name: '실행' }));
+  expect(await screen.findByText('manual-only')).toBeVisible();
+  checks[0] = { ...checks[0], checked_at: new Date(Date.parse(time) + 60000).toISOString() };
+  await client.invalidateQueries({ queryKey: ['api-checks'] });
+  expect(await screen.findByText(/저장된 응답 본문이 없습니다/)).toBeVisible();
+  expect(screen.queryByText('manual-only')).toBeNull();
 });
 
 test('이력을 직접 선택할 때만 해당 시각의 보관된 본문을 조회한다', async () => {

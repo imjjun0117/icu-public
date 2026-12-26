@@ -116,7 +116,11 @@ export default function ApiCheckDetail({
               intent="primary"
               loading={running}
               disabled={inactive || waiting || savingUsage}
-              onClick={run}
+              onClick={() => {
+                setSelectedTime(null);
+                setRequest(false);
+                run();
+              }}
             >
               실행
             </Button>
@@ -426,7 +430,9 @@ export default function ApiCheckDetail({
                 : http.response_bytes.toLocaleString('ko-KR') + ' bytes'}
             </p>
             <JsonBlock title="응답 헤더" value={http.response_headers} />
-            <p>인증 정보와 개인정보는 가립니다. 본문은 최대 4,096자까지 표시합니다.</p>
+            <p>
+              인증 정보는 가립니다. 응답 본문은 최대 {managed ? '32KB' : '4,096자'}까지 표시합니다.
+            </p>
           </details>
         )}
         {canWrite && !managed && toggleUsage && (

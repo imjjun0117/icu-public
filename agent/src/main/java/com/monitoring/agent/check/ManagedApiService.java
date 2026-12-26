@@ -238,6 +238,10 @@ class ManagedApiService {
     }
 
     ObjectNode execute(String project,String instance,ApiRequestDefinition d,boolean test) throws Exception {
+        return execute(project,instance,d,test,null);
+    }
+
+    ObjectNode execute(String project,String instance,ApiRequestDefinition d,boolean test,ObjectNode preview) throws Exception {
         Prepared p=prepare(project,instance,d);
         if (p.command()==null) throw new IllegalArgumentException("INVALID_API_REQUEST");
         if (d.incomplete()) {
@@ -305,11 +309,16 @@ class ManagedApiService {
             }
         }
         body=ResponseAssertion.mask(body);
+        String checkedAt=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString();
+        boolean truncated=reply.path("response_body_truncated").asBoolean();
         if (test || d.store().equals("ALWAYS") || (d.store().equals("FAILED") && !passed)) {
-            http.put("response_body",body).put("response_body_truncated",reply.path("response_body_truncated").asBoolean());
+            http.put("response_body",body).put("response_body_truncated",truncated);
+        } else if (preview!=null) {
+            // 보관하지 않는 본문은 DB에 넘길 점검 결과와 분리한다.
+            preview.put("checked_at",checkedAt).put("response_body",body).put("response_body_truncated",truncated);
         }
         ObjectNode result=json.createObjectNode();
-        result.put("status",passed?"UP":"DOWN").put("checked_at",Instant.now().toString())
+        result.put("status",passed?"UP":"DOWN").put("checked_at",checkedAt)
                 .put("duration_ms",reply.path("duration_ms").asLong()).put("result_code","HTTP_"+status)
                 .put("message",passed?"점검 성공":!d.accepts(status)?"HTTP 상태 코드 불일치":"응답 본문 불일치");
         if(test) result.set("matches",json.valueToTree(matches));
