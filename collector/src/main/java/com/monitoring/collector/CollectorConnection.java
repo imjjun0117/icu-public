@@ -377,13 +377,15 @@ public final class CollectorConnection {
             } else if ("checks/results".equals(endpoint)) {
                 result = runtime.results(body.get("job_id").getAsString(), null);
             } else if ("logs/read".equals(endpoint)) {
+                String path = body.get("path").getAsString();
+                String encoding = body.get("encoding").getAsString();
                 Map<String, Object> log =
-                        logs.read(
-                                body.get("path").getAsString(),
-                                body.get("encoding").getAsString(),
-                                body.has("cursor") && !body.get("cursor").isJsonNull()
-                                        ? body.get("cursor").getAsString()
-                                        : null);
+                        body.has("incident") && body.get("incident").getAsBoolean()
+                                ? logs.incidentTail(path, encoding)
+                                : logs.read(path, encoding,
+                                        body.has("cursor") && !body.get("cursor").isJsonNull()
+                                                ? body.get("cursor").getAsString()
+                                                : null);
                 log.put("identity", runtime.info().get("identity"));
                 result = log;
             } else {

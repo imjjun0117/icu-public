@@ -1,5 +1,6 @@
 package com.monitoring.agent.transport;
 
+import com.monitoring.agent.security.MenuAccess;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -18,11 +19,13 @@ public final class TransportController {
     private final JdbcTemplate db;
     private final CollectorTransportHub hub;
     private final ObjectMapper json;
+    private final MenuAccess menus;
 
-    public TransportController(JdbcTemplate db, CollectorTransportHub hub, ObjectMapper json) {
+    public TransportController(JdbcTemplate db, CollectorTransportHub hub, ObjectMapper json, MenuAccess menus) {
         this.db = db;
         this.hub = hub;
         this.json = json;
+        this.menus = menus;
     }
 
     @GetMapping("/instances/{instanceId}/xlog-settings")
@@ -123,25 +126,26 @@ public final class TransportController {
         if (!"XLOG".equals(kind) && !"LOG".equals(kind)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_EVENT_KIND");
         }
-        if ("LOG".equals(kind)
-                && SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
-                        .noneMatch(
-                                authority ->
-                                        List.of("ROLE_ADMIN", "ROLE_OPERATOR")
-                                                .contains(authority.getAuthority()))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+        boolean logs = "LOG".equals(kind);
+        if (logs) {
+            var user = SecurityContextHolder.getContext().getAuthentication();
+            String role = db.queryForObject("select role from app_users where username=?", String.class, user.getName());
+            if (user.getAuthorities().stream().noneMatch(authority ->
+                    List.of("ROLE_ADMIN", "ROLE_OPERATOR").contains(authority.getAuthority()))
+                    || !menus.allowed("/api/v1/projects/p/instances/i/logs", role, false)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+            }
         }
         hub.status(projectId, instanceId);
+        String select = logs
+                ? "select id,received_at,payload::text from log_events"
+                : "select id,received_at,started_at,duration_ms,status,method,path,client_ip from xlog_events";
         List<Map<String, Object>> items =
                 db.query(
-                        """
-                select id
-                    ,received_at
-                    ,payload::text
-                from collector_events
+                        select + " " + """
                 where project_id = ?
                     and instance_id = ?
-                    and kind = ?
+                    and received_at is not null
                     and (? = 0 or id < ?)
                 order by id desc
                 limit 100
@@ -153,10 +157,9 @@ public final class TransportController {
                                                 rs.getTimestamp("received_at")
                                                         .toInstant()
                                                         .toString(),
-                                        "payload", json.readTree(rs.getString("payload"))),
+                                        "payload", logs ? json.readTree(rs.getString("payload")) : XlogController.payload(rs)),
                         projectId,
                         instanceId,
-                        kind,
                         beforeId,
                         beforeId);
         return Map.of("items", items);

@@ -129,7 +129,7 @@ class CollectorTransportHubTest {
             Thread.sleep(100);
             verify(session, never()).close(CloseStatus.SERVER_ERROR);
             verify(db, never())
-                    .update(contains("insert into collector_events"), any(), any(), any(), any());
+                    .batchUpdate(contains("insert into xlog_events"), org.mockito.ArgumentMatchers.<Object[]>anyList());
             config.put("xlog_enabled", true);
             for (int i = 0; i < 20; i++) {
                 hub.handleBinaryMessage(session,

@@ -10,6 +10,8 @@ export type IncidentEvidence = {
     from: string;
     to: string;
     logs_allowed: boolean;
+    logs_pending?: number;
+    logs_failed?: number;
     changes_allowed: boolean;
     resources: Array<IncidentResource>;
     checks: Array<IncidentCheck>;

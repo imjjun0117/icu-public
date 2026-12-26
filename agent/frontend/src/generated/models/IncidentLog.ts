@@ -5,6 +5,7 @@
 export type IncidentLog = {
     id: number;
     received_at: string;
+    source_name?: string | null;
     text: string | null;
 };
 

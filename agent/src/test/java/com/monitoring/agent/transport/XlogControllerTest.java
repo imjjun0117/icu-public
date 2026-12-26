@@ -17,7 +17,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.ObjectMapper;
 
 class XlogControllerTest {
     @ParameterizedTest
@@ -32,7 +31,7 @@ class XlogControllerTest {
         when(db.queryForMap(anyString(), any(Object[].class))).thenReturn(summary);
         var mvc =
                 MockMvcBuilders.standaloneSetup(
-                                new XlogController(db, new ObjectMapper(), mock(CollectorTransportHub.class)))
+                                new XlogController(db, mock(CollectorTransportHub.class)))
                         .build();
         var request =
                 get("/api/v1/xlog")
@@ -54,7 +53,7 @@ class XlogControllerTest {
         var arguments = ArgumentCaptor.forClass(Object[].class);
         verify(db).queryForMap(sql.capture(), arguments.capture());
         assertTrue(sql.getValue().contains("count(*) as count"));
-        assertTrue(sql.getValue().contains("strpos(e.payload->>'path', ?) > 0"));
+        assertTrue(sql.getValue().contains("strpos(e.path, ?) > 0"));
         org.junit.jupiter.api.Assertions.assertArrayEquals(
                 new Object[] {"example", "example", "prod", "prod", arguments.getValue()[4], "/requests", false},
                 arguments.getValue());

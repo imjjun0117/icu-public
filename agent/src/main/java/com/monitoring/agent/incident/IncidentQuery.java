@@ -274,29 +274,24 @@ public class IncidentQuery {
                         instance,
                         from,
                         to));
-        result.put(
-                "logs",
-                !logsAllowed || instance == null
-                        ? List.of()
-                        : db.queryForList(
-                                """
-                select
-                    id
-                    ,received_at
-                    ,left(payload->>'text', 8192) as text
-                from collector_events
-                where
-                    project_id = ?
-                    and instance_id = ?
-                    and kind = 'LOG'
-                    and received_at between ? and ?
-                order by id desc
-                limit 20
-                """,
-                                project,
-                                instance,
-                                from,
-                                to));
+        result.put("logs", List.of());
+        if (logsAllowed && instance != null) {
+            Object id = incident.get("incident_id");
+            result.put("logs", db.queryForList("""
+                    select id,received_at,source_name,
+                        case when incident_id is null then left(payload->>'text',8192)
+                            else payload->>'text' end as text
+                    from log_events
+                    where project_id=? and instance_id=? and received_at is not null
+                        and (incident_id=? or (incident_id is null and received_at between ? and ?))
+                    order by incident_id nulls last,received_at desc,id desc limit 20
+                    """, project, instance, id, from, to));
+            result.putAll(db.queryForMap("""
+                    select count(retry_at) as logs_pending,
+                        count(*) filter(where retry_at is null) as logs_failed
+                    from log_events where incident_id=? and received_at is null
+                    """, id));
+        }
         result.put(
                 "changes",
                 !changesAllowed

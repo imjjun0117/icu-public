@@ -125,6 +125,22 @@ function show(write = true, path = '/incidents/1') {
   return client;
 }
 
+test('incident log evidence shows the source, delayed captures and pending files', async () => {
+  vi.mocked(getIncidentEvidence).mockResolvedValue({
+    ...evidence,
+    logs_allowed: true,
+    logs_pending: 1,
+    logs: [
+      { id: 8, received_at: '2026-10-01T13:00:00Z', source_name: 'Tomcat', text: 'ERROR /example' },
+    ],
+  });
+  show();
+  fireEvent.click(await screen.findByRole('tab', { name: '보관 로그' }));
+  expect(await screen.findByText(/수집 대기 중인 로그가 1개/)).toBeVisible();
+  fireEvent.click(screen.getByText(/Tomcat ·/));
+  expect(screen.getByText('ERROR /example')).toBeVisible();
+});
+
 test('viewer can investigate but cannot edit or read restricted evidence', async () => {
   show(false);
   await screen.findByRole('heading', { name: /배치 지연/ });

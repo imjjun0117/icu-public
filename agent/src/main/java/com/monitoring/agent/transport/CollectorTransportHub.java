@@ -12,7 +12,6 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -280,14 +279,13 @@ public final class CollectorTransportHub extends BinaryWebSocketHandler
         }
         String key =
                 key(instance.get("project_id").toString(), instance.get("instance_id").toString());
-        JsonNode result = rpc(key, endpoint, payload);
-        if ("logs/read".equals(endpoint)
-                && result.has("text")
-                && !result.path("text").asString().isEmpty()) {
-            JsonNode saved = result;
-            writes.execute(() -> store(key, "LOG", saved));
-        }
-        return json.writeValueAsBytes(result);
+        return json.writeValueAsBytes(rpc(key, endpoint, payload));
+    }
+
+    public JsonNode readIncidentLog(String project, String instance, String path, String encoding)
+            throws Exception {
+        return rpc(key(project, instance), "logs/read",
+                json.valueToTree(Map.of("path", path, "encoding", encoding, "incident", true)));
     }
 
     public JsonNode runApi(String project, String instance, JsonNode request) throws Exception {
@@ -637,18 +635,11 @@ public final class CollectorTransportHub extends BinaryWebSocketHandler
             if (item.path("started_at").asLong() <= 0) {
                 throw new IllegalArgumentException("INVALID_XLOG_TIME");
             }
-            var payload =
-                    new LinkedHashMap<String, Object>(
-                            Map.of(
-                                    "started_at", item.path("started_at").asLong(),
-                                    "path", item.path("path").asString(),
-                                    "method", item.path("method").asString(),
-                                    "status", item.path("status").asInt(),
-                                    "duration_ms", item.path("duration_ms").asLong()));
-            if (item.has("client_ip")) {
-                payload.put("client_ip", item.path("client_ip").asString());
-            }
-            batch.add(new Object[] {parts[0], parts[1], json.writeValueAsString(payload)});
+            batch.add(new Object[] {
+                parts[0], parts[1], item.path("started_at").asLong(), item.path("duration_ms").asLong(),
+                item.path("status").asInt(), item.path("method").asString(), item.path("path").asString(),
+                item.path("client_ip").asString("")
+            });
         }
         if (batch.isEmpty()) {
             return;
@@ -658,13 +649,9 @@ public final class CollectorTransportHub extends BinaryWebSocketHandler
                 status ->
                         db.batchUpdate(
                                 """
-                                insert into collector_events(
-                                    project_id
-                                    ,instance_id
-                                    ,kind
-                                    ,payload
-                                )
-                                values(?, ?, 'XLOG', ?::jsonb)
+                                insert into xlog_events(project_id,instance_id,started_at,duration_ms,
+                                    status,method,path,client_ip)
+                                values(?,?,?,?,?,?,?,nullif(?,''))
                                 """,
                                 batch));
         log.debug(
@@ -672,24 +659,6 @@ public final class CollectorTransportHub extends BinaryWebSocketHandler
                 key,
                 batch.size(),
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
-    }
-
-    private void store(String key, String kind, JsonNode value) {
-        String[] parts = key.split("/", 2);
-        db.update(
-                """
-                insert into collector_events(
-                    project_id
-                    ,instance_id
-                    ,kind
-                    ,payload
-                )
-                values(?, ?, ?, ?::jsonb)
-                """,
-                parts[0],
-                parts[1],
-                kind,
-                json.writeValueAsString(value));
     }
 
     @Override
@@ -754,8 +723,8 @@ public final class CollectorTransportHub extends BinaryWebSocketHandler
         for (int batch = 0; batch < 4; batch++) {
             int removed = db.update(
                     """
-                    delete from collector_events where id in (
-                        select id from collector_events
+                    delete from xlog_events where id in (
+                        select id from xlog_events
                         where received_at < now() - interval '1 day'
                         order by received_at, id limit ? for update skip locked
                     )
@@ -766,16 +735,16 @@ public final class CollectorTransportHub extends BinaryWebSocketHandler
         }
         db.update(
                 """
-                delete from collector_events where id in (
-                    select id from (
-                        select id, kind, row_number() over (
-                            partition by project_id, instance_id, kind order by id desc
-                        ) as position
-                        from collector_events
-                        where kind = 'LOG'
-                    ) ranked
-                    where position > 100
-                )
+                delete from log_events
+                where coalesce(received_at,requested_at) < now() - interval '1 day'
+                    or id in (
+                        select id from (
+                            select id, row_number() over (
+                                partition by project_id,instance_id order by received_at desc,id desc
+                            ) as position
+                            from log_events where received_at is not null
+                        ) ranked where position > 100
+                    )
                 """);
     }
 

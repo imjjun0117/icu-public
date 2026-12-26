@@ -209,6 +209,9 @@ class ProjectRolesIntegrationTest {
         mvc.perform(get(path + "/evidence").with(user("operator")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.logs_allowed").value(false));
+        mvc.perform(get("/api/v1/projects/rbac-a/instances/dev/events")
+                        .param("kind", "LOG").with(user("operator")))
+                .andExpect(status().isForbidden());
         db.update(
                 "update role_menu_permissions set can_read = false, can_write = false where role = 'OPERATOR' and menu_id = 'incidents'");
         mvc.perform(get(path).with(user("operator"))).andExpect(status().isForbidden());
@@ -603,29 +606,27 @@ class ProjectRolesIntegrationTest {
 
     @Test
     void compactXlogPointsAndRowsRespectScopeFiltersAndSnapshot() throws Exception {
-        db.update("delete from collector_events where project_id in ('rbac-a','rbac-b')");
+        db.update("delete from xlog_events where project_id in ('rbac-a','rbac-b')");
         long start = System.currentTimeMillis() - 60_000;
         for (String project : List.of("rbac-a", "rbac-b")) {
             db.update(
                     """
-                    insert into collector_events(project_id, instance_id, kind, payload)
+                    insert into xlog_events(project_id,instance_id,started_at,duration_ms,status,method,path,client_ip)
                     select
                         ?
                         ,'dev'
-                        ,'XLOG'
-                        ,jsonb_build_object(
-                            'started_at', ?::bigint + n
-                            ,'duration_ms', n * 100
-                            ,'status', case when n = 11 then 500 else 200 end
-                            ,'method', 'GET'
-                            ,'path', '/Sample/' || n
-                            ,'client_ip', case when n = 11 then '192.0.2.1' else '192.0.2.10' end)
+                        ,?::bigint + n
+                        ,n * 100
+                        ,case when n = 11 then 500 else 200 end
+                        ,'GET'
+                        ,'/Sample/' || n
+                        ,case when n = 11 then '192.0.2.1' else '192.0.2.10' end
                     from generate_series(1, 25) as n
                     order by n
                     """, project, start);
         }
         var operator = user("operator").roles("OPERATOR");
-        long max = db.queryForObject("select max(id) from collector_events where project_id='rbac-a'", Long.class);
+        long max = db.queryForObject("select max(id) from xlog_events where project_id='rbac-a'", Long.class);
         mvc.perform(get("/api/v1/xlog").param("chart", "true").param("search", "192.0.2.1").with(operator))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isEmpty())
@@ -671,16 +672,15 @@ class ProjectRolesIntegrationTest {
 
     @Test
     void xlogQueriesAggregateOnlyAllowedScopeAndHonorFiltersAndMenuRevocation() throws Exception {
-        db.update("delete from collector_events where project_id in ('rbac-a','rbac-b')");
+        db.update("delete from xlog_events where project_id in ('rbac-a','rbac-b')");
         db.update("update instances set xlog_enabled=true where project_id='rbac-a'");
         for (String project : List.of("rbac-a", "rbac-b")) {
             for (int status : List.of(200, 500)) {
                 db.update(
                         """
-                        insert into collector_events(project_id,instance_id,kind,payload)
-                        values (?, 'dev', 'XLOG', jsonb_build_object(
-                            'started_at',(extract(epoch from now()) * 1000)::bigint
-                            ,'duration_ms',?::int,'status',?::int,'method','GET','path','/sample'))
+                        insert into xlog_events(project_id,instance_id,started_at,duration_ms,status,method,path)
+                        values (?, 'dev', (extract(epoch from now()) * 1000)::bigint
+                            ,?::int,?::int,'GET','/sample')
                         """,
                         project,
                         status,
@@ -721,17 +721,15 @@ class ProjectRolesIntegrationTest {
         for (String project : List.of("rbac-a", "rbac-b")) {
             db.update(
                     """
-                    insert into collector_events(project_id, instance_id, kind, payload)
+                    insert into xlog_events(project_id,instance_id,started_at,duration_ms,status,method,path)
                     select
                         ?
                         ,'dev'
-                        ,'XLOG'
-                        ,jsonb_build_object(
-                            'started_at', (extract(epoch from now()) * 1000)::bigint
-                            ,'duration_ms', sample
-                            ,'status', 200
-                            ,'method', 'GET'
-                            ,'path', '/paged/' || sample)
+                        ,(extract(epoch from now()) * 1000)::bigint
+                        ,sample
+                        ,200
+                        ,'GET'
+                        ,'/paged/' || sample
                     from generate_series(1, 24) as sample
                     order by sample
                     """,
@@ -780,25 +778,23 @@ class ProjectRolesIntegrationTest {
 
     @Test
     void xlogChartReturnsAllRetainedRequestsInPeriodWhileListsRemainPaged() throws Exception {
-        db.update("delete from collector_events where project_id in ('rbac-a','rbac-b')");
+        db.update("delete from xlog_events where project_id in ('rbac-a','rbac-b')");
         for (String project : List.of("rbac-a", "rbac-b")) {
             db.update(
                     """
-                    insert into collector_events(project_id, instance_id, kind, payload)
-                    select ?, 'dev', 'XLOG', jsonb_build_object(
-                        'started_at', (extract(epoch from now() - interval '55 minutes') * 1000)::bigint
+                    insert into xlog_events(project_id,instance_id,started_at,duration_ms,status,method,path)
+                    select ?, 'dev', (extract(epoch from now() - interval '55 minutes') * 1000)::bigint
                             + sample * 3000
-                        ,'duration_ms', sample, 'status', 200, 'method', 'GET'
-                        ,'path', '/period/' || sample)
+                        ,sample, 200, 'GET'
+                        ,'/period/' || sample
                     from generate_series(1, 1050) as sample order by sample
                     """,
                     project);
             db.update(
                     """
-                    insert into collector_events(project_id, instance_id, kind, payload)
-                    values (?, 'dev', 'XLOG', jsonb_build_object(
-                        'started_at', (extract(epoch from now() - interval '2 hours') * 1000)::bigint
-                        ,'duration_ms', 1, 'status', 200, 'method', 'GET', 'path', '/period/expired'))
+                    insert into xlog_events(project_id,instance_id,started_at,duration_ms,status,method,path)
+                    values (?, 'dev', (extract(epoch from now() - interval '2 hours') * 1000)::bigint
+                        ,1, 200, 'GET', '/period/expired')
                     """,
                     project);
         }
@@ -826,7 +822,7 @@ class ProjectRolesIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(10))
                 .andExpect(jsonPath("$.items[0].payload.path").value("/period/10"));
         long cursor = db.queryForObject(
-                "select max(id) from collector_events where project_id='rbac-a' and payload->>'path'='/period/1000'", Long.class);
+                "select max(id) from xlog_events where project_id='rbac-a' and path='/period/1000'", Long.class);
         mvc.perform(get("/api/v1/xlog").param("path", "/period/")
                         .param("afterId", Long.toString(cursor)).with(user("operator").roles("OPERATOR")))
                 .andExpect(status().isOk())
@@ -849,7 +845,7 @@ class ProjectRolesIntegrationTest {
     void transportAndXlogKeepProjectScopesCsrfAndRawLogPermissions() throws Exception {
         String root = "/api/v1/projects/rbac-a/instances/dev";
         db.update(
-                "update instances set enabled=true,transport_mode='WSS',last_polled_at=now() where project_id='rbac-a' and instance_id='dev'");
+                "update instances set enabled=true,xlog_enabled=false,transport_mode='WSS',last_polled_at=now() where project_id='rbac-a' and instance_id='dev'");
         try {
             mvc.perform(get(root + "/connection")).andExpect(status().isUnauthorized());
             mvc.perform(get(root + "/connection").with(user("viewer")))
@@ -863,10 +859,15 @@ class ProjectRolesIntegrationTest {
                     .andExpect(status().isForbidden());
             mvc.perform(post(root + "/connection/stop").with(user("operator")))
                     .andExpect(status().isForbidden());
+            db.update("""
+                    insert into log_events(project_id,instance_id,received_at,payload)
+                    values ('rbac-a','dev',now(),'{"text":"captured"}')
+                    """);
             mvc.perform(get(root + "/events").param("kind", "LOG").with(user("viewer")))
                     .andExpect(status().isForbidden());
             mvc.perform(get(root + "/events").param("kind", "LOG").with(user("operator")))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].payload.text").value("captured"));
             mvc.perform(
                             put("/api/v1/projects/rbac-a/instances/dev/xlog-settings")
                                     .with(user("operator"))

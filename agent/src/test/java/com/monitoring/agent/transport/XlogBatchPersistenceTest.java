@@ -10,7 +10,6 @@ import com.monitoring.agent.security.TokenCipher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -45,13 +44,9 @@ class XlogBatchPersistenceTest {
             verify(fixture.connection, never()).rollback();
             verify(fixture.statement, times(count)).setString(1, "sample");
             verify(fixture.statement, times(count)).setString(2, "prod");
-            var payloads = ArgumentCaptor.forClass(String.class);
-            verify(fixture.statement, times(count)).setString(eq(3), payloads.capture());
-            for (String payload : payloads.getAllValues()) {
-                assertEquals(5, JSON.readTree(payload).size());
-                assertEquals("/test", JSON.readTree(payload).path("path").asString());
-                assertFalse(JSON.readTree(payload).has("secret"));
-            }
+            verify(fixture.statement, times(count)).setString(6, "GET");
+            verify(fixture.statement, times(count)).setString(7, "/test");
+            verify(fixture.statement, never()).setString(anyInt(), eq("must-not-be-stored"));
         }
     }
 
@@ -65,12 +60,8 @@ class XlogBatchPersistenceTest {
 
             fixture.hub.storeXlogs("sample/prod", items);
 
-            var payload = ArgumentCaptor.forClass(String.class);
-            verify(fixture.statement).setString(eq(3), payload.capture());
-            var stored = JSON.readTree(payload.getValue());
-            assertEquals(clientIp, stored.path("client_ip").asString());
-            assertEquals(6, stored.size());
-            assertFalse(stored.has("secret"));
+            verify(fixture.statement).setString(8, clientIp);
+            verify(fixture.statement, never()).setString(anyInt(), eq("must-not-be-stored"));
         }
     }
 

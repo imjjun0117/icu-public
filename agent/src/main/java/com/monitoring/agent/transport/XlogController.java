@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.ObjectMapper;
 
 // 대상 WAS를 호출하지 않고 권한 내 중앙 요청 기록 조회
 @RestController
@@ -32,25 +31,21 @@ public class XlogController {
                 ,p.display_name as project_name
                 ,i.display_name as instance_name
                 ,e.received_at
-                ,e.payload::text
+                ,e.started_at, e.duration_ms, e.status, e.method, e.path, e.client_ip
             """;
     private static final String SCOPE =
             """
-            from collector_events e
+            from xlog_events e
             join projects p on p.project_id = e.project_id
             join instances i on i.project_id = e.project_id and i.instance_id = e.instance_id
-            where
-                e.kind = 'XLOG'
-                and __ACCESS__
+            where __ACCESS__
             """;
 
     private final JdbcTemplate db;
-    private final ObjectMapper json;
     private final CollectorTransportHub transport;
 
-    public XlogController(JdbcTemplate db, ObjectMapper json, CollectorTransportHub transport) {
+    public XlogController(JdbcTemplate db, CollectorTransportHub transport) {
         this.db = db;
-        this.json = json;
         this.transport = transport;
     }
 
@@ -89,28 +84,28 @@ public class XlogController {
                         + """
                             and (? = '' or e.project_id = ?)
                             and (? = '' or e.instance_id = ?)
-                            and (e.payload->>'started_at')::bigint >= ?::bigint
+                            and e.started_at >= ?::bigint
                         """;
         if (!path.isEmpty()) {
-            filter += " and strpos(e.payload->>'path', ?) > 0";
+            filter += " and strpos(e.path, ?) > 0";
             args.add(path);
         }
-        filter += searchCondition(search, args) + " and (not ? or (e.payload->>'status')::int >= 400)";
+        filter += searchCondition(search, args) + " and (not ? or e.status >= 400)";
         args.add(errorsOnly);
 
         String timings =
                 includeTimings
                         ? """
-                    ,coalesce(avg((e.payload->>'duration_ms')::bigint), 0) as average_ms
+                    ,coalesce(avg(e.duration_ms), 0) as average_ms
                     ,coalesce(percentile_cont(0.95) within group (
-                        order by (e.payload->>'duration_ms')::bigint), 0) as p95_ms
+                        order by e.duration_ms), 0) as p95_ms
                 """
                         : ",null::numeric as average_ms,null::double precision as p95_ms ";
         Map<String, Object> summary =
                 db.queryForMap(
                         """
                 select count(*) as count
-                    ,count(*) filter (where (e.payload->>'status')::int >= 400) as errors
+                    ,count(*) filter (where e.status >= 400) as errors
                 """
                                 + timings
                                 + filter,
@@ -126,15 +121,15 @@ public class XlogController {
 
         Map<String, Object> result = new HashMap<>();
         if (chart) {
-            // 차트는 순서와 무관하게 ID로 병합한다. 원본 JSON 및 전체 행 정렬은 생략한다.
+            // 차트는 순서와 무관하게 ID로 병합한다. 전체 행 정렬은 생략한다.
             List<long[]> points =
                     db.query(
                             """
                             select
                                 e.id
-                                ,(e.payload->>'started_at')::bigint
-                                ,(e.payload->>'duration_ms')::bigint
-                                ,(e.payload->>'status')::int
+                                ,e.started_at
+                                ,e.duration_ms
+                                ,e.status
                             """
                                     + filter,
                             (rs, index) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4)},
@@ -207,10 +202,22 @@ public class XlogController {
         }
         args.add(term);
         if (term.matches("(?:[0-9]{1,3}[.]){3}[0-9]{1,3}") || (term.contains(":") && term.matches("[a-f0-9:]+"))) {
-            return " and lower(e.payload->>'client_ip') = ?";
+            return " and lower(e.client_ip) = ?";
         }
         args.add(term);
-        return " and (strpos(lower(e.payload->>'path'), ?) > 0 or strpos(lower(e.payload->>'client_ip'), ?) > 0)";
+        return " and (strpos(lower(e.path), ?) > 0 or strpos(lower(e.client_ip), ?) > 0)";
+    }
+
+    static Map<String, Object> payload(ResultSet rs) throws SQLException {
+        var fields = new HashMap<String, Object>();
+        fields.put("started_at", rs.getLong("started_at"));
+        fields.put("duration_ms", rs.getLong("duration_ms"));
+        fields.put("status", rs.getInt("status"));
+        fields.put("method", rs.getString("method"));
+        fields.put("path", rs.getString("path"));
+        String ip = rs.getString("client_ip");
+        if (ip != null) fields.put("client_ip", ip);
+        return fields;
     }
 
     private Map<String, Object> requestRow(ResultSet rs, int index) throws SQLException {
@@ -221,7 +228,7 @@ public class XlogController {
                 "project_name", rs.getString("project_name"),
                 "instance_name", rs.getString("instance_name"),
                 "received_at", rs.getTimestamp("received_at").toInstant().toString(),
-                "payload", json.readTree(rs.getString("payload")));
+                "payload", payload(rs));
     }
 
     // 페이지 이동 중 들어온 요청은 제외하고, 차트에 표시한 시각과 ID 범위에서만 조회한다.
@@ -271,25 +278,25 @@ public class XlogController {
         if (fromMs <= 0 || maxId <= 0 || (toMs != null && toMs < fromMs)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_XLOG_FILTER");
         }
-        sql += " and e.id <= ? and (e.payload->>'started_at')::bigint >= ?";
+        sql += " and e.id <= ? and e.started_at >= ?";
         args.add(maxId);
         args.add(fromMs);
         if (toMs != null) {
-            sql += " and (e.payload->>'started_at')::bigint <= ?";
+            sql += " and e.started_at <= ?";
             args.add(toMs);
         }
         if (!path.isEmpty()) {
-            sql += " and strpos(e.payload->>'path', ?) > 0";
+            sql += " and strpos(e.path, ?) > 0";
             args.add(path);
         }
         sql += searchCondition(search, args);
         if (errorsOnly) {
-            sql += " and (e.payload->>'status')::int >= 400";
+            sql += " and e.status >= 400";
         }
         if (slow) {
-            sql += " and (e.payload->>'duration_ms')::bigint > 1000";
+            sql += " and e.duration_ms > 1000";
         }
-        String order = sort.equals("started_at") ? "(e.payload->>'started_at')::bigint" : "(e.payload->>'duration_ms')::bigint";
+        String order = sort.equals("started_at") ? "e.started_at" : "e.duration_ms";
         sql += " order by " + order + (asc ? " asc" : " desc") + ", e.id desc limit ? offset ?";
         args.add(size);
         args.add((long) page * size);

@@ -375,10 +375,9 @@ test('XLog scatter click selects a real request and mouse drag zooms time', asyn
       select n, (extract(epoch from now()) * 1000)::bigint - (60 - n * 8) * 60000 as started_at
       from generate_series(1, 6) as n
     )
-    insert into collector_events(project_id, instance_id, kind, payload)
-    select 'sample-b', 'local-02', 'XLOG', jsonb_build_object(
-      'started_at', started_at, 'duration_ms', 100 + n * 120,
-      'method', 'GET', 'path', '/${fixture}/' || n, 'status', case when n = 4 then 503 else 200 end)
+    insert into xlog_events(project_id, instance_id, started_at, duration_ms, method, path, status)
+    select 'sample-b', 'local-02', started_at, 100 + n * 120,
+      'GET', '/${fixture}/' || n, case when n = 4 then 503 else 200 end
     from points
     returning id;
   `).length;
@@ -498,7 +497,7 @@ test('XLog scatter click selects a real request and mouse drag zooms time', asyn
     await captureResponsive(page, 'instance-xlog', '.xlog-list-panel', fixture);
   } finally {
     sql(
-      `delete from collector_events where kind = 'XLOG' and project_id = 'sample-b' and instance_id = 'local-02' and payload->>'path' like '/${fixture}/%';`,
+      `delete from xlog_events where project_id = 'sample-b' and instance_id = 'local-02' and path like '/${fixture}/%';`,
     );
   }
 });

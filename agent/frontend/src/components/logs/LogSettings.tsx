@@ -144,6 +144,11 @@ export default function LogSettings({
               />
             </Form.Item>
           </div>
+          {value.enabled && (
+            <p className="field-help">
+              장애가 발생하면 이 파일의 마지막 부분을 원문 그대로 최대 24시간 보관합니다.
+            </p>
+          )}
           {mutation.isError && <Alert type="error" title="로그 설정을 저장하지 못했습니다." />}
         </div>
         <Flex className="settings-footer" justify="end" gap="small" wrap>

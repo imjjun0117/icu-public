@@ -47,6 +47,16 @@ public final class LogReader {
 
     Map<String, Object> read(String filePath, String encoding, String cursor, java.util.Date date)
             throws IOException {
+        return read(filePath, encoding, cursor, date, 200);
+    }
+
+    Map<String, Object> incidentTail(String filePath, String encoding) throws IOException {
+        return read(filePath, encoding, null, new java.util.Date(), 500);
+    }
+
+    private Map<String, Object> read(
+            String filePath, String encoding, String cursor, java.util.Date date, int maxLines)
+            throws IOException {
         if (roots.isEmpty()) {
             throw new IOException("LOG_ROOTS_NOT_CONFIGURED");
         }
@@ -147,7 +157,7 @@ public final class LogReader {
                     int end = text.endsWith("\n") ? text.length() - 2 : text.length() - 1;
                     int lines = 0;
                     for (int i = end; i >= 0; i--) {
-                        if (text.charAt(i) == '\n' && ++lines == 200) {
+                        if (text.charAt(i) == '\n' && ++lines == maxLines) {
                             text = text.substring(i + 1);
                             limited = true;
                             break;

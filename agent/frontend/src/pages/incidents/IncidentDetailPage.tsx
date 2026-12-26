@@ -35,6 +35,7 @@ export default function IncidentDetailPage() {
   const evidence = useQuery({
     queryKey: ['incident-evidence', id, at],
     queryFn: () => getIncidentEvidence(id, at),
+    refetchInterval: (query) => (query.state.data?.logs_pending ? 15_000 : false),
     enabled: Boolean(query.data),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === id ? previous : undefined,
@@ -548,26 +549,38 @@ function Evidence({ data, incident }: { data: IncidentEvidence; incident: Incide
             children: (
               <>
                 <h4>보관 로그</h4>
-                <p className="field-help">
-                  수신 시각 기준 최근 20개 구간, 구간당 앞 8,192자입니다. 기존에 조회·보관된 WSS
-                  로그만 표시하며 원문 시각은 본문에서 확인하세요.
-                </p>
                 {!data.logs_allowed ? (
                   <p>원문 로그 조회 권한이 없습니다.</p>
-                ) : !data.logs.length ? (
-                  <Empty>
-                    이 구간에 보관된 로그가 없습니다. HTTP 로그나 보관 기간이 지난 로그는 표시되지
-                    않습니다.
-                  </Empty>
                 ) : (
-                  data.logs.map((log) => (
-                    <details key={log.id}>
-                      <summary>
-                        {incidentTime(log.received_at)} · 로그 #{log.id}
-                      </summary>
-                      <pre className="incident-log">{log.text ?? '본문 없음'}</pre>
-                    </details>
-                  ))
+                  <>
+                    <p className="field-help">
+                      장애 발생 시 사용 중인 로그 파일의 마지막 부분을 수집합니다. 연결이 끊겼다면
+                      재연결 후 수집하므로 수신 시각과 로그 본문의 시각이 다를 수 있습니다.
+                    </p>
+                    {!!data.logs_pending && (
+                      <p>수집 대기 중인 로그가 {data.logs_pending}개 있습니다.</p>
+                    )}
+                    {!!data.logs_failed && (
+                      <p>
+                        로그 {data.logs_failed}개를 읽지 못했습니다. 파일 경로와 권한을 확인하세요.
+                      </p>
+                    )}
+                    {!data.logs.length && !data.logs_pending && !data.logs_failed && (
+                      <Empty>
+                        보관된 로그가 없습니다. 실시간 로그의 로그 관리에서 파일 등록과 사용 여부를
+                        확인하세요.
+                      </Empty>
+                    )}
+                    {data.logs.map((log) => (
+                      <details key={log.id}>
+                        <summary>
+                          {log.source_name ?? '기존 조회 기록'} · {incidentTime(log.received_at)}{' '}
+                          수신
+                        </summary>
+                        <pre className="incident-log">{log.text || '본문 없음'}</pre>
+                      </details>
+                    ))}
+                  </>
                 )}
               </>
             ),

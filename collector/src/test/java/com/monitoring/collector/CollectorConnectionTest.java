@@ -216,6 +216,15 @@ public class CollectorConnectionTest {
                     server.result(request.get("id").getAsString()).getAsJsonObject("body");
             assertEquals("second\n", second.get("text").getAsString());
             assertFalse(second.get("reset").getAsBoolean());
+            StringBuilder lines = new StringBuilder();
+            for (int i = 0; i < 520; i++) lines.append(i).append('\n');
+            java.nio.file.Files.write(file, lines.toString().getBytes("UTF-8"));
+            request.addProperty("id", "00000000-0000-0000-0000-000000000005");
+            body.addProperty("incident", true);
+            server.send(request.toString());
+            JsonObject captured = server.result(request.get("id").getAsString()).getAsJsonObject("body");
+            assertEquals(500, captured.get("text").getAsString().split("\n").length);
+            assertTrue(captured.get("text").getAsString().startsWith("20\n"));
             request.addProperty("id", "00000000-0000-0000-0000-000000000004");
             body.addProperty("path", root.resolve("../forbidden.log").toString());
             server.send(request.toString());

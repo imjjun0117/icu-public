@@ -1,9 +1,11 @@
 package com.monitoring.agent.incident;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import com.monitoring.agent.dashboard.DashboardStatusCauseQuery;
 import com.monitoring.agent.metric.ThresholdResolver;
+import com.monitoring.agent.transport.CollectorTransportHub;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -219,8 +221,8 @@ class IncidentPostgresTest {
                 """);
         db.update(
                 """
-                insert into collector_events(project_id, instance_id, kind, received_at, payload)
-                select 'p', 'i', 'LOG', ?::timestamptz, jsonb_build_object('text', repeat('x', 10000))
+                insert into log_events(project_id, instance_id, received_at, payload)
+                select 'p', 'i', ?::timestamptz, jsonb_build_object('text', repeat('x', 10000))
                 from generate_series(1, 25)
                 """,
                 Timestamp.from(anchor));
@@ -307,6 +309,66 @@ class IncidentPostgresTest {
         db.update("update instance_incident_rules set enabled=true where metric_key='COLLECTION'");
         reconcile();
         assertEquals(2, count("incidents"));
+    }
+
+    @Test
+    void capturesEnabledFilesOnceEvenAfterRecoveryAndRestart() throws Exception {
+        db.update("""
+                insert into log_sources(project_id,instance_id,name,path,encoding,enabled)
+                values ('p','i','App','/app.log','UTF-8',true),
+                       ('p','i','Off','/off.log','UTF-8',false)
+                """);
+        reconcile();
+        reconcile();
+        assertEquals(1, count("log_events"));
+        var hub = mock(CollectorTransportHub.class);
+        var json = new ObjectMapper();
+        assertTrue(new IncidentLogCapture(db, hub, json).captureNext());
+        verify(hub, never()).readIncidentLog(anyString(), anyString(), anyString(), anyString());
+        var incident = query.get(id(), false);
+        assertEquals(1L, query.evidence(incident, null, true, false).get("logs_pending"));
+        assertFalse(query.evidence(incident, null, false, false).containsKey("logs_pending"));
+        status("UP");
+        reconcile();
+        db.update("update log_events set retry_at=now()");
+        when(hub.isConnected("p", "i")).thenReturn(true);
+        var text = "a".repeat(10000) + " last line";
+        when(hub.readIncidentLog("p","i","/app.log","UTF-8")).thenReturn(json.valueToTree(
+                Map.of("identity", Map.of("project_id","p","instance_id","i"), "text",text,"cursor","secret")));
+        var worker = new IncidentLogCapture(db,hub,json);
+        assertTrue(worker.captureNext());
+        assertFalse(worker.captureNext());
+        verify(hub).readIncidentLog("p","i","/app.log","UTF-8");
+        assertFalse(db.queryForObject("select payload::text from log_events",String.class).contains("secret"));
+        db.update("update log_events set received_at=now()+interval '1 hour'");
+        var logs = (List<?>) query.evidence(incident, null, true, false).get("logs");
+        assertEquals(text, ((Map<?,?>) logs.getFirst()).get("text"));
+        assertEquals(List.of(), query.evidence(incident, null, false, false).get("logs"));
+        status("DOWN");
+        reconcile();
+        assertEquals(2, count("log_events"));
+        assertEquals(List.of(), query.evidence(query.get(id()+1,false), null, true, false).get("logs"));
+        db.update("update log_sources set enabled=false");
+        assertTrue(worker.captureNext());
+        assertEquals(1, count("log_events"));
+    }
+
+    @Test
+    void rejectsLogsForADifferentInstance() throws Exception {
+        db.update("""
+                insert into log_sources(project_id,instance_id,name,path,encoding,enabled)
+                values ('p','i','App','/app.log','UTF-8',true)
+                """);
+        reconcile();
+        var hub = mock(CollectorTransportHub.class);
+        var json = new ObjectMapper();
+        when(hub.isConnected("p","i")).thenReturn(true);
+        when(hub.readIncidentLog("p","i","/app.log","UTF-8")).thenReturn(json.valueToTree(
+                Map.of("identity",Map.of("project_id","p","instance_id","other"),"text","private")));
+        assertTrue(new IncidentLogCapture(db,hub,json).captureNext());
+        var evidence = query.evidence(query.get(id(),false), null, true, false);
+        assertEquals(1L, evidence.get("logs_failed"));
+        assertEquals(List.of(), evidence.get("logs"));
     }
 
     private void reconcile() {

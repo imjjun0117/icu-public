@@ -171,6 +171,14 @@ public class IncidentMonitor {
                         payload,
                         payload);
         event(id, "OPENED", null);
+        if (observation.get("instance_id") != null && !"CERTIFICATE".equals(observation.get("kind"))) {
+            // 장애 등록과 함께 요청만 남긴다. 파일 조회는 커밋 후 별도로 처리한다.
+            db.update("""
+                    insert into log_events(project_id,instance_id,incident_id,log_id,source_name,retry_at)
+                    select project_id,instance_id,?,log_id,name,now() from log_sources
+                    where project_id=? and instance_id=? and enabled
+                    """, id, observation.get("project_id"), observation.get("instance_id"));
+        }
     }
 
     private void close(long id, String state) {
