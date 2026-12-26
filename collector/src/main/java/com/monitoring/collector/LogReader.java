@@ -81,24 +81,19 @@ public final class LogReader {
                             "{yyyy-MM-dd}",
                             new java.text.SimpleDateFormat("yyyy-MM-dd").format(date));
             Path candidate = new File(filePath).toPath().normalize();
-            boolean inConfiguredFolder = false;
+            // 요청 경로와 일치하는 허용 폴더만 확인한다. 다른 앱의 로그 폴더는 없을 수 있다.
+            Path path = null;
             for (File root : roots) {
-                if (candidate.startsWith(root.toPath().normalize())) {
-                    inConfiguredFolder = true;
+                if (!candidate.startsWith(root.toPath().normalize())) {
+                    continue;
+                }
+                Path realPath = candidate.toRealPath();
+                if (realPath.startsWith(root.toPath().toRealPath())) {
+                    path = realPath;
+                    break;
                 }
             }
-            // 원격 UNC 경로를 포함해 허용 범위 밖 경로는 파일시스템 확인 전 차단
-            if (!inConfiguredFolder) {
-                throw new IOException("LOG_PATH_NOT_ALLOWED");
-            }
-            Path path = candidate.toRealPath();
-            boolean allowed = false;
-            for (File root : roots) {
-                if (path.startsWith(root.toPath().toRealPath())) {
-                    allowed = true;
-                }
-            }
-            if (!allowed) {
+            if (path == null) {
                 throw new IOException("LOG_PATH_NOT_ALLOWED");
             }
             BasicFileAttributes attributes =

@@ -78,6 +78,22 @@ public class LogReaderTest {
     }
 
     @Test
+    public void unrelatedMissingRootDoesNotBlockLiveOrIncidentLogs() throws Exception {
+        File root = temporary.newFolder("tomcat");
+        File missing = new File(temporary.getRoot(), "missing");
+        Path file = new File(root, "stdout.log").toPath();
+        Files.write(file, "sample\n".getBytes(UTF8));
+
+        for (String roots : new String[] {missing + ";" + root, root + ";" + missing}) {
+            LogReader reader = new LogReader(roots);
+            assertEquals("sample\n", reader.read(file.toString(), "MS949", null).get("text"));
+            assertEquals("sample\n", reader.incidentTail(file.toString(), "MS949").get("text"));
+            denied(reader, new File(missing, "stderr.log").getPath(), "LOG_FILE_NOT_FOUND");
+            denied(reader, new File(temporary.getRoot(), "outside.log").getPath(), "LOG_PATH_NOT_ALLOWED");
+        }
+    }
+
+    @Test
     public void oversizedSingleLineNeverReadsTheWholeFile() throws Exception {
         File root = temporary.newFolder("large");
         Path file = new File(root, "large.log").toPath();
