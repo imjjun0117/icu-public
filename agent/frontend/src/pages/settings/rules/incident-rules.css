@@ -538,3 +538,77 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--highlight);
 }
+
+.ir-api .ir-scroll tr > :last-child {
+  width: 21%;
+}
+.ir-api .ir-scroll th:nth-child(2) {
+  width: 16%;
+}
+.ir-api .ir-scroll tbody tr {
+  height: 56px;
+}
+.ir-api .ir-scroll td {
+  font-size: 12px;
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+.ir-api td[data-status='DOWN'] {
+  color: var(--alert);
+  font-weight: 600;
+}
+.ir-api td[data-configured='true'],
+.ir-api .ir-section-title .anticon {
+  color: var(--accent);
+}
+.ir-api .ir-schedule {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ir-api .ir-heading label,
+.ir-api .ir-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ir-api .ir-heading label {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ir-api .ir-detail .ir-heading h2 {
+  flex: 1;
+  min-width: 0;
+}
+.ir-api .ir-facts {
+  padding-block: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ir-api .ir-section-title {
+  padding-top: 16px;
+}
+.ir-api .ir-mail-summary {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ir-api .ir-line {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding-block: 7px;
+  column-gap: 12px;
+}
+.ir-api .ir-help {
+  margin: 8px 0 0;
+}
+.ir-api .ir-address {
+  padding-bottom: 12px;
+}
+.ir-api .ir-address .ant-select {
+  width: 206px;
+}
+.ir-api .ir-mail {
+  margin-bottom: 14px;
+}

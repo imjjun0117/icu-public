@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { BellOutlined, MailOutlined, SearchOutlined } from '@ant-design/icons';
 import { saveRuleWorkspace } from '../../../api';
 import { Button, Checkbox, Input, Select, Switch } from '../../../components/ui';
 import type { RuleTarget, RuleWorkspace, TargetRule } from '../../../generated';
@@ -11,6 +12,20 @@ function condition(row: TargetRule) {
     row.latencyMs != null ? row.latencyMs + ' ms 이상 ' + row.slowCount + '회 연속' : '',
     row.expiryDays != null ? '만료 ' + row.expiryDays + '일 전' : '',
   ].filter(Boolean);
+}
+
+function schedule(row: RuleTarget) {
+  if (!row.available) return '중지';
+  const seconds = row.interval_seconds;
+  if (!seconds) return '수동';
+  if (seconds % 3600 === 0) return seconds / 3600 + '시간';
+  return seconds % 60 === 0 ? seconds / 60 + '분' : seconds + '초';
+}
+
+function mailSummary(rule: TargetRule) {
+  if (!rule.enabled || !rule.mail.length) return '꺼짐';
+  const labels = { OPEN: '발생', REMINDER: '재알림', RECOVERY: '복구', NOTICE: '사전 안내' };
+  return rule.mail.map((m) => labels[m.type]).join(' · ');
 }
 
 function latest(row: RuleTarget, ssl: boolean) {
@@ -138,7 +153,7 @@ export default function TargetRules({
   const names = Object.fromEntries(saved.targets.map((t) => [t.id, t.name]));
   return (
     <form
-      className="ir-form"
+      className={ssl ? 'ir-form' : 'ir-form ir-api'}
       onSubmit={(event) => {
         event.preventDefault();
         if (!draft || locked) return;
@@ -162,6 +177,7 @@ export default function TargetRules({
           </h2>
           <Input
             allowClear
+            prefix={!ssl && <SearchOutlined />}
             aria-label="대상 검색"
             placeholder={ssl ? '호스트 검색' : 'API 이름 검색'}
             value={search}
@@ -192,8 +208,8 @@ export default function TargetRules({
               <tr>
                 <th>{ssl ? '호스트' : 'API 이름'}</th>
                 <th>{ssl ? '남은 기간' : '최근 결과'}</th>
-                <th>등록 조건</th>
-                <th>상태</th>
+                <th>{ssl ? '등록 조건' : '장애 등록 조건'}</th>
+                <th>{ssl ? '상태' : '메일 설정'}</th>
               </tr>
             </thead>
             <tbody>
@@ -203,17 +219,35 @@ export default function TargetRules({
                     <button type="button" aria-pressed={current?.id === r.id}>
                       {r.name}
                       {ssl && r.port !== 443 ? ':' + r.port : ''}
+                      {!ssl && (
+                        <span className="ir-schedule">
+                          {r.available && r.interval_seconds ? '자동 · ' : ''}
+                          {schedule(r)}
+                        </span>
+                      )}
                     </button>
                   </th>
-                  <td>{latest(r, ssl)}</td>
-                  <td>{r.enabled ? condition(r).map((v) => <div key={v}>{v}</div>) : '—'}</td>
+                  <td data-status={!ssl && r.available && r.checked_at ? r.status : undefined}>
+                    {latest(r, ssl)}
+                  </td>
                   <td>
                     {r.enabled
-                      ? '사용'
-                      : r.mail.some((m) => m.type === 'NOTICE')
-                        ? '안내만'
+                      ? condition(r).map((v) => <div key={v}>{v}</div>)
+                      : ssl
+                        ? '—'
                         : '미사용'}
                   </td>
+                  {ssl ? (
+                    <td>
+                      {r.enabled
+                        ? '사용'
+                        : r.mail.some((m) => m.type === 'NOTICE')
+                          ? '안내만'
+                          : '미사용'}
+                    </td>
+                  ) : (
+                    <td data-configured={r.enabled && r.mail.length > 0}>{mailSummary(r)}</td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -260,12 +294,14 @@ export default function TargetRules({
       </section>
       {rule && (
         <section className="ir-detail">
-          <RuleTabs
-            label="규칙 설정"
-            items={{ condition: '등록 조건', mail: '메일 발송' }}
-            value={panel}
-            select={setPanel}
-          />
+          {ssl && (
+            <RuleTabs
+              label="규칙 설정"
+              items={{ condition: '등록 조건', mail: '메일 발송' }}
+              value={panel}
+              select={setPanel}
+            />
+          )}
           <div className="ir-heading">
             <h2>{current?.name ?? rule.id}</h2>
             <label>
@@ -291,16 +327,7 @@ export default function TargetRules({
               />
             </label>
           </div>
-          {panel === 'mail' ? (
-            <MailPanel
-              workspace={saved}
-              ssl={ssl}
-              items={rule.mail}
-              enabled={rule.enabled}
-              locked={locked}
-              change={(mail) => update({ mail })}
-            />
-          ) : (
+          {(!ssl || panel === 'condition') && (
             <>
               {current && (
                 <dl className="ir-facts">
@@ -322,20 +349,17 @@ export default function TargetRules({
                   </div>
                   <div>
                     <dt>점검 주기</dt>
-                    <dd>
-                      {!current.available
-                        ? '중지'
-                        : current.interval_seconds
-                          ? current.interval_seconds % 3600 === 0
-                            ? current.interval_seconds / 3600 + '시간'
-                            : current.interval_seconds / 60 + '분'
-                          : '수동'}
-                    </dd>
+                    <dd>{schedule(current)}</dd>
                   </div>
                 </dl>
               )}
               {ssl && current?.sni_hostname !== current?.name && (
                 <p className="ir-help">SNI 호스트 {current?.sni_hostname}</p>
+              )}
+              {!ssl && (
+                <h3 className="ir-section-title">
+                  <BellOutlined /> 장애 등록 조건
+                </h3>
               )}
               <div className="ir-condition">
                 {ssl ? (
@@ -387,17 +411,32 @@ export default function TargetRules({
                   </div>
                 )}
               </div>
-              <div className="ir-help">
-                {!rule.enabled
-                  ? '규칙을 켜면 등록 조건을 선택할 수 있습니다.'
-                  : condition(rule).length > 1
-                    ? '선택한 조건 중 하나를 충족하면 장애로 등록합니다.'
-                    : ''}
-                {!ssl && current?.available && !current.interval_seconds && (
-                  <p>수동 점검 결과가 들어올 때만 판정합니다.</p>
-                )}
-              </div>
+              {ssl && !rule.enabled && (
+                <p className="ir-help">규칙을 켜면 등록 조건을 선택할 수 있습니다.</p>
+              )}
+              {rule.enabled && condition(rule).length > 1 && (
+                <p className="ir-help">선택한 조건 중 하나를 충족하면 장애로 등록합니다.</p>
+              )}
+              {!ssl && current?.available && !current.interval_seconds && (
+                <p className="ir-help">수동 점검은 직접 실행할 때만 장애 여부를 판단합니다.</p>
+              )}
             </>
+          )}
+          {!ssl && (
+            <h3 className="ir-section-title">
+              <MailOutlined /> 메일 발송
+              <span className="ir-mail-summary">{mailSummary(rule)}</span>
+            </h3>
+          )}
+          {(!ssl || panel === 'mail') && (
+            <MailPanel
+              workspace={saved}
+              ssl={ssl}
+              items={rule.mail}
+              enabled={rule.enabled}
+              locked={locked}
+              change={(mail) => update({ mail })}
+            />
           )}
           <footer aria-live="polite">
             <span>
@@ -406,9 +445,11 @@ export default function TargetRules({
                 : (problem ??
                   (save.isError
                     ? '저장하지 못했습니다. 설정을 확인하세요.'
-                    : save.isSuccess
-                      ? '저장했습니다.'
-                      : ''))}
+                    : !ssl && draft
+                      ? '저장 전 변경사항이 있습니다.'
+                      : save.isSuccess
+                        ? '저장했습니다.'
+                        : ''))}
             </span>
             {!readOnly && (
               <>

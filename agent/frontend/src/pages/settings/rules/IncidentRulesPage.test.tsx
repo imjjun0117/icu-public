@@ -97,12 +97,16 @@ test('조회 전용에서는 설정을 바꿀 수 없다', async () => {
 test('API 점검 실패 조건과 미처리 메일은 선택한 대상에 함께 저장한다', async () => {
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'API 점검' }));
-  fireEvent.click(await screen.findByRole('switch', { name: '규칙 사용' }));
+  const enable = await screen.findByRole('switch', { name: '규칙 사용' });
+  expect(screen.getByRole('heading', { name: /메일 발송/ })).toBeVisible();
+  expect(screen.getByRole('switch', { name: '미처리 재알림 메일' })).toBeDisabled();
+  expect(screen.getByText(/수동 점검은 직접 실행/)).toBeVisible();
+  fireEvent.click(enable);
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
   expect(saveRuleWorkspace).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('checkbox', { name: 'API 점검 실패' }));
-  fireEvent.click(screen.getByRole('button', { name: '메일 발송' }));
   fireEvent.click(screen.getByRole('switch', { name: '미처리 재알림 메일' }));
+  expect(screen.getByRole('cell', { name: '꺼짐' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() =>
     expect(saveRuleWorkspace).toHaveBeenCalledWith(
@@ -118,6 +122,7 @@ test('API 점검 실패 조건과 미처리 메일은 선택한 대상에 함께
     ),
   );
   expect(await screen.findByText('저장했습니다.')).toBeVisible();
+  expect(screen.getByRole('cell', { name: '재알림' })).toBeVisible();
 });
 test('인증서 만료 사전 안내만 프로젝트 단위로 설정할 수 있다', async () => {
   mount();
